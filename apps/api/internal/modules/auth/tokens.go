@@ -4,30 +4,19 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 )
 
-// tokenByteLen is the entropy of every token the auth module emits
-// (verification, password reset, refresh). 32 bytes = 256 bits, base64-
-// url encodes to 43 chars without padding.
-const tokenByteLen = 32
-
-// newToken generates a fresh random token and returns the plaintext
-// (sent to the user via email or cookie) together with its SHA-256 hex
-// digest (persisted in Postgres). Plaintext is never persisted.
-func newToken() (plaintext, hash string, err error) {
-	buf := make([]byte, tokenByteLen)
-	if _, err := rand.Read(buf); err != nil {
-		return "", "", fmt.Errorf("auth: rand: %w", err)
-	}
-	plaintext = hex.EncodeToString(buf)
-	hash = hashToken(plaintext)
-	return plaintext, hash, nil
+// newToken makes a random token of 256 bits, for a link or a cookie, and the hash of it,
+// which is all that is stored (PRV-11).
+func newToken() (token, hash string) {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // never fails: it ends the program instead
+	token = hex.EncodeToString(b)
+	return token, hashToken(token)
 }
 
-// hashToken returns the canonical SHA-256 digest of plaintext. Used both
-// when persisting on token issue and when looking up a presented token.
-func hashToken(plaintext string) string {
-	sum := sha256.Sum256([]byte(plaintext))
+// hashToken needs no salt and no slow hash: nobody guesses 256 random bits.
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }

@@ -1,7 +1,11 @@
 -- name: CreateUser :one
-INSERT INTO users (email, name, password_hash)
-VALUES ($1, $2, $3)
+INSERT INTO users (email, name, password_hash, ui_language)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
+
+-- name: LockUser :one
+-- Until the end of the transaction nobody else changes this user or their sessions.
+SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: GetUserByID :one
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
@@ -9,16 +13,17 @@ SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL;
 
--- name: IsEmailVerified :one
-SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified
+-- name: GetAccountState :one
+SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled
 FROM users
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: UpdateUserProfile :one
 UPDATE users
-SET name       = COALESCE(sqlc.narg('name'),       name),
-    avatar_url = COALESCE(sqlc.narg('avatar_url'), avatar_url),
-    updated_at = NOW()
+SET name        = COALESCE(sqlc.narg('name'), name),
+    avatar_url  = NULLIF(COALESCE(sqlc.narg('avatar_url'), avatar_url), ''), -- '' removes it
+    ui_language = COALESCE(sqlc.narg('ui_language'), ui_language),
+    updated_at  = NOW()
 WHERE id = sqlc.arg('id') AND deleted_at IS NULL
 RETURNING *;
 
@@ -26,6 +31,14 @@ RETURNING *;
 UPDATE users
 SET password_hash = $2,
     updated_at    = NOW()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ChangeUserEmail :exec
+-- The new address was confirmed on the way here (ACC-10).
+UPDATE users
+SET email             = $2,
+    email_verified_at = NOW(),
+    updated_at        = NOW()
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: MarkUserEmailVerified :exec

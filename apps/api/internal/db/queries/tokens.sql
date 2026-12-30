@@ -1,31 +1,37 @@
--- name: CreateEmailVerificationToken :one
+-- Using a token is one statement, so that it works once even when it is sent twice at once.
+
+-- name: CreateEmailVerificationToken :exec
 INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
-VALUES ($1, $2, $3)
-RETURNING *;
+VALUES ($1, $2, $3);
 
--- name: GetEmailVerificationToken :one
-SELECT * FROM email_verification_tokens WHERE token_hash = $1;
-
--- name: ConsumeEmailVerificationToken :exec
+-- name: ConsumeEmailVerificationToken :one
 UPDATE email_verification_tokens
 SET used_at = NOW()
-WHERE id = $1 AND used_at IS NULL;
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING user_id;
+
+-- name: DeleteEmailVerificationTokens :exec
+DELETE FROM email_verification_tokens WHERE user_id = $1;
 
 -- name: DeleteExpiredEmailVerificationTokens :exec
 DELETE FROM email_verification_tokens WHERE expires_at < NOW();
 
--- name: CreatePasswordResetToken :one
+-- name: CreatePasswordResetToken :exec
 INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-VALUES ($1, $2, $3)
-RETURNING *;
+VALUES ($1, $2, $3);
 
--- name: GetPasswordResetToken :one
-SELECT * FROM password_reset_tokens WHERE token_hash = $1;
+-- name: GetUserOfPasswordResetToken :one
+SELECT user_id FROM password_reset_tokens
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW();
 
--- name: ConsumePasswordResetToken :exec
+-- name: ConsumePasswordResetToken :one
 UPDATE password_reset_tokens
 SET used_at = NOW()
-WHERE id = $1 AND used_at IS NULL;
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING user_id;
+
+-- name: DeletePasswordResetTokens :exec
+DELETE FROM password_reset_tokens WHERE user_id = $1;
 
 -- name: DeleteExpiredPasswordResetTokens :exec
 DELETE FROM password_reset_tokens WHERE expires_at < NOW();

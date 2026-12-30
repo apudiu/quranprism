@@ -18,29 +18,37 @@ import (
 // Guard says who may call an operation. Each method returns the operation with the
 // checks and the matching entry in the OpenAPI document, so that the two cannot differ.
 type Guard struct {
-	jwt   *jwt.Service
-	users EmailVerifier
-	perms PermissionLister
-	rdb   *redis.Client
-	log   *slog.Logger
+	jwt      *jwt.Service
+	accounts AccountChecker
+	perms    PermissionLister
+	rdb      *redis.Client
+	log      *slog.Logger
 }
 
 // NewGuard is the fx constructor.
-func NewGuard(jwtSvc *jwt.Service, users EmailVerifier, perms PermissionLister, rdb *redis.Client, log *slog.Logger) *Guard {
-	return &Guard{jwt: jwtSvc, users: users, perms: perms, rdb: rdb, log: log}
+func NewGuard(jwtSvc *jwt.Service, accounts AccountChecker, perms PermissionLister, rdb *redis.Client, log *slog.Logger) *Guard {
+	return &Guard{jwt: jwtSvc, accounts: accounts, perms: perms, rdb: rdb, log: log}
 }
 
-// SignedIn asks for a valid access token.
+// SignedIn asks for a valid access token and nothing else, without a look into the
+// database. It suits what an unconfirmed account may do too. After an account was disabled
+// it lets the last token through until that ends, at most 15 minutes later.
 func (g *Guard) SignedIn(op huma.Operation) huma.Operation {
 	return secured(op, AuthRequired(g.jwt, g.log))
 }
 
-// Permission asks for a signed-in user with a verified address and this permission.
+// Verified asks for a signed-in user whose address is confirmed and whose account is not
+// disabled. Everything that saves or shares something needs it (ACC-2, ACC-7).
+func (g *Guard) Verified(op huma.Operation) huma.Operation {
+	return secured(op, AuthRequired(g.jwt, g.log), VerifiedRequired(g.accounts, g.log))
+}
+
+// Permission asks for what Verified asks for, and this permission.
 func (g *Guard) Permission(name string, op huma.Operation) huma.Operation {
 	op.Description = "Needs the permission `" + name + "`."
 	return secured(op,
 		AuthRequired(g.jwt, g.log),
-		EmailVerifiedRequired(g.users, g.log),
+		VerifiedRequired(g.accounts, g.log),
 		RequirePermission(g.perms, g.log, name),
 	)
 }

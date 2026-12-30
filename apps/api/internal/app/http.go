@@ -84,7 +84,7 @@ func newAPI(r chi.Router, in routerIn) huma.API {
 	}
 	cfg.Transformers = append(cfg.Transformers, func(ctx huma.Context, _ string, v any) (any, error) {
 		if p, ok := v.(*httperr.Problem); ok {
-			p.Finish(ctx.Context(), in.Log.With("operation", ctx.Operation().OperationID), chimiddleware.GetReqID(ctx.Context()))
+			p.Finish(ctx.Context(), in.Log.With("operation", ctx.Operation().OperationID), chimiddleware.GetReqID(ctx.Context()), ctx.SetHeader)
 		}
 		return v, nil
 	})

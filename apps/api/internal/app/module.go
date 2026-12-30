@@ -40,7 +40,7 @@ var Domains = fx.Options(
 	auditmod.Module,
 	usermod.Module,
 	authmod.Module,
-	fx.Provide(httpmw.NewGuard),
+	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )
 
 // HTTPApp is the full fx graph behind `qp serve:api`.

@@ -10,6 +10,10 @@ QP := $(GO) run ./cmd/qp
 ON_DB := tools/on-stack.sh postgres
 ON_ALL := tools/on-stack.sh "postgres redis nats mailpit"
 
+# Password hashing is slow on purpose, and eight times slower when it is watched for races.
+# It shares nothing between goroutines, so that one package is left out.
+RACE := -race -gcflags=golang.org/x/crypto/blowfish=-race=false
+
 SQLC_VERSION := v1.32.0
 GOLANGCI_VERSION := v2.16.0
 
@@ -142,14 +146,14 @@ typecheck: ## types of the web apps and packages
 test: test-api test-web ## all tests without containers
 
 test-api:
-	$(GO) test -race ./...
+	$(GO) test $(RACE) ./...
 	tools/on-stack-test.sh
 
 test-web:
 	bun run test
 
 test-integration: ## tests against a real Postgres and Redis (needs Docker)
-	$(GO) test -race -timeout=15m -tags=integration ./...
+	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
 
 build: ## production builds of everything
 	$(GO) build -o bin/qp ./cmd/qp

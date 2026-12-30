@@ -1,442 +1,293 @@
+// Package auth covers how somebody gets into their account: sign-up and confirming the
+// address (ACC-1, ACC-2), sign-in and sessions (ACC-5, ACC-9), a new password (ACC-3) and
+// a new address (ACC-10). Who somebody is belongs to the user module.
 package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/netip"
+	"net/mail"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
-	"github.com/apudiu/quranprism/api/internal/modules/acl"
 	"github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/config"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
-// Token lifetimes specific to the auth module. Refresh sessions use
-// cfg.JWT.RefreshTTL; verify + reset are fixed to sensible defaults that
-// can be overridden later if needed.
 const (
-	verificationTokenTTL = 24 * time.Hour
-	resetTokenTTL        = 1 * time.Hour
+	verificationTTL = 24 * time.Hour
+	resetTTL        = time.Hour // at most an hour (ACC-3)
+	emailChangeTTL  = 24 * time.Hour
 
-	// Lockout policy — ACC-6. 10 failed attempts inside lockoutWindow
-	// locks the email.
-	lockoutThreshold = 10
-	lockoutWindow    = 15 * time.Minute
+	emailMaxLen = 254 // RFC 5321
 )
 
-// Service orchestrates the auth flows. Stateless; safe to share across
-// goroutines.
+// Service holds the rules. It keeps no state, except for the mails on their way.
 type Service struct {
-	cfg    *config.Config
-	repo   *Repository
-	users  *user.Service
-	aclSvc *acl.Service
-	jwt    *jwt.Service
-	mail   mailer.Mailer
-	log    *slog.Logger
+	cfg   *config.Config
+	pool  *pgxpool.Pool
+	q     *sqlcdb.Queries
+	users *user.Service
+	jwt   *jwt.Service
+	mail  *mailer.Outbox
+	log   *slog.Logger
 }
 
 // NewService is the fx constructor.
 func NewService(
-	cfg *config.Config,
-	repo *Repository,
-	users *user.Service,
-	aclSvc *acl.Service,
-	jwtSvc *jwt.Service,
-	mail mailer.Mailer,
-	log *slog.Logger,
+	cfg *config.Config, pool *pgxpool.Pool, q *sqlcdb.Queries, users *user.Service,
+	jwtSvc *jwt.Service, mail *mailer.Outbox, log *slog.Logger,
 ) *Service {
-	return &Service{
-		cfg:    cfg,
-		repo:   repo,
-		users:  users,
-		aclSvc: aclSvc,
-		jwt:    jwtSvc,
-		mail:   mail,
-		log:    log.With("module", "auth"),
-	}
+	return &Service{cfg: cfg, pool: pool, q: q, users: users, jwt: jwtSvc, mail: mail, log: log.With("module", "auth")}
 }
 
-// --- signup + verification -----------------------------------------
+// signUpConsents is what the one box at sign-up stands for (PRV-18, S13). None of it is a
+// consent to keep listening data, which is asked for separately (PRV-20).
+var signUpConsents = []string{"terms", "privacy", "minimum_age"}
 
-// Signup creates the user, joins them to the Default user group,
-// generates a verification token, and emails the verification link.
-// Returns the created user — caller responds 202.
+// Signup creates an account that waits for its address to be confirmed.
 func (s *Service) Signup(ctx context.Context, req SignupRequest) (*user.User, error) {
 	if !req.ToSAccepted {
-		return nil, httperr.Invalid("tos_accepted", "the terms must be accepted")
+		return nil, httperr.InvalidAs("terms_not_accepted", "tos_accepted", "the terms must be accepted")
 	}
-	if err := validateEmail(req.Email); err != nil {
+	email := normaliseEmail(req.Email)
+	if err := checkEmail("email", email); err != nil {
 		return nil, err
 	}
-	if err := validatePassword("password", req.Password); err != nil {
+	if err := checkNewPassword("password", req.Password); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(req.Name) == "" {
-		return nil, httperr.Invalid("name", "name required")
-	}
-
 	hash, err := HashPassword(req.Password)
 	if err != nil {
 		return nil, err
 	}
 
-	u, err := s.users.Create(ctx, normaliseEmail(req.Email), strings.TrimSpace(req.Name), hash)
+	var created *user.User
+	var token string
+	err = db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		var err error
+		created, err = s.users.CreateTx(ctx, q, sqlcdb.CreateUserParams{
+			Email: email, Name: req.Name, PasswordHash: hash, UiLanguage: string(req.UILanguage),
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.RecordConsents(ctx, sqlcdb.RecordConsentsParams{
+			UserID: created.ID, Kinds: signUpConsents, Version: req.TermsVersion,
+		}); err != nil {
+			return fmt.Errorf("auth: record consents: %w", err)
+		}
+		token, err = newVerification(ctx, q, created.ID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	// New users land with zero groups. Default-tier features (catalog
-	// view, playlists, bookmarks) are reachable by any authenticated
-	// user since their routes don't carry RequirePermission. Admin
-	// powers come from explicit group membership (see prd/acl.md).
-
-	if err := s.sendVerificationEmail(ctx, u); err != nil {
-		// Don't fail the signup — verification can be re-requested. Log
-		// loudly so an operator notices a misconfigured mailer.
-		s.log.Warn("verification email failed; user can re-request", "user_id", u.ID, "err", err)
-	}
-
-	return u, nil
+	s.mail.Send(ctx, s.verificationMail(created.Email, token))
+	return created, nil
 }
 
-// VerifyEmail consumes the token and marks the user verified.
+// VerifyEmail uses the link of a verification mail.
 func (s *Service) VerifyEmail(ctx context.Context, token string) error {
-	userID, err := s.repo.ConsumeVerificationToken(ctx, token)
-	if err != nil {
-		return err
-	}
-	if err := s.users.MarkEmailVerified(ctx, userID); err != nil {
-		return err
-	}
-	return nil
-}
-
-// ResendVerification re-issues the verification token. Look-up is by
-// email so the user can ask for it before they've signed in.
-//
-// Returns nil whether or not the email exists — no enumeration.
-func (s *Service) ResendVerification(ctx context.Context, email string) error {
-	row, err := s.users.GetCredentialsByEmail(ctx, normaliseEmail(email))
-	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return nil
+	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		id, err := q.ConsumeEmailVerificationToken(ctx, hashToken(token))
+		if db.IsNoRows(err) {
+			return ErrInvalidToken
 		}
-		return err
-	}
-	if row.EmailVerifiedAt.Valid {
-		return nil // already verified — no-op
-	}
-	u, err := s.users.GetByID(ctx, row.ID)
-	if err != nil {
-		return err
-	}
-	return s.sendVerificationEmail(ctx, u)
-}
-
-func (s *Service) sendVerificationEmail(ctx context.Context, u *user.User) error {
-	plaintext, hash, err := newToken()
-	if err != nil {
-		return err
-	}
-	if err := s.repo.CreateVerificationToken(ctx, u.ID, hash, time.Now().Add(verificationTokenTTL)); err != nil {
-		return err
-	}
-	link := fmt.Sprintf("%s/verify-email?token=%s", s.cfg.App.BaseURL, plaintext)
-	body := fmt.Sprintf(
-		"Hi %s,\n\nClick the link below to verify your email:\n\n%s\n\nThis link expires in 24 hours.\n\n— QuranPrism",
-		u.Name, link,
-	)
-	return s.mail.Send(ctx, mailer.Mail{
-		To:      u.Email,
-		Subject: "Verify your QuranPrism email",
-		Text:    body,
+		if err != nil {
+			return fmt.Errorf("auth: use verification token: %w", err)
+		}
+		if err := q.MarkUserEmailVerified(ctx, id); err != nil {
+			return fmt.Errorf("auth: mark verified: %w", err)
+		}
+		return nil
 	})
 }
 
-// --- login / refresh / logout --------------------------------------
-
-// LoginResult is the bundle the handler needs to populate the response
-// and the refresh cookie.
-type LoginResult struct {
-	User             *user.User
-	Access           jwt.Issued
-	RefreshPlaintext string
-	RefreshExpiresAt time.Time
-	RefreshSessionID uuid.UUID
-}
-
-// Login verifies the credentials, applies the lockout policy, and issues
-// the access JWT + a new refresh session.
-//
-// ip / userAgent are best-effort identification for the refresh_sessions
-// row; passing nil / "" is fine.
-func (s *Service) Login(ctx context.Context, email, password string, ip *netip.Addr, userAgent string) (*LoginResult, error) {
+// ResendVerification answers the same whether or not the address has an account.
+func (s *Service) ResendVerification(ctx context.Context, email string) error {
 	email = normaliseEmail(email)
-
-	// ACC-6 lockout check before we touch bcrypt: if you're locked we
-	// don't even leak whether the password would have worked.
-	failures, err := s.repo.CountRecentFailedLogins(ctx, email, time.Now().Add(-lockoutWindow))
-	if err != nil {
-		return nil, err
-	}
-	if failures >= lockoutThreshold {
-		return nil, ErrAccountLocked
-	}
-
-	row, err := s.users.GetCredentialsByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			// Record the failure under the supplied email so the lockout
-			// applies even when the email doesn't exist (slows enumeration).
-			_ = s.repo.RecordLoginAttempt(ctx, email, ip, false)
-			return nil, ErrInvalidCredentials
-		}
-		return nil, err
-	}
-
-	if row.IsDisabled {
-		return nil, ErrAccountDisabled
-	}
-
-	ok, err := VerifyPassword(password, row.PasswordHash)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		_ = s.repo.RecordLoginAttempt(ctx, email, ip, false)
-		return nil, ErrInvalidCredentials
-	}
-
-	if !row.EmailVerifiedAt.Valid {
-		// Don't issue tokens for an unverified account.
-		_ = s.repo.RecordLoginAttempt(ctx, email, ip, false)
-		return nil, ErrEmailNotVerified
-	}
-
-	if err := s.repo.RecordLoginAttempt(ctx, email, ip, true); err != nil {
-		s.log.Warn("record login attempt failed", "err", err)
-	}
-
-	// Per PRV-4: a successful login inside the 30-day grace cancels the
-	// pending deletion.
-	if row.DeletionRequestedAt.Valid {
-		_ = s.users.CancelDeletionGrace(ctx, row.ID)
-	}
-
-	issued, err := s.jwt.Sign(row.ID.String())
-	if err != nil {
-		return nil, err
-	}
-
-	plaintext, hash, err := newToken()
-	if err != nil {
-		return nil, err
-	}
-	refreshExp := time.Now().Add(s.cfg.JWT.RefreshTTL)
-	sessionID, err := s.repo.CreateRefreshSession(ctx, row.ID, hash, userAgent, ip, refreshExp)
-	if err != nil {
-		return nil, err
-	}
-
-	u, err := s.users.GetByID(ctx, row.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return &LoginResult{
-		User:             u,
-		Access:           issued,
-		RefreshPlaintext: plaintext,
-		RefreshExpiresAt: refreshExp,
-		RefreshSessionID: sessionID,
-	}, nil
-}
-
-// RefreshResult is the bundle the refresh handler returns.
-type RefreshResult struct {
-	Access           jwt.Issued
-	RefreshPlaintext string
-	RefreshExpiresAt time.Time
-	RefreshSessionID uuid.UUID
-}
-
-// Refresh rotates the supplied refresh token: old session is revoked, a
-// new one is created, and a new access JWT is signed.
-func (s *Service) Refresh(ctx context.Context, plaintext string, ip *netip.Addr, userAgent string) (*RefreshResult, error) {
-	if plaintext == "" {
-		return nil, ErrMissingRefreshCookie
-	}
-	row, err := s.repo.LookupRefreshSession(ctx, plaintext)
-	if err != nil {
-		return nil, err
-	}
-
-	// Rotation: revoke old, mint new. Touch is implied by the revoke.
-	if err := s.repo.RevokeRefreshSession(ctx, row.ID); err != nil {
-		return nil, err
-	}
-
-	newPlain, newHash, err := newToken()
-	if err != nil {
-		return nil, err
-	}
-	exp := time.Now().Add(s.cfg.JWT.RefreshTTL)
-	newID, err := s.repo.CreateRefreshSession(ctx, row.UserID, newHash, userAgent, ip, exp)
-	if err != nil {
-		return nil, err
-	}
-
-	issued, err := s.jwt.Sign(row.UserID.String())
-	if err != nil {
-		return nil, err
-	}
-
-	return &RefreshResult{
-		Access:           issued,
-		RefreshPlaintext: newPlain,
-		RefreshExpiresAt: exp,
-		RefreshSessionID: newID,
-	}, nil
-}
-
-// Logout revokes the refresh session matching the supplied plaintext.
-// No-op for an unknown / already-revoked token — logout is idempotent.
-func (s *Service) Logout(ctx context.Context, plaintext string) error {
-	if plaintext == "" {
+	if checkEmail("email", email) != nil {
 		return nil
 	}
-	row, err := s.repo.LookupRefreshSession(ctx, plaintext)
+	account, err := s.q.GetUserByEmail(ctx, email)
+	if db.IsNoRows(err) || err == nil && account.EmailVerifiedAt.Valid {
+		return nil
+	}
 	if err != nil {
-		if errors.Is(err, ErrInvalidCredentials) {
-			return nil
-		}
+		return fmt.Errorf("auth: find account: %w", err)
+	}
+	token, err := newVerification(ctx, s.q, account.ID)
+	if err != nil {
 		return err
 	}
-	return s.repo.RevokeRefreshSession(ctx, row.ID)
+	s.mail.Send(ctx, s.verificationMail(account.Email, token))
+	return nil
 }
 
-// --- forgot / reset / change password ------------------------------
+func newVerification(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, error) {
+	token, hash := newToken()
+	if err := q.CreateEmailVerificationToken(ctx, sqlcdb.CreateEmailVerificationTokenParams{
+		UserID: id, TokenHash: hash, ExpiresAt: time.Now().Add(verificationTTL),
+	}); err != nil {
+		return "", fmt.Errorf("auth: create verification token: %w", err)
+	}
+	return token, nil
+}
 
-// ForgotPassword issues a reset token if the email exists, emails the
-// link, and always returns nil so the response is identical whether or
-// not the account exists.
+// ForgotPassword answers the same whether or not the address has an account.
 func (s *Service) ForgotPassword(ctx context.Context, email string) error {
-	row, err := s.users.GetCredentialsByEmail(ctx, normaliseEmail(email))
+	email = normaliseEmail(email)
+	if checkEmail("email", email) != nil {
+		return nil
+	}
+	account, err := s.q.GetUserByEmail(ctx, email)
+	if db.IsNoRows(err) {
+		return nil
+	}
 	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return nil
+		return fmt.Errorf("auth: find account: %w", err)
+	}
+	token, hash := newToken()
+	if err := s.q.CreatePasswordResetToken(ctx, sqlcdb.CreatePasswordResetTokenParams{
+		UserID: account.ID, TokenHash: hash, ExpiresAt: time.Now().Add(resetTTL),
+	}); err != nil {
+		return fmt.Errorf("auth: create reset token: %w", err)
+	}
+	s.mail.Send(ctx, s.resetMail(account.Email, token))
+	return nil
+}
+
+// ResetPassword uses the link of a reset mail and ends every session. Whoever has the link
+// reads the mailbox, so the address is confirmed with it and a lockout is over.
+func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
+	if err := checkNewPassword("new_password", password); err != nil {
+		return err
+	}
+	tokenHash := hashToken(token)
+	id, err := s.q.GetUserOfPasswordResetToken(ctx, tokenHash)
+	if db.IsNoRows(err) {
+		return ErrInvalidToken
+	}
+	if err != nil {
+		return fmt.Errorf("auth: find reset token: %w", err)
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		account, err := q.LockUser(ctx, id)
+		if err == nil {
+			_, err = q.ConsumePasswordResetToken(ctx, tokenHash)
 		}
-		return err
-	}
-	plaintext, hash, err := newToken()
-	if err != nil {
-		return err
-	}
-	if err := s.repo.CreateResetToken(ctx, row.ID, hash, time.Now().Add(resetTokenTTL)); err != nil {
-		return err
-	}
-	link := fmt.Sprintf("%s/reset-password?token=%s", s.cfg.App.BaseURL, plaintext)
-	body := fmt.Sprintf(
-		"Hi,\n\nA password reset was requested for your account. Click the link below to choose a new password:\n\n%s\n\nIf you didn't request this, ignore this email.\n\nThis link expires in 1 hour.\n\n— QuranPrism",
-		link,
-	)
-	return s.mail.Send(ctx, mailer.Mail{
-		To:      row.Email,
-		Subject: "Reset your QuranPrism password",
-		Text:    body,
+		if db.IsNoRows(err) {
+			return ErrInvalidToken
+		}
+		if err != nil {
+			return fmt.Errorf("auth: use reset token: %w", err)
+		}
+		if err := setPassword(ctx, q, id, hash); err != nil {
+			return err
+		}
+		if err := q.MarkUserEmailVerified(ctx, id); err != nil {
+			return fmt.Errorf("auth: mark verified: %w", err)
+		}
+		if _, err := q.RecordLoginAttempt(ctx, sqlcdb.RecordLoginAttemptParams{Email: account.Email, Succeeded: true}); err != nil {
+			return fmt.Errorf("auth: end lockout: %w", err)
+		}
+		if err := q.RevokeAllRefreshSessionsForUser(ctx, id); err != nil {
+			return fmt.Errorf("auth: end sessions: %w", err)
+		}
+		return nil
 	})
 }
 
-// ResetPassword consumes a reset token, updates the password, and
-// revokes every refresh session for the user (re-login required
-// everywhere).
-func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
-	if err := validatePassword("new_password", newPassword); err != nil {
+// ChangePassword keeps the session that refresh belongs to and ends all others.
+func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, password, refresh string) error {
+	if err := checkNewPassword("new_password", password); err != nil {
 		return err
 	}
-	userID, err := s.repo.ConsumeResetToken(ctx, token)
+	account, err := s.checkPassword(ctx, id, current)
 	if err != nil {
 		return err
 	}
-	hash, err := HashPassword(newPassword)
+	hash, err := HashPassword(password)
 	if err != nil {
 		return err
 	}
-	if err := s.users.UpdatePassword(ctx, userID, hash); err != nil {
-		return err
-	}
-	return s.repo.RevokeAllRefreshSessions(ctx, userID)
+	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		now, err := q.LockUser(ctx, id)
+		if err != nil {
+			return fmt.Errorf("auth: lock user: %w", err)
+		}
+		if now.PasswordHash != account.PasswordHash {
+			return ErrPasswordMismatch // somebody else was faster
+		}
+		if err := setPassword(ctx, q, id, hash); err != nil {
+			return err
+		}
+		keep, err := sessionFamily(ctx, q, id, refresh)
+		if err != nil {
+			return err
+		}
+		if err := q.RevokeOtherSessionFamilies(ctx, sqlcdb.RevokeOtherSessionFamiliesParams{UserID: id, FamilyID: keep}); err != nil {
+			return fmt.Errorf("auth: end other sessions: %w", err)
+		}
+		return nil
+	})
 }
 
-// ChangePassword verifies the current password, updates to the new one,
-// and revokes every OTHER refresh session so the active device stays
-// logged in. The current session is preserved by passing currentSessionID;
-// pass uuid.Nil to revoke every session.
-func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, current, newPassword string, currentSessionID uuid.UUID) error {
-	if err := validatePassword("new_password", newPassword); err != nil {
-		return err
+// checkPassword is for a signed-in user who does something that a found phone must not do.
+func (s *Service) checkPassword(ctx context.Context, id uuid.UUID, password string) (*sqlcdb.User, error) {
+	account, err := s.q.GetUserByID(ctx, id)
+	if db.IsNoRows(err) {
+		return nil, httperr.Unauthorized()
 	}
-	row, err := s.users.GetCredentialsByID(ctx, userID)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("auth: find account: %w", err)
 	}
-	ok, err := VerifyPassword(current, row.PasswordHash)
+	ok, err := VerifyPassword(password, account.PasswordHash)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !ok {
-		return ErrPasswordMismatch
+		return nil, ErrPasswordMismatch
 	}
-	hash, err := HashPassword(newPassword)
-	if err != nil {
-		return err
-	}
-	if err := s.users.UpdatePassword(ctx, userID, hash); err != nil {
-		return err
-	}
-	if currentSessionID == uuid.Nil {
-		return s.repo.RevokeAllRefreshSessions(ctx, userID)
-	}
-	return s.repo.RevokeOtherRefreshSessions(ctx, userID, currentSessionID)
+	return &account, nil
 }
 
-// lookupRefreshSession exposes the repo lookup to the change-password
-// handler without making the repo field public.
-func (s *Service) lookupRefreshSession(ctx context.Context, plaintext string) (sqlcdb.RefreshSession, error) {
-	return s.repo.LookupRefreshSession(ctx, plaintext)
-}
-
-// --- validation helpers --------------------------------------------
-
-func normaliseEmail(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
-}
-
-func validateEmail(s string) error {
-	s = strings.TrimSpace(s)
-	if s == "" || !strings.Contains(s, "@") || len(s) > 320 {
-		return httperr.Invalid("email", "invalid email")
+// setPassword also ends what the old password may have started: other reset links and a
+// change of the address.
+func setPassword(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID, hash string) error {
+	if err := q.UpdateUserPassword(ctx, sqlcdb.UpdateUserPasswordParams{ID: id, PasswordHash: hash}); err != nil {
+		return fmt.Errorf("auth: set password: %w", err)
+	}
+	if err := q.DeletePasswordResetTokens(ctx, id); err != nil {
+		return fmt.Errorf("auth: delete reset tokens: %w", err)
+	}
+	if err := q.DeleteEmailChange(ctx, id); err != nil {
+		return fmt.Errorf("auth: delete email change: %w", err)
 	}
 	return nil
 }
 
-// validatePassword names the field, which is not the same in every form.
-func validatePassword(field, s string) error {
-	if len(s) < 12 {
-		return httperr.Invalid(field, "password must be at least 12 characters")
-	}
-	if len(s) > 256 {
-		return httperr.Invalid(field, "password too long")
+func normaliseEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// checkEmail takes a bare address only: ParseAddress also reads "Name <a@b.c>".
+func checkEmail(field, s string) error {
+	a, err := mail.ParseAddress(s)
+	if err != nil || a.Address != s || len(s) > emailMaxLen {
+		return httperr.InvalidAs("invalid_email", field, "this is not an email address")
 	}
 	return nil
 }

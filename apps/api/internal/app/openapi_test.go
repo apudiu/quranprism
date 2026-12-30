@@ -35,7 +35,7 @@ func operations(t *testing.T) map[string]map[string]operation {
 func TestOnlyTheseOperationsArePublic(t *testing.T) {
 	public := []string{
 		"sign-up", "verify-email", "resend-verification", "log-in", "refresh-session", "log-out",
-		"forgot-password", "reset-password",
+		"forgot-password", "reset-password", "confirm-email-change",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
