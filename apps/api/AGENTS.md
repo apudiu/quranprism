@@ -4,9 +4,9 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 ## Layout
 
-- `cmd/qp` · one command per process or job: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `admin:grant`, `openapi`. No business rules.
+- `cmd/qp` · one command per process or job: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `admin:grant`, `openapi`. No business rules.
 - `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS). Knows no module; depguard checks it.
-- `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `router`.
+- `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
 - `internal/db/queries/*.sql` is written by hand, `internal/db/sqlc` by `make sqlc`. `migrations/` belongs to goose.
 - `internal/app` puts it together. `internal/apptest` runs it for integration tests.
@@ -15,7 +15,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 chi middleware (request id, client, log, recover, CORS) → Huma reads and checks the input → the operation's Guard → handler → service → SQL. The handler only translates; rules are in the service.
 
-- **Every operation goes through a `Guard`**: `SignedIn` (token only), `Verified` (address confirmed, not disabled; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`.
+- **Every operation goes through a `Guard`**: `SignedIn` (token only), `Verified` (address confirmed, not disabled; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/cors.go`).
 - Whether a row belongs to the caller is not the Guard's business: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` together with the operation that asks for it. Never check the name of a group.
 - **Every change by staff writes the audit log** in the same transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
@@ -36,7 +36,7 @@ Every error body is a problem with a stable `code`; `detail` may be reworded. Re
 ## SQL
 
 - sqlc for every query, in the file of the table's module. Raw pgx only in `platform/db`.
-- Several statements that belong together: `db.InTx`. The service of another module takes part through a method that gets the `*sqlc.Queries` (`users.CreateTx`).
+- Several statements that belong together: `db.InTx`, with a `db.Tx` (the queries, and `tx.Pgx` for River) or only the `*sqlc.Queries`. The service of another module takes part through a method that gets the `*sqlc.Queries` (`users.CreateTx`).
 - "Read, decide, write" needs a lock or one statement that does it all. Whoever changes somebody's sessions or password holds `LockUser` first, before any other row.
 - What must be counted or ended even if the caller has gone away runs on `context.WithoutCancel` (`memory/request-context-ends-on-half-close.md`).
 - Name parameters that appear twice (`sqlc.arg`), and cast what sqlc cannot infer (`memory/sqlc-conventions.md`).
@@ -48,7 +48,11 @@ Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-
 
 ## Jobs and messages
 
-**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. No worker is registered yet. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again.
+**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`); every started process gets them all. Something for each day is `queue.Daily`. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again.
+
+## The Arabic text
+
+`content` owns it. The files in `content/data` are byte for byte those of Tanzil: never edit, format or replace them, and type no Arabic in code or tests, take it from there. `ayahs` and `surahs` refuse changes by trigger (`refuse_change()`, use it for other insert-only tables). While a check fails, everything answers 503 `content_check_failed`.
 
 ## A new module
 

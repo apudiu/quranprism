@@ -17,6 +17,21 @@ x-api: &api
     - gomodcache:/go/pkg/mod
     - gobuildcache:/root/.cache/go-build
 
+# A program of the API without a port. Each builds into a folder of its own, because all of
+# them share the source.
+x-program: &program
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+    nats:
+      condition: service_healthy
+  tmpfs:
+    - /src/tmp:exec
+  stop_grace_period: 30s
+
 services:
   postgres:
     image: postgres:18.7-alpine
@@ -124,14 +139,15 @@ services:
       - /app/packages/start/node_modules
       - /app/packages/ui/node_modules
 
-  # A step of its own that has to end first. The API never migrates when it starts.
+  # A step of its own that has to end first. The API never migrates when it starts. The
+  # Arabic text belongs to it: without it nothing of the Quran is served.
   migrate:
     <<: *api
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["sh", "-c", "go run ./cmd/qp migrate:up && go run ./cmd/qp migrate:queue"]
+    command: ["sh", "-c", "go run ./cmd/qp migrate:up && go run ./cmd/qp migrate:queue && go run ./cmd/qp content:ingest"]
 
   api:
     <<: *api
@@ -154,6 +170,16 @@ services:
       timeout: 3s
       retries: 5
       start_period: 90s # the first start compiles
+
+  worker:
+    <<: [*api, *program]
+    # The flag replaces what .air.toml says; words after "--" would only be added to it.
+    command: ["air", "-c", ".air.toml", "--build.args_bin", "serve:worker"]
+
+  # One is enough. It queues the recurring jobs, also while no worker is up.
+  cron:
+    <<: [*api, *program]
+    command: ["air", "-c", ".air.toml", "--build.args_bin", "serve:cron"]
 
   web:
     build: &bun

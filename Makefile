@@ -50,7 +50,7 @@ claim: # refuses when the stack of this name is another checkout's
 	@tools/on-stack.sh --claim
 
 logs: ## follow the logs of the programs
-	docker compose logs -f api web admin
+	docker compose logs -f api worker cron web admin
 
 down: ## stop everything; the database stays
 	docker compose rm --stop --force --volumes $(WEB_CONTAINERS)
@@ -82,9 +82,10 @@ admin: ## the admin app on this machine
 
 .PHONY: migrate migrate-down migrate-status fresh seed grant sqlc
 
-migrate: ## apply the migrations that are new; deletes nothing
+migrate: ## apply the migrations that are new, and put in the Arabic text; deletes nothing
 	$(ON_DB) $(QP) migrate:up
 	$(ON_DB) $(QP) migrate:queue
+	$(ON_DB) $(QP) content:ingest
 
 migrate-down: ## take back the last migration (development only)
 	$(ON_DB) $(QP) migrate:down
@@ -96,6 +97,7 @@ fresh: ## drop every table and migrate from zero (development only; destroys the
 	$(ON_DB) $(QP) migrate:fresh
 	$(ON_DB) $(QP) migrate:queue
 	$(ON_DB) $(QP) seed:run
+	$(ON_DB) $(QP) content:ingest
 
 seed: ## write the catalog of permissions into the database
 	$(ON_DB) $(QP) seed:run

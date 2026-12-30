@@ -27,10 +27,10 @@ follows from the ports. PostgreSQL in Docker reads the file of the API, because 
 
 | Command | What it does |
 |---|---|
-| `make migrate` | applies what is new, also the tables of the job queue. Deletes nothing |
+| `make migrate` | applies what is new, also the tables of the job queue, and puts in the Arabic text (`qp content:ingest`). Deletes nothing |
 | `make migrate-status` | says what was applied |
 | `make migrate-down` | takes back the last migration (development only) |
-| `make fresh` | drops every table, migrates, writes the permissions (development only) |
+| `make fresh` | drops every table, migrates, writes the permissions and the Arabic text (development only) |
 | `make seed` | writes the catalog of permissions. Safe to repeat, needed after each new permission |
 | `make grant EMAIL=…` | makes an existing account an administrator, with every permission |
 | `make sqlc` | writes the Go code of `internal/db/queries` |
@@ -58,8 +58,9 @@ The linter for Go is a program of its own; `make lint-api` says how to get it. T
 
 Two images. Both take their settings from the environment.
 
-- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:worker`, `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `admin:grant`.
-  Before each new version: `migrate:up`, `migrate:queue`, `seed:run`. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
+- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:worker`, `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `admin:grant`.
+  Before each new version: `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`. When one of them fails, the new version must not go live: `content:ingest` fails when the stored Arabic text is not the pinned one.
+  Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
   the API, or `VITE_API_BASE_URL` names the API when the image is built.
 
@@ -69,6 +70,9 @@ What has to be right in front of them:
 - `APP_BASE_URL` is the address of the web app: links in mails point there. `CORS_ORIGINS` names the admin app.
 - `CLIENT_IP_HEADER` is the header with the caller's address (`CF-Connecting-IP`). **The origin then has to refuse everybody but Cloudflare**, or a caller writes that header himself and gets past the limits.
 - `JWT_SECRETS` is a list. To change the secret, put the new one first and take the old one out after 15 minutes.
+
+**When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) name the Ayahs. A missing one is put back by `qp content:ingest`. One that differs is never overwritten by a program: find out who
+changed it, restore the tables from a backup, then run `qp content:ingest`, which also opens the text again. Caches may hold a wrong answer for a day: empty the CDN for `/v1/surahs*` and `/v1/juz`.
 
 The manifests for Kubernetes are not written yet (`infra/k8s`).
 
