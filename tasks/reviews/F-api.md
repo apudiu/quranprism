@@ -4,12 +4,12 @@ Branch `work/t-004-api`; head before this report `e99ee6c`. All five slices and 
 
 **Done**
 1. The API as it was held up. Mended: one JSON log in production, secrets removed by name (`PRV-10`).
-2. Sign-in (`64fb04b`): rotation with families, lockout, disabled accounts, change of address, UI language, consents, sign-out everywhere, permissions in `/v1/me`, audit log. Each rule was broken once on purpose, and a test noticed. That found one real gap: a client that stopped sending could keep a stolen token's family alive. Closed.
+2. Sign-in (`64fb04b`): rotation with families, lockout, disabled accounts, change of address, UI language, consents, sign-out everywhere, permissions in `/v1/me`, audit log. 26 rules were broken on purpose, and a test noticed each (two only after the tests were made stricter). Also closed: a client that stops sending could keep a stolen token's family alive.
 3. `apps/api/AGENTS.md` (5,512 characters). 4. `MEMORY.md` with 16 facts. 5. RUNNING, README, architecture, schema, ADR 0003 and 0004, CI, Renovate.
 - Additions: `Retry-After` on every 429 and 503, seen through CORS · two tabs refreshing at once · lines for `packages/start`, and `check-catalog.ts` now checks both web images · **`e99ee6c`: `group_id` on `/v1/admin/users`; `subject_name` and `changes.group_name` in the audit log**, null when gone, one query for the page.
 
 **Needs somebody**
-- **`work/t-004-admin` (tried at 84cb0a7; the same imports at 4e94488) builds neither app,** whatever this branch does: `DoorOpen` is missing in `packages/ui/src/icons.ts`, and `apps/web` imports `Button` from `@qp/ui`, now in `@qp/ui/foundation`. With both patched in a throwaway copy, both web images and the whole stack ran: sign-up, mail, grant, audit log, lockout.
+- **`apps/web` does not build once `packages/ui` of the kit lane is in** (still so at 4e94488): `App.tsx` and `[...404].tsx` import `Button` from `@qp/ui`, now in `@qp/ui/foundation`. The admin app missed the icon `DoorOpen` at 84cb0a7; it no longer uses it at 4e94488, which I did not build. With both patched in a throwaway copy of 84cb0a7 and this branch (before `e99ee6c`), both web images and the whole stack ran: sign-up, mail, grant, audit log, lockout.
 - `closeBundle` in `packages/start/src/vite.ts` also runs after a failed build and hides the real error behind "index.html not found".
 - `bun run lint` fails while the catalog has `playwright-core`, which nobody uses yet.
 - A comment in `apps/api/migrations/20260528120100_create_acl_tables.sql` names another repository of the owner. Left alone, because applied migrations are not edited; the owner decides.
