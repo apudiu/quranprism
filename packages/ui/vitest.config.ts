@@ -13,6 +13,8 @@ export default defineConfig({
           include: ["src/**/*.test.ts", "lint/**/*.test.js"],
           // lint/run-oxlint.js takes all cases that ask at once into one run.
           maxConcurrency: 500,
+          // Each of those runs starts oxlint, which takes its time on a machine with much to do.
+          testTimeout: 30_000,
         },
       },
       {
