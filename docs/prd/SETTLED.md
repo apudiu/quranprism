@@ -53,3 +53,6 @@ rule), high (data or addresses).
 | S42 | Forgotten password and own account of staff | In the web app | One place for both kinds of people | low |
 | S43 | Permissions of a group | Switches that work at once. Removing a member and deleting a group ask first | The usual pattern; both are in the audit log | low |
 | S44 | Addresses of admin pages | Hold the filters, but never an email address that was searched for | Addresses end up in histories and logs | low |
+| S45 | Two parts of a playlist that meet inside joined Ayahs | Each is extended to the whole passage, so the passage is heard twice, and the player says so | `PB-20`; nothing is cut and nothing left out | low |
+| S46 | A recording whose day is unknown | Is not taken over by the import; an admin has to find out which text was read | S32, made stricter: the version in force on that day counts too | middle |
+| S47 | An outage at a source of streamed audio | Withdraws nothing until three days in a row without an answer. A changed or deleted file counts at once | Otherwise one bad hour would take the Arabic away | low |

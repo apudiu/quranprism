@@ -25,3 +25,9 @@ Small ones that were taken over: periodic jobs in every River client, the transa
 turned off, the long seek (S8), the flag for S15, the host of al-Husary's files, names in the audit log, order and size of slices.
 
 Not looked at: the web lanes, `packages/ui`, a real iPhone, a CDN, ffmpeg on short Ayahs.
+
+## Second look, at the changed text
+
+A1, A5 to A7 and A11 to A15 hold. 13 points were made more exact and are in the contracts: files that cannot be loaded; Bismillah for each Surah and not for each Reciter (checked: one recording has long and short first Ayahs); items that meet in a joined
+passage; one function for countries; pages made from private answers; what the demo opens and skips; `Withdrawals.Check` without Reciters; purge of recordings of a declined text; the newest version that passed the check; the version in force on the day of a recording; `public_file` with an end;
+an outage at a source; when the reading policy may change. C1 could start as it was.
