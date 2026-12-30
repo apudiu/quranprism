@@ -24,6 +24,7 @@ import (
 var Platform = fx.Options(
 	config.Module,
 	logger.Module,
+	logger.FxEvents,
 	db.Module,
 	cache.Module,
 	pubsub.Module,
@@ -42,8 +43,7 @@ var Domains = fx.Options(
 	fx.Provide(httpmw.NewGuard),
 )
 
-// HTTPApp is the full fx graph the api process runs. cmd/api wires
-// `fx.New(app.HTTPApp).Run()` and that's the whole of main.
+// HTTPApp is the full fx graph behind `qp serve:api`.
 var HTTPApp = fx.Options(
 	Platform,
 	Domains,
@@ -54,7 +54,7 @@ var HTTPApp = fx.Options(
 // WorkerApp boots the same platform + domain graph as the api process
 // but skips the HTTP listener. Worker bodies (River workers) land in a
 // follow-up task; for now the process boots and idles, useful for
-// smoke-testing that the platform + seed run cleanly under cmd/worker.
+// trying whether the platform and the seed run cleanly.
 var WorkerApp = fx.Options(
 	Platform,
 	Domains,
