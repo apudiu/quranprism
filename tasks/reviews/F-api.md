@@ -9,7 +9,7 @@ Branch `work/t-004-api`; head before this report `e99ee6c`. All five slices and 
 - Additions: `Retry-After` on every 429 and 503, seen through CORS · two tabs refreshing at once · lines for `packages/start`, and `check-catalog.ts` now checks both web images · **`e99ee6c`: `group_id` on `/v1/admin/users`; `subject_name` and `changes.group_name` in the audit log**, null when gone, one query for the page.
 
 **Needs somebody**
-- **`work/t-004-admin` (84cb0a7) does not build with this branch, nor by its imports alone:** `DoorOpen` is missing in `packages/ui/src/icons.ts`, and `apps/web` imports `Button` from `@qp/ui`, now in `@qp/ui/foundation`. With both patched in a throwaway copy, both web images and the whole stack ran: sign-up, mail, grant, audit log, lockout.
+- **`work/t-004-admin` (tried at 84cb0a7; the same imports at 4e94488) builds neither app,** whatever this branch does: `DoorOpen` is missing in `packages/ui/src/icons.ts`, and `apps/web` imports `Button` from `@qp/ui`, now in `@qp/ui/foundation`. With both patched in a throwaway copy, both web images and the whole stack ran: sign-up, mail, grant, audit log, lockout.
 - `closeBundle` in `packages/start/src/vite.ts` also runs after a failed build and hides the real error behind "index.html not found".
 - `bun run lint` fails while the catalog has `playwright-core`, which nobody uses yet.
 - A comment in `apps/api/migrations/20260528120100_create_acl_tables.sql` names another repository of the owner. Left alone, because applied migrations are not edited; the owner decides.
