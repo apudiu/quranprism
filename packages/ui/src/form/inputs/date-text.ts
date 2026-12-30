@@ -1,5 +1,6 @@
 /** A date as a person types it, and as the field shows it. */
 
+import { localDigits } from "../../foundation/digits";
 import { dayOf, daysOf, weekdayOf } from "../../calendar/days";
 import { monthNames, weekdayNames } from "../../calendar/names";
 import { tidied, visible } from "./typed";
@@ -165,10 +166,10 @@ export function parseDate(typed: string, locale: string, how?: DateReading): str
   return "day" in read ? read.day : undefined;
 }
 
-/** "5 Dec 2026": the day first, whatever the language. */
+/** "5 Dec 2026": the day first, whatever the language, in its digits. */
 export function writeDate(day: string | null | undefined, locale: string): string {
   if (!day) return "";
   const [year = "", month = "", date = ""] = day.split("-");
   const name = monthNames(locale, "short")[Number(month) - 1];
-  return name ? `${Number(date)} ${name} ${year}` : day;
+  return name ? localDigits(`${Number(date)} ${name} ${year}`, locale) : day;
 }

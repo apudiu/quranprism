@@ -1,7 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { Show, createUniqueId, merge, omit } from "solid-js";
 
+import { localNumber } from "../../foundation/digits";
 import { onlyNumbers } from "../../foundation/number-keys";
+import { useUi } from "../../provider";
 import { fractionAsDecimal, isLess, isStep, parseNumber } from "./number-text";
 import { useInputs } from "./settings";
 import { TypedInput, type ControlProps } from "./TypedInput";
@@ -25,6 +27,7 @@ export function NumberInput(
     unit?: string;
   },
 ): JSX.Element {
+  const ui = useUi();
   const inputs = useInputs();
   const unit = createUniqueId();
   const min = (): string => props.min ?? "0";
@@ -33,7 +36,7 @@ export function NumberInput(
   /** A hundredth says how exact a number can be. Nobody counts in it. */
   const pace = (): string => (step() === "any" || isLess(step(), "0.1") ? "1" : step());
 
-  const write = (value: string): string => value.replace("-", "\u2212");
+  const write = (value: string): string => localNumber(value.replace("-", "\u2212"), ui.locale);
 
   const problem = (
     value: string | undefined,
@@ -43,11 +46,13 @@ export function NumberInput(
     if (value === "" || isUntouched) return undefined;
     if (value === undefined) {
       const decimal = fractionAsDecimal(typed);
-      return decimal ? inputs.text.writeDecimal(decimal) : inputs.text.invalidNumber;
+      return decimal ? inputs.text.writeDecimal(write(decimal)) : inputs.text.invalidNumber;
     }
-    if (isLess(value, min())) return inputs.text.numberTooSmall(min());
-    if (props.max && isLess(props.max, value)) return inputs.text.numberTooLarge(props.max);
-    return step() !== "any" && !isStep(value, step()) ? inputs.text.numberStep(step()) : undefined;
+    if (isLess(value, min())) return inputs.text.numberTooSmall(write(min()));
+    if (props.max && isLess(props.max, value)) return inputs.text.numberTooLarge(write(props.max));
+    return step() !== "any" && !isStep(value, step())
+      ? inputs.text.numberStep(write(step()))
+      : undefined;
   };
 
   const given = merge(omit(props, "min", "max", "step", "unit"), {

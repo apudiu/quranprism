@@ -37,6 +37,12 @@ export const weekdayName = (
   width: "long" | "short" | "narrow",
 ): string => format(locale, { weekday: width }).format(at(day));
 
+/** Above a column of a calendar: "Wed", and one letter where the language has no short name. */
+export function weekdayHead(day: string, locale: string): string {
+  const short = weekdayName(day, locale, "short");
+  return short === weekdayName(day, locale, "long") ? weekdayName(day, locale, "narrow") : short;
+}
+
 /** The twelve names, in both lengths, for reading what somebody typed. */
 export function monthNames(locale: string, width: "long" | "short"): string[] {
   return Array.from({ length: 12 }, (_, i) =>

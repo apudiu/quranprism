@@ -23,15 +23,18 @@ type FormProps = Parameters<typeof Form>[0];
 const TODAY = "2026-12-23";
 const idle: FormSave = { isPending: false, isBlocked: false, error: null };
 
-function form(content: () => FormProps["children"]) {
+function form(content: () => FormProps["children"], locale?: string) {
   const onSubmit = vi.fn<(fields: FormData) => boolean | Promise<boolean>>(() => false);
-  const shown = show(() => (
-    <InputProvider text={inputWords} today={TODAY}>
-      <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
-        {content()}
-      </Form>
-    </InputProvider>
-  ));
+  const shown = show(
+    () => (
+      <InputProvider text={inputWords} today={TODAY}>
+        <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
+          {content()}
+        </Form>
+      </InputProvider>
+    ),
+    locale ? { locale } : {},
+  );
   const el = shown.$<HTMLFormElement>("form");
   const input = (name: string) =>
     shown.$<HTMLInputElement>(`[data-name="${name}"], [name="${name}"]:not([type=hidden])`);
@@ -295,6 +298,52 @@ it("the calendar opens on the date, moves by keyboard and fills in the field", a
   expect(document.activeElement).toBe(button);
   expect(await send()).toEqual({ on: "2027-01-17" });
 });
+
+it.each([
+  ["fa", "۳۱ دسامبر ۲۰۲۶", "۵ دسامبر ۲۰۲۶", "۱٫۵", "−۱۲٫۵", "At least −۲۰.", "۲۰۲۶", "ی"],
+  ["bn", "৩১ ডিসে ২০২৬", "৫ ডিসে ২০২৬", "১.৫", "−১২.৫", "At least −২০.", "২০২৬", "রবি"],
+])(
+  "dates, numbers and the calendar have the digits of the language: %s (LOC-10)",
+  async (locale, last, first, half, less, limit, year, sunday) => {
+    const { $, input, enter, named, send } = form(
+      () => (
+        <>
+          <Field name="on" label="On">
+            {(c) => <DateInput {...c} defaultValue="2026-12-31" />}
+          </Field>
+          <Field name="pause" label="Pause">
+            {(c) => <NumberInput {...c} defaultValue="1.5" min="-20" step="0.5" />}
+          </Field>
+        </>
+      ),
+      locale,
+    );
+    expect(input("on").value).toBe(last);
+    expect(input("pause").value).toBe(half);
+    // Typed in the digits of any language that we have, and written in those of the page.
+    for (const typed of ["5/12/2026", "۵/۱۲/۲۰۲۶", "৫/১২/২০২৬"]) {
+      enter("on", "");
+      enter("on", typed);
+      expect(input("on").value).toBe(first);
+    }
+    for (const typed of ["-12.5", "-۱۲٫۵", "-১২.৫"]) {
+      enter("pause", "");
+      enter("pause", typed);
+      expect(input("pause").value).toBe(less);
+    }
+    expect(await send()).toEqual({ on: "2026-12-05", pause: "-12.5" });
+    enter("pause", "-30");
+    await send();
+    await until(() => expect(describedBy(input("pause"))).toEqual([limit]));
+
+    await settle();
+    click(named("button", "Choose a day"));
+    await until(() => expect($("[data-day='2026-12-05']").textContent).toBe(first.split(" ")[0]));
+    expect($<HTMLSelectElement>("[aria-label=Year]").selectedOptions[0]?.text).toBe(year);
+    // The whole word where a language has no short one would run into the next.
+    expect($("[role=columnheader]").textContent).toBe(sunday);
+  },
+);
 
 it("without a day to open on there is no calendar, but typing works", () => {
   const shown = show(() => (
