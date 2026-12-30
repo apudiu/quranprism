@@ -23,7 +23,7 @@ points 2 and 3 are not asked; all other points are. In `public`, nothing in stat
 `/v1/demo/enter`, health and the admin routes without a valid demo cookie (`SRC-16` to `SRC-19`). It sends `X-Robots-Tag: noindex` and takes no donations.
 
 **Countries** (`SRC-8`). The country comes from the header that the proxy in front sets (`COUNTRY_HEADER`, empty in development) and is not stored or logged.
-A blocked Reciter or Edition stays in lists with `blocked: true`; asking for its text or audio answers 451 `BLOCKED_IN_COUNTRY`. Answers that depend on
+A blocked Reciter or Edition stays in lists with `blocked: true`; asking for its text or audio answers 451 `blocked_in_country`. Answers that depend on
 the country are `private`; all others may be cached (section 7).
 
 ## 2. Identity
@@ -120,9 +120,9 @@ A shared address of a Surah carries `?v=ar.al-husary-murattal,en.rowwad-…` (or
   does not matter. Limits per address on the two POSTs.
 - The caller's own: `/v1/me/…` (`playlists`, `shared`, `bookmarks`, `bookmark-categories`, `positions`, `history`, `notifications`, `notification-preferences`, `consents`, `data-export`, `deletion`).
 - Staff: `/v1/admin/…`, each with the permission that `admin.md` names.
-- Somebody else's thing answers as if it did not exist (404), except a playlist opened by its address, which `sharing.md` wants as 403 `NO_ACCESS`; it says so for every unknown playlist as well, so
+- Somebody else's thing answers as if it did not exist (404), except a playlist opened by its address, which `sharing.md` wants as 403 `no_access`; it says so for every unknown playlist as well, so
   that nobody learns which exist.
-- Codes are upper case with underscores: `COVERAGE_INCOMPLETE`, `PERMISSION_MISSING`, `VOICE_NOT_CONFIRMED`, `GRANULARITY_MISMATCH`, `ARABIC_NOT_FIRST`, `RECITER_MISSING` (with the cells in `details`), `LINK_REVOKED` (410), `LINK_DISABLED` (410), `CONSENT_NEEDED`, `BLOCKED_IN_COUNTRY`, `EMAIL_NOT_VERIFIED`.
+- Codes are lower case with underscores, as the API has them already (the capitals in the PRD mean the same code): `coverage_incomplete`, `permission_missing`, `voice_not_confirmed`, `granularity_mismatch`, `arabic_not_first`, `reciter_missing` (with the cells in `details`), `link_revoked` (410), `link_disabled` (410), `consent_needed`, `blocked_in_country`, `email_not_verified`.
 - Offset pages (`pagination`) for lists of staff; cursors (`updated_at`/`created_at` with the id, opaque) for notifications, bookmarks and history.
 
 ## 8. The web
