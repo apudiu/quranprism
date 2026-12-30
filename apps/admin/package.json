@@ -21,6 +21,7 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
+    "@qp/start": "workspace:*",
     "@solidjs/diagnostics": "catalog:",
     "@solidjs/testing-library": "catalog:",
     "@solidjs/vite-plugin": "catalog:",

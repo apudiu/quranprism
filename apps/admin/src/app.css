@@ -1,2 +1,17 @@
 @import "tailwindcss";
 @import "@qp/ui/kit.css";
+
+/*
+ * What stands at the bottom of the phone keeps above the bar of the shell while
+ * there is one (above-tab-bar in the kit). On the root, for what the kit puts
+ * outside the shell.
+ */
+:root {
+  --tab-bar-height: env(safe-area-inset-bottom, 0px);
+}
+
+:root:has([data-tab-bar]) {
+  @media (width < 48rem) {
+    --tab-bar-height: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
