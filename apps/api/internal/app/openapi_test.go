@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -11,6 +12,7 @@ type param struct{ Name, In string }
 
 type operation struct {
 	OperationID string                `json:"operationId"`
+	Description string                `json:"description"`
 	Security    []map[string][]string `json:"security"`
 	Parameters  []param               `json:"parameters"`
 }
@@ -51,6 +53,36 @@ func TestOnlyTheseOperationsArePublic(t *testing.T) {
 	}
 	if seen != len(public) {
 		t.Errorf("%d public operations, want %d", seen, len(public))
+	}
+}
+
+// Which permission an operation asks for. The Guard writes the description, so it says what
+// is really checked.
+func TestPermissionsOfTheAdminOperations(t *testing.T) {
+	want := map[string]string{
+		"list-groups": "group:view", "get-group": "group:view", "create-group": "group:create",
+		"update-group": "group:update", "delete-group": "group:delete",
+		"add-group-permission": "group:update", "remove-group-permission": "group:update",
+		"add-user-to-group": "group:update", "remove-user-from-group": "group:update",
+		"list-permissions": "permission:view", "get-permission": "permission:view",
+		"list-users": "user:view", "get-user": "user:view",
+		"disable-user": "user:disable", "enable-user": "user:disable",
+		"list-audit-log": "audit_log:view",
+	}
+	seen := 0
+	for path, methods := range operations(t) {
+		for _, op := range methods {
+			if !strings.HasPrefix(path, "/v1/admin/") {
+				continue
+			}
+			seen++
+			if p := want[op.OperationID]; p == "" || op.Description != "Needs the permission `"+p+"`." {
+				t.Errorf("%s: %q, want the permission %q", op.OperationID, op.Description, p)
+			}
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("%d operations, want %d", seen, len(want))
 	}
 }
 
