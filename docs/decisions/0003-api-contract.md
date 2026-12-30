@@ -43,7 +43,7 @@ mean "that address is taken" or "the last administrator", and comparing English 
 - `make drift`, also in the CI, fails when the committed description is not the one of the code.
 - Every error body is a problem with `code`. A failed check of one field also has `errors`, with where it was. What nobody foresaw is a 500 whose cause stands only in the log, found by the request id.
 - 429 and 503 send `Retry-After`.
-- A 401 means that the session is over, and nothing else: the client then refreshes and asks once more.
+- With a session, a 401 means that it is over, and nothing else: the client then refreshes and asks once more. Whatever else is refused has another status. Only signing in answers a wrong password with 401 (`invalid_credentials`), since there is no session yet.
 - Orval could also write hooks for solid-query. They are not made: the apps read and save through hooks of their own, which know the session and what to do offline.
 
 ## Consequences

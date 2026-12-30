@@ -15,7 +15,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 chi middleware (request id, client, log, recover, CORS) → Huma reads and checks the input → the operation's Guard → handler → service → SQL. The handler only translates; rules are in the service.
 
-- **Every operation goes through a `Guard`**: `SignedIn` (token only), `Verified` (address confirmed, not disabled; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`.
+- **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for every operation that writes, a test checks it), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`.
 - Whether a row belongs to the caller is not the Guard's business: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` together with the operation that asks for it. Never check the name of a group.
 - **Every change by staff writes the audit log** in the same transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
@@ -25,13 +25,13 @@ chi middleware (request id, client, log, recover, CORS) → Huma reads and check
 - Operation ids are verbs in kebab-case (`list-groups`) and become the names of the client's functions.
 - **A schema has the name of its Go type, without the package.** Two modules with a `Request` stop the program at start: `CreateGroupRequest`, `AuditEntry`.
 - Huma sees embedded structs only when their type is exported (`IDInput`, `pagination.Query`). Pointers mean "may be absent".
-- Unknown fields are refused. Put into tags what a client can check itself, and into the service what needs a message or a code of its own.
+- Unknown fields are refused, and so is a NUL in any text (`middleware.NoNUL`). Put into tags what a client can check itself, and into the service what needs a message or a code of its own.
 - Constructors must not do anything: `qp openapi` builds the graph without a database. Work belongs into fx hooks.
 - After a change of the API: `make openapi`, and commit `packages/api-client/openapi.json`.
 
 ## Errors
 
-Every error body is a problem with a stable `code`; `detail` may be reworded. Return `httperr.New`, `Invalid` or `InvalidAs` (422 for one field) as sentinels of the module. Anything else becomes a 500 whose cause is only in the log. A 429 comes from `TooManyRequests`, which sends `Retry-After`. A 401 only when the session is over: the client then refreshes and asks again.
+Every error body is a problem with a stable `code`; `detail` may be reworded. Return `httperr.New`, `Invalid` or `InvalidAs` (422 for one field) as sentinels of the module. Anything else becomes a 500 whose cause is only in the log. A 429 comes from `TooManyRequests`, which sends `Retry-After`. Behind the Guard a 401 only says that the session is over: the client then refreshes and asks again. (`invalid_credentials` at sign-in is the one other 401.)
 
 ## SQL
 
@@ -44,11 +44,11 @@ Every error body is a problem with a stable `code`; `detail` may be reworded. Re
 
 ## Personal data
 
-Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
+Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. Email addresses are masked wherever they stand. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
 
 ## Jobs and messages
 
-**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. No worker is registered yet. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again.
+**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. (`auth.send_link` holds an address, because the request must not look it up; it deletes its job.) A module gives its workers to the fx group `jobs`. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again, and never where the answer must not tell whether an address is known.
 
 ## A new module
 
