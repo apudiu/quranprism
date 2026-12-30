@@ -45,8 +45,8 @@
 }
 
 /*
- * The verse: a face made for the Quran, with every mark of the Tanzil text. "block", because the
- * fonts of devices lack some of the marks, and a verse is never shown with one missing (CMP-6).
+ * The verse: a face made for the Quran, with every mark of the Tanzil text (CMP-6). "block" shows
+ * nothing for three seconds at the most; after that the class "verse" goes on waiting (kit.css).
  */
 @font-face {
   font-family: "Amiri Quran";

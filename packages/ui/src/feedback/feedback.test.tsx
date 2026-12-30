@@ -11,9 +11,7 @@ import {
   Note,
   NotReady,
   SkeletonLines,
-  StatusMark,
   type BannerMessage,
-  type StepStatus,
 } from "./index";
 
 it("a skeleton is silent, but for the words that come when it takes long", () => {
@@ -111,25 +109,4 @@ it("a note without a tone is its text, and gets its look when it has one", () =>
   flush();
   expect(root.querySelectorAll("svg")).toHaveLength(1);
   expect(root.querySelector(".border-attn")?.textContent).toBe("Closed.");
-});
-
-it("a mark shows how far a step is, and says it", async () => {
-  const [status, setStatus] = createSignal<StepStatus>("pending");
-  const [progress, setProgress] = createSignal<number>();
-  const { $, root } = show(() => (
-    <StatusMark status={status()} progress={progress()} label="Rows checked" said={status()} />
-  ));
-  const ring = (): string | null => $("circle:nth-child(2)").getAttribute("stroke-dasharray");
-  expect(root.textContent).toBe("Rows checkedpending");
-  setStatus("running");
-  await until(() => expect($("svg").hasAttribute("data-turns")).toBe(true));
-  // What is known fills the ring, and never more than all of it.
-  setProgress(1.4);
-  await until(() => expect(ring()).toBe("1 0"));
-  expect($("svg").hasAttribute("data-turns")).toBe(false);
-  setProgress(0.25);
-  await until(() => expect(ring()).toBe("0.25 0.75"));
-  setStatus("done");
-  await until(() => expect(ring()).toBe("1 0"));
-  expect(root.textContent).toBe("Rows checkeddone");
 });

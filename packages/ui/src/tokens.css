@@ -284,16 +284,6 @@
   }
 }
 
-/* A ring that begins at its top. */
-@keyframes go-round {
-  from {
-    rotate: -90deg;
-  }
-  to {
-    rotate: 270deg;
-  }
-}
-
 /* For what is moved by its transform as well. */
 @keyframes turn {
   to {
@@ -316,5 +306,11 @@
 @keyframes late {
   from {
     visibility: hidden;
+  }
+}
+
+@keyframes verse-late {
+  from {
+    opacity: 0;
   }
 }

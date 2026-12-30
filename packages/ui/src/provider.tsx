@@ -12,6 +12,7 @@ import {
 
 import type { UiText } from "./text";
 import type { AppTheme, Theme } from "./theme";
+import { watchVerseFont } from "./verse-font";
 
 /** What the shared parts need to know of the app they are in. */
 export interface UiSettings {
@@ -84,6 +85,7 @@ function PartFailed(props: { onClose: () => void }): JSX.Element {
 export function UiProvider(props: UiSettings & { children: JSX.Element }): JSX.Element {
   const [browserZone, setBrowserZone] = createSignal<string>();
   onSettled(() => {
+    watchVerseFont();
     setBrowserZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);
     // Safari on an iPhone shows :active only on a page that listens to touches.
     document.addEventListener("touchstart", () => {}, { passive: true });
