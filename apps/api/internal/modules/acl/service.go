@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
@@ -472,11 +473,13 @@ func (s *Service) GetPermission(ctx context.Context, id uuid.UUID) (*PermissionV
 
 // Admin: user listing (read-only) -------------------------------------
 
-func (s *Service) ListUsers(ctx context.Context, limit, offset int, emailLike *string) ([]UserView, int64, error) {
+// ListUsers takes uuid.Nil for a group as "whatever group".
+func (s *Service) ListUsers(ctx context.Context, limit, offset int, emailLike *string, groupID uuid.UUID) ([]UserView, int64, error) {
 	rows, err := s.q.ListUsers(ctx, sqlcdb.ListUsersParams{
 		Limit:     int32(limit),
 		Offset:    int32(offset),
 		EmailLike: emailLike,
+		GroupID:   pgtype.UUID{Bytes: groupID, Valid: groupID != uuid.Nil},
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("acl: list users: %w", err)

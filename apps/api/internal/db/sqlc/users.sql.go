@@ -155,14 +155,18 @@ FROM users
 WHERE deleted_at IS NULL
   AND ($3::TEXT IS NULL
        OR email ILIKE '%' || $3::TEXT || '%')
+  AND ($4::UUID IS NULL
+       OR EXISTS (SELECT 1 FROM group_user gu
+                  WHERE gu.user_id = users.id AND gu.group_id = $4))
 ORDER BY email
 LIMIT $1 OFFSET $2
 `
 
 type ListUsersParams struct {
-	Limit     int32   `json:"limit"`
-	Offset    int32   `json:"offset"`
-	EmailLike *string `json:"email_like"`
+	Limit     int32       `json:"limit"`
+	Offset    int32       `json:"offset"`
+	EmailLike *string     `json:"email_like"`
+	GroupID   pgtype.UUID `json:"group_id"`
 }
 
 type ListUsersRow struct {
@@ -176,9 +180,14 @@ type ListUsersRow struct {
 }
 
 // Admin user-listing. Optional case-insensitive substring filter on
-// email; nil = no filter. Excludes soft-deleted users.
+// email, and on being in a group; nil = no filter. Excludes soft-deleted users.
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
-	rows, err := q.db.Query(ctx, listUsers, arg.Limit, arg.Offset, arg.EmailLike)
+	rows, err := q.db.Query(ctx, listUsers,
+		arg.Limit,
+		arg.Offset,
+		arg.EmailLike,
+		arg.GroupID,
+	)
 	if err != nil {
 		return nil, err
 	}

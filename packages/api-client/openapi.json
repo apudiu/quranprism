@@ -58,7 +58,7 @@
           },
           "changes": {
             "additionalProperties": {},
-            "description": "What changed. The keys depend on the action.",
+            "description": "What changed. The keys depend on the action. Beside group_id stands group_name, the name that the group has now, null when it is gone.",
             "type": "object"
           },
           "created_at": {
@@ -73,6 +73,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "subject_name": {
+            "description": "The name that the user or group has now. Null when there is none any more.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "subject_type": {
             "examples": [
               "group"
@@ -85,6 +92,7 @@
           "actor_kind",
           "action",
           "subject_type",
+          "subject_name",
           "created_at"
         ],
         "type": "object"
@@ -1447,6 +1455,17 @@
             "name": "email",
             "schema": {
               "description": "Only addresses that contain this text.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only members of this group.",
+            "explode": false,
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "description": "Only members of this group.",
+              "format": "uuid",
               "type": "string"
             }
           }

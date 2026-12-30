@@ -37,6 +37,78 @@ func TestGroups(t *testing.T) {
 	}
 }
 
+func TestMembersOfAGroup(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(admin, password)
+	app.SignUp(email, password)
+	app.SignUp("nobody@b.test", password)
+	app.Grant(admin, "Admin", "group:view", "group:update", "user:view")
+	app.Grant(email, "Helpers", "group:view")
+	groups := map[string]string{}
+	for _, g := range b.Send(200, "GET", "/v1/admin/groups", nil)["items"].([]any) {
+		groups[g.(fields)["name"].(string)] = g.(fields)["id"].(string)
+	}
+	b.Send(204, "POST", "/v1/admin/users/"+idOf(t, b)+"/groups", fields{"group_id": groups["Helpers"]})
+	for query, want := range map[string]float64{
+		"": 3, "?group_id=" + groups["Admin"]: 1, "?group_id=" + groups["Helpers"]: 2,
+		"?email=admin&group_id=" + groups["Helpers"]: 1, "?group_id=00000000-0000-0000-0000-000000000001": 0,
+	} {
+		if page := b.Send(200, "GET", "/v1/admin/users"+query, nil); page["total"] != want || len(page["items"].([]any)) != int(want) {
+			t.Errorf("%q: %v, want %v", query, page, want)
+		}
+	}
+	b.Send(422, "GET", "/v1/admin/users?group_id=x", nil)
+}
+
+// ADM-13, PRV-5, PRV-8: names are those of today, and gone with the account.
+func TestNamesInTheAuditLog(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(admin, password)
+	other := idOf(t, app.SignUp(email, password))
+	app.Grant(admin, "Admin", "audit_log:view", "group:create", "group:update", "group:delete", "user:disable")
+	group := b.Send(201, "POST", "/v1/admin/groups", fields{"name": "Editors"})["id"].(string)
+	b.Send(204, "POST", "/v1/admin/users/"+other+"/groups", fields{"group_id": group})
+	b.Send(204, "POST", "/v1/admin/users/"+other+"/disable", nil)
+	b.Send(200, "PATCH", "/v1/admin/groups/"+group, fields{"name": "Writers"})
+	app.Exec(`UPDATE users SET name = 'Zahra' WHERE id = $1`, other)
+
+	entry := func(action string) fields {
+		t.Helper()
+		page := b.Send(200, "GET", "/v1/admin/audit-log?action="+action, nil)
+		if len(page["items"].([]any)) != 1 {
+			t.Fatalf("%s: %v", action, page)
+		}
+		return page["items"].([]any)[0].(fields)
+	}
+	check := func(action string, subject any) fields {
+		t.Helper()
+		e := entry(action)
+		if name, there := e["subject_name"]; !there || name != subject {
+			t.Errorf("%s: subject_name is %v (there: %v), want %v", action, name, there, subject)
+		}
+		return e
+	}
+	check("group.create", "Writers")
+	check("user.disable", "Zahra")
+	if c := check("group_membership.add", "Zahra")["changes"].(fields); c["group_name"] != "Writers" || c["group_id"] != group {
+		t.Errorf("changes: %v", c)
+	}
+	if c := entry("group.create")["changes"].(fields); len(c) != 2 {
+		t.Errorf("a group_name without a group_id: %v", c)
+	}
+
+	b.Send(204, "DELETE", "/v1/admin/groups/"+group, nil)
+	app.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1`, other)
+	check("group.create", nil)
+	check("user.disable", nil)
+	if c := check("group_membership.add", nil)["changes"].(fields); len(c) != 2 || c["group_name"] != nil {
+		t.Errorf("changes after the group is gone: %v", c)
+	}
+	if n := app.Count(`SELECT COUNT(*) FROM audit_log WHERE changes::TEXT LIKE '%group_name%' OR changes::TEXT LIKE '%Zahra%'`); n != 0 {
+		t.Errorf("%d entries store a name", n)
+	}
+}
+
 // ACC-7.
 func TestDisabledAccount(t *testing.T) {
 	app := apptest.Start(t)

@@ -215,7 +215,8 @@ func (h *Handler) getPermission(ctx context.Context, in *IDInput) (*permissionOu
 
 type listUsersInput struct {
 	pagination.Query
-	Email string `query:"email" doc:"Only addresses that contain this text."`
+	Email   string    `query:"email" doc:"Only addresses that contain this text."`
+	GroupID uuid.UUID `query:"group_id" format:"uuid" doc:"Only members of this group."`
 }
 
 type usersOutput struct{ Body pagination.Page[UserView] }
@@ -225,7 +226,7 @@ func (h *Handler) listUsers(ctx context.Context, in *listUsersInput) (*usersOutp
 	if in.Email != "" {
 		like = &in.Email
 	}
-	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like)
+	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like, in.GroupID)
 	if err != nil {
 		return nil, err
 	}
