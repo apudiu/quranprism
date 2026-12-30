@@ -4,16 +4,26 @@ VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: ListAuditLog :many
--- Newest first. An empty filter lets everything through. Who was deleted has no name any
--- more (PRV-8).
-SELECT a.id, a.actor_user_id, a.actor_kind, a.action, a.subject_type, a.subject_id, a.changes, a.created_at,
+-- Newest first. An empty filter lets everything through. Names are looked up here and never
+-- stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
+-- then its names, or every row of the log would be joined to count them.
+WITH page AS (
+    SELECT a.*, COUNT(*) OVER() AS total
+    FROM audit_log a
+    WHERE (sqlc.narg('actor_user_id')::UUID IS NULL OR a.actor_user_id = sqlc.narg('actor_user_id'))
+      AND (sqlc.narg('subject_type')::TEXT IS NULL OR a.subject_type = sqlc.narg('subject_type'))
+      AND (sqlc.narg('subject_id')::UUID   IS NULL OR a.subject_id   = sqlc.narg('subject_id'))
+      AND (sqlc.narg('action')::TEXT       IS NULL OR a.action       = sqlc.narg('action'))
+    ORDER BY a.created_at DESC, a.id
+    LIMIT $1 OFFSET $2
+)
+SELECT p.id, p.actor_user_id, p.actor_kind, p.action, p.subject_type, p.subject_id, p.changes, p.created_at,
        u.name AS actor_name, COALESCE(u.email::TEXT, '')::TEXT AS actor_email,
-       COUNT(*) OVER() AS total
-FROM audit_log a
-LEFT JOIN users u ON u.id = a.actor_user_id AND u.deleted_at IS NULL
-WHERE (sqlc.narg('actor_user_id')::UUID IS NULL OR a.actor_user_id = sqlc.narg('actor_user_id'))
-  AND (sqlc.narg('subject_type')::TEXT IS NULL OR a.subject_type = sqlc.narg('subject_type'))
-  AND (sqlc.narg('subject_id')::UUID   IS NULL OR a.subject_id   = sqlc.narg('subject_id'))
-  AND (sqlc.narg('action')::TEXT       IS NULL OR a.action       = sqlc.narg('action'))
-ORDER BY a.created_at DESC, a.id
-LIMIT $1 OFFSET $2;
+       su.name AS subject_user_name, sg.name AS subject_group_name, cg.name AS changes_group_name,
+       p.total
+FROM page p
+LEFT JOIN users  u  ON u.id  = p.actor_user_id AND u.deleted_at IS NULL
+LEFT JOIN users  su ON su.id = p.subject_id AND p.subject_type = 'user' AND su.deleted_at IS NULL
+LEFT JOIN groups sg ON sg.id = p.subject_id AND p.subject_type = 'group'
+LEFT JOIN groups cg ON cg.id::TEXT = p.changes ->> 'group_id'
+ORDER BY p.created_at DESC, p.id;

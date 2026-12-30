@@ -57,7 +57,8 @@ type AuditEntry struct {
 	Action      string         `json:"action" example:"group.create"`
 	SubjectType string         `json:"subject_type" example:"group"`
 	SubjectID   *uuid.UUID     `json:"subject_id,omitempty" format:"uuid"`
-	Changes     map[string]any `json:"changes,omitempty" doc:"What changed. The keys depend on the action."`
+	SubjectName *string        `json:"subject_name" doc:"The name that the user or group has now. Null when there is none any more."`
+	Changes     map[string]any `json:"changes,omitempty" doc:"What changed. The keys depend on the action. Beside group_id stands group_name, the name that the group has now, null when it is gone."`
 	CreatedAt   time.Time      `json:"created_at"`
 }
 
@@ -92,6 +93,12 @@ func (h *Handler) list(ctx context.Context, in *listInput) (*listOutput, error) 
 			if err := json.Unmarshal(r.Changes, &items[i].Changes); err != nil {
 				return nil, fmt.Errorf("audit: changes of %s: %w", r.ID, err)
 			}
+		}
+		if _, ok := items[i].Changes["group_id"]; ok {
+			items[i].Changes["group_name"] = r.ChangesGroupName
+		}
+		if items[i].SubjectName = r.SubjectUserName; items[i].SubjectName == nil {
+			items[i].SubjectName = r.SubjectGroupName
 		}
 		total = r.Total
 	}

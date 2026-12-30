@@ -69,8 +69,9 @@ type Querier interface {
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
-	// Newest first. An empty filter lets everything through. Who was deleted has no name any
-	// more (PRV-8).
+	// Newest first. An empty filter lets everything through. Names are looked up here and never
+	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
+	// then its names, or every row of the log would be joined to count them.
 	ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error)
 	ListGroups(ctx context.Context, arg ListGroupsParams) ([]ListGroupsRow, error)
 	ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]Group, error)
@@ -82,7 +83,7 @@ type Querier interface {
 	// A disabled account has none, from the next request on (ACC-7).
 	ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]Permission, error)
 	// Admin user-listing. Optional case-insensitive substring filter on
-	// email; nil = no filter. Excludes soft-deleted users.
+	// email, and on being in a group; nil = no filter. Excludes soft-deleted users.
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	// Two changes at once would each count the other's admin as the one who remains.
 	LockLastAdminCheck(ctx context.Context) error
