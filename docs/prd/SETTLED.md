@@ -32,3 +32,11 @@ rule), high (data or addresses).
 | S21 | Writing Surah names in Latin letters | Without marks: Al-Fatihah | It is what people type when they search | low |
 | S22 | Lists of Surahs and Reciters | One list with lines, no pictures of Reciters, no counts of listeners | `listening.md` forbids rankings and popularity | low |
 | S23 | Dates and times | 12-hour clock only in English; dates follow the language; the week begins on Sunday | The standards for the languages differ; one simple rule | low |
+| S24 | An account whose address is not confirmed | May sign in and listen, but saves nothing | `ACC-2` | low |
+| S25 | Lockout | Ten failures in a row lock the address for 15 minutes from the last one. Unknown addresses are treated alike, and a reset by mail ends it | `ACC-9`; nobody learns who has an account | low |
+| S26 | A refresh token that was already used | Answered for 30 seconds more, for two tabs and lost answers; later it ends all sessions that came from the same sign-in | Usual practice against stolen tokens | low |
+| S27 | Disabling accounts | A permission of its own, `user:disable`. The last administrator cannot be disabled. Only somebody who knows the password is told that the account is disabled | `ACC-7`; otherwise anybody could ask about any address | low |
+| S28 | Changing the address | Needs the password and both links within 24 hours; a new password ends a change that is under way | `ACC-10` | low |
+| S29 | An address that is taken | Sign-up says so. Reset and sending the link again never do | The form is useless otherwise; the PRD asks for silence only on reset | low |
+| S30 | Terms, privacy and age | One box, stored as three consents with the version of the text and the time | `PRV-18`, S13 | low |
+| S31 | IP addresses | None in sessions or attempts to sign in | `PRV-16` | low |
