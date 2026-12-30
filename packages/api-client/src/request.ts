@@ -63,7 +63,7 @@ export function restoreSession(): Promise<boolean> {
 async function failure(response: Response): Promise<ApiError> {
   // Not everything that answers is the API: a proxy sends a page of its own.
   const problem = (await response.json().catch(() => ({}))) as Partial<Problem>;
-  return new ApiError(response.status, problem);
+  return new ApiError(response.status, problem, response.headers.get("Retry-After"));
 }
 
 /** What every generated function calls. Answers with the body, throws an ApiError otherwise. */

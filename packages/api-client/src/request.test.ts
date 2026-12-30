@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "./error";
 import { configure, request, restoreSession, setAccessToken } from "./request";
 
-type Answer = [status: number, body?: unknown];
+type Answer = [status: number, body?: unknown, headers?: Record<string, string>];
 interface Call {
   url: string;
   authorization: string | null;
@@ -19,9 +19,9 @@ function api(answers: Record<string, Answer[]>): void {
     const left = answers[url];
     const next = left !== undefined && left.length > 1 ? left.shift() : left?.[0];
     if (next === undefined) return Promise.reject(new Error(`unexpected: ${url}`));
-    const [status, body] = next;
+    const [status, body, headers] = next;
     const text = typeof body === "string" ? body : body === undefined ? null : JSON.stringify(body);
-    return Promise.resolve(new Response(text, { status }));
+    return Promise.resolve(new Response(text, headers ? { status, headers } : { status }));
   });
 }
 
@@ -49,15 +49,46 @@ test("puts the address of the API in front", async () => {
 });
 
 test("throws what the API says about the fields", async () => {
-  const body = { ...problem(422, "validation_failed"), errors: [{ field: "email", message: "m" }] };
+  const body = {
+    ...problem(422, "validation_failed"),
+    errors: [
+      { location: "body.email", message: "m" },
+      { location: "body.items[0].body.name", message: "n" },
+      { location: "query.limit", message: "o" },
+    ],
+  };
   api({ "/v1/auth/signup": [[422, body]] });
   const error = await request("/v1/auth/signup", { method: "POST" }).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(ApiError);
   expect(error).toMatchObject({
     status: 422,
     code: "validation_failed",
-    fields: [{ field: "email", message: "m" }],
+    fields: [
+      { field: "email", message: "m" },
+      { field: "items[0].body.name", message: "n" },
+      { field: "query.limit", message: "o" },
+    ],
   });
+});
+
+test.each([
+  ["seconds", "30", 30],
+  ["a date", new Date(Date.now() + 60_000).toUTCString(), 60],
+  ["a date that is over", "Wed, 21 Oct 2015 07:28:00 GMT", 0],
+  ["nothing to read", "soon", undefined],
+])("says when to ask again: %s", async (_, header, seconds) => {
+  api({ "/v1/me": [[429, problem(429, "rate_limited"), { "Retry-After": header }]] });
+  const error = await request("/v1/me").catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  const { retryAfter } = error as ApiError;
+  if (seconds === undefined) expect(retryAfter).toBeUndefined();
+  // The clock goes on between the two.
+  else expect(Math.abs((retryAfter ?? -9) - seconds)).toBeLessThanOrEqual(1);
+});
+
+test("an answer without the header says nothing about asking again", async () => {
+  api({ "/v1/me": [[503, problem(503, "unavailable")]] });
+  await expect(request("/v1/me")).rejects.toMatchObject({ retryAfter: undefined });
 });
 
 test("an answer that is not from the API is an ApiError too", async () => {
