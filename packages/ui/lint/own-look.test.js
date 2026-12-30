@@ -33,7 +33,7 @@ it.each([
 it.each([
   [
     "what the design has",
-    `<p class="text-small text-ink-2 border-s border-line rounded-control shadow-popup animate-spin transition-colors font-semibold" />`,
+    `<p class="text-small text-ink-2 border-s border-line rounded-control shadow-popup animate-spin transition-colors font-semibold leading-normal" />`,
   ],
   ["how large something is, and where", `<p class="w-[18rem] grid-cols-[1fr_auto] top-[3px]" />`],
   ["how far something is", `<p style={{ "--progress": share(), width: "40%" }} />`],

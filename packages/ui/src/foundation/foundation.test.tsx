@@ -89,7 +89,7 @@ it("a date is the day the API said", () => {
 
 it("a person's whole name can always be read", () => {
   const name = "Mohammad Abdullah Al Mamun (মোহাম্মদ আব্দুল্লাহ আল মামুন)";
-  const { $ } = show(() => <PersonName name={name} code="E-0042" href="/people/1" />);
+  const { $ } = show(() => <PersonName name={name} code="R-42" href="/people/1" />);
   expect($("a").textContent).toBe(name);
   expect($("a").title).toBe(name);
   expect($("a [dir]").getAttribute("dir")).toBe("auto");

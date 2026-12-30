@@ -110,8 +110,8 @@ export interface DataTableProps<T> {
   rowKey: (row: T) => string;
   /**
    * How the row is called in the names of its tick box and its menu. Two people
-   * can have one name, so with the code where the reader may see it: "Rina Akter,
-   * E-0042".
+   * can have one name, so with what tells them apart: "Rina Akter,
+   * rina@example.com".
    */
   rowName: (row: T) => string;
   /** The first cell becomes a link to it, and a press anywhere on the row follows it. */

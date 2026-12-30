@@ -5,8 +5,9 @@
 
 const LOOK =
   "text|bg|border(?:-[xytrblse])?|outline|ring|fill|stroke|decoration|accent|caret|from|via|to|divide|placeholder|rounded(?:-[a-z]{1,2})?|shadow|drop-shadow|font|leading|tracking|duration|delay|ease|animate|transition";
+/** leading-normal is no own one: a line that can hold a name takes it (docs/DESIGN.md 3.5). */
 const OWN = new RegExp(
-  `(?:^|:)!?(?:(?:${LOOK})-(?:\\[.+\\]|\\(.+\\))(?:/\\S+)?|(?:duration|delay|leading|tracking)-[a-z\\d][\\w.-]*)!?$`,
+  `(?:^|:)!?(?:(?:${LOOK})-(?:\\[.+\\]|\\(.+\\))(?:/\\S+)?|(?:duration|delay|leading|tracking)-(?!normal!?$)[a-z\\d][\\w.-]*)!?$`,
 );
 /** The same in a style attribute. A variable ("--progress") says how far something is, not how it looks. */
 const STYLE =

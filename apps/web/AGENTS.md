@@ -18,8 +18,9 @@ the API. Each operation is one function with the name of its `operationId`: `lis
   page is left. One hook saves one thing at a time, so rows with a button of their own are components with their own hook.
 - **No optimistic changes.** Show `isPending`, then what the API answers. Only the player's own state, which lives on the device, changes at once.
 - **Errors** are `ApiError`: `status`, `code`, `fields` (`{field, message}`, shown under the `Field` with that `name`), `retryAfter` in seconds. Show them with `<ErrorNotice>` and
-  its `codes`. Do not write "could not save" yourself: a save without an answer may have worked, and the notice says so.
-- **The session** is that of the app (`src/lib`). Nobody else calls `setAccessToken` or `restoreSession`. The token stays in memory, never in storage.
+  its `codes`. Status 0 with the code `NO_ANSWER` is no answer in time. Do not write "could not save" yourself: a save without an answer may have worked, and the notice says so.
+- **The session** is that of the app (`src/lib`). Nobody else calls `configure`, `setAccessToken` or `restoreSession`. The last answers
+  `false` when nobody is signed in, and throws when nobody knows. The token stays in memory, never in storage.
 
 ## The web app
 
@@ -38,7 +39,8 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 ## Text and direction
 
 - **Text goes through `t()`**, with keys in `*.en.ts` and the same keys in each language. The lint rule follows a constant only within its file, so an exported table of labels
-  holds keys, not words. Numbers, dates and plurals come from `createFormatters`.
+  holds keys, not words. Numbers, dates and plurals come from `createFormatters`; "2:255" goes through
+  `localDigits`, or it has Latin digits in a Persian page.
 - **Languages change while the page is open.** Read words where they are shown (in JSX, a memo, a getter), do not take them once.
 - **Start and end, never left and right** (`LOC-3`): `ms-`, `pe-`, `start-`, `text-start`. `<html>` has `lang` and `dir={directionOf(locale)}`, and `UiProvider` the same `locale`, because
   Kobalte takes the direction from there. What may run the other way stands in `<bdi>`; text in another language has its `lang`.

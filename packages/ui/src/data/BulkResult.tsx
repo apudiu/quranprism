@@ -21,8 +21,8 @@ export interface BulkItem {
   /** The key of its row. */
   id: string;
   /**
-   * Who or what it was about. Two people can have one name, so with the code where
-   * the reader may see it: "Rina Akter, E-0042".
+   * Who or what it was about. Two people can have one name, so with what tells them
+   * apart: "Rina Akter, rina@example.com".
    */
   label: string;
   /**
