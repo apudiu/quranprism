@@ -23,15 +23,18 @@ type FormProps = Parameters<typeof Form>[0];
 const TODAY = "2026-12-23";
 const idle: FormSave = { isPending: false, isBlocked: false, error: null };
 
-function form(content: () => FormProps["children"]) {
+function form(content: () => FormProps["children"], locale?: string) {
   const onSubmit = vi.fn<(fields: FormData) => boolean | Promise<boolean>>(() => false);
-  const shown = show(() => (
-    <InputProvider text={inputWords} today={TODAY}>
-      <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
-        {content()}
-      </Form>
-    </InputProvider>
-  ));
+  const shown = show(
+    () => (
+      <InputProvider text={inputWords} today={TODAY}>
+        <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
+          {content()}
+        </Form>
+      </InputProvider>
+    ),
+    locale ? { locale } : {},
+  );
   const el = shown.$<HTMLFormElement>("form");
   const input = (name: string) =>
     shown.$<HTMLInputElement>(`[data-name="${name}"], [name="${name}"]:not([type=hidden])`);
@@ -295,6 +298,52 @@ it("the calendar opens on the date, moves by keyboard and fills in the field", a
   expect(document.activeElement).toBe(button);
   expect(await send()).toEqual({ on: "2027-01-17" });
 });
+
+it.each([
+  ["fa", "۳۱ دسامبر ۲۰۲۶", "۵ دسامبر ۲۰۲۶", "۱٫۵", "−۱۲٫۵", "At least −۲۰.", "۲۰۲۶", "ی"],
+  ["bn", "৩১ ডিসে ২০২৬", "৫ ডিসে ২০২৬", "১.৫", "−১২.৫", "At least −২০.", "২০২৬", "রবি"],
+])(
+  "dates, numbers and the calendar have the digits of the language: %s (LOC-10)",
+  async (locale, last, first, half, less, limit, year, sunday) => {
+    const { $, input, enter, named, send } = form(
+      () => (
+        <>
+          <Field name="on" label="On">
+            {(c) => <DateInput {...c} defaultValue="2026-12-31" />}
+          </Field>
+          <Field name="pause" label="Pause">
+            {(c) => <NumberInput {...c} defaultValue="1.5" min="-20" step="0.5" />}
+          </Field>
+        </>
+      ),
+      locale,
+    );
+    expect(input("on").value).toBe(last);
+    expect(input("pause").value).toBe(half);
+    // Typed in the digits of any language that we have, and written in those of the page.
+    for (const typed of ["5/12/2026", "۵/۱۲/۲۰۲۶", "৫/১২/২০২৬"]) {
+      enter("on", "");
+      enter("on", typed);
+      expect(input("on").value).toBe(first);
+    }
+    for (const typed of ["-12.5", "-۱۲٫۵", "-১২.৫"]) {
+      enter("pause", "");
+      enter("pause", typed);
+      expect(input("pause").value).toBe(less);
+    }
+    expect(await send()).toEqual({ on: "2026-12-05", pause: "-12.5" });
+    enter("pause", "-30");
+    await send();
+    await until(() => expect(describedBy(input("pause"))).toEqual([limit]));
+
+    await settle();
+    click(named("button", "Choose a day"));
+    await until(() => expect($("[data-day='2026-12-05']").textContent).toBe(first.split(" ")[0]));
+    expect($<HTMLSelectElement>("[aria-label=Year]").selectedOptions[0]?.text).toBe(year);
+    // The whole word where a language has no short one would run into the next.
+    expect($("[role=columnheader]").textContent).toBe(sunday);
+  },
+);
 
 it("without a day to open on there is no calendar, but typing works", () => {
   const shown = show(() => (
@@ -738,9 +787,9 @@ it("a month steps to the one before and after, up to its limits", () => {
 });
 
 const PEOPLE: Choice[] = [
-  { value: "1", label: "Rina Akter", detail: "E-0031" },
-  { value: "2", label: "Rina Akter", detail: "E-0032" },
-  { value: "3", label: "নুসরাত জাহান", detail: "E-0012" },
+  { value: "1", label: "Rina Akter", detail: "R-31" },
+  { value: "2", label: "Rina Akter", detail: "R-32" },
+  { value: "3", label: "নুসরাত জাহান", detail: "R-12" },
   { value: "4", label: "Imran Hossain" },
 ];
 const options = () => [...document.querySelectorAll("[role=option]")].map((o) => o.textContent);
@@ -758,20 +807,20 @@ it("a choice is looked for and taken with the keyboard", async () => {
   ));
   await settle();
   typeIn(input("who"), "rina");
-  await until(() => expect(options()).toEqual(["Rina AkterE-0031", "Rina AkterE-0032"]));
+  await until(() => expect(options()).toEqual(["Rina AkterR-31", "Rina AkterR-32"]));
   await until(() => expect(document.querySelector("[role=status]")?.textContent).toBe("2 choices"));
   // The first is marked already.
   press(input("who"), "ArrowDown");
   await until(() => {
     const active = input("who").getAttribute("aria-activedescendant");
-    expect(document.getElementById(active ?? "")?.textContent).toBe("Rina AkterE-0032");
+    expect(document.getElementById(active ?? "")?.textContent).toBe("Rina AkterR-32");
   });
   // Enter takes it, and does not send the form.
   expect(press(input("who"), "Enter")).toBe(false);
   await until(() => expect(document.querySelector("[role=listbox]")).toBeNull());
   expect(input("who").value).toBe("Rina Akter");
   // Which of the two it is: beside the name, for who sees it and for who hears it.
-  expect(describedBy(input("who"))).toEqual(["E-0032"]);
+  expect(describedBy(input("who"))).toEqual(["R-32"]);
   expect(document.activeElement).toBe(input("who"));
   expect(isUnsaved()).toBe(true);
   expect(await send()).toEqual({ who: "2" });
@@ -1092,14 +1141,14 @@ it("answers of a search are shown as they come, and what went wrong is said", as
   input("who").focus();
   click(input("who"));
   expect(onSearch).toHaveBeenLastCalledWith("");
-  type(input("who"), " E-0031\u200b ");
+  type(input("who"), " R-31\u200b ");
   // As a person means it.
-  expect(onSearch).toHaveBeenLastCalledWith("E-0031");
+  expect(onSearch).toHaveBeenLastCalledWith("R-31");
   await until(() => expect(status()).toBe("Searching"));
   // Found by its code, which its name does not hold: the API knows best.
-  await answer("E-0031", [{ value: "1", label: "Rina Akter" }]);
+  await answer("R-31", [{ value: "1", label: "Rina Akter" }]);
   await until(() => expect(options()).toEqual(["Rina Akter"]));
-  await answer("E-0031", []);
+  await answer("R-31", []);
   await until(() => expect(status()).toBe("No one matches."));
   setFailed(true);
   await until(() => expect(status()).toBe("Could not search."));
@@ -1109,7 +1158,7 @@ it("answers of a search are shown as they come, and what went wrong is said", as
   await settle();
   onSearch.mockClear();
   press(input("who"), "ArrowDown");
-  expect(onSearch).toHaveBeenLastCalledWith("E-0031");
+  expect(onSearch).toHaveBeenLastCalledWith("R-31");
 });
 
 it("before the first answer it searches, and has nothing to choose or to deny", async () => {
@@ -1120,7 +1169,7 @@ it("before the first answer it searches, and has nothing to choose or to deny", 
   await until(() => expect(status()).toBe("Searching"));
   expect(options()).toEqual([]);
   await answer("", PEOPLE.slice(0, 1));
-  await until(() => expect(options()).toEqual(["Rina AkterE-0031"]));
+  await until(() => expect(options()).toEqual(["Rina AkterR-31"]));
 });
 
 it("Enter while it searches leaves the list open for the answer", async () => {
@@ -1205,10 +1254,10 @@ it("the highlight stays on the person, wherever the row goes", async () => {
   press(input("who"), "ArrowDown");
   await settle();
   press(input("who"), "ArrowDown");
-  await until(() => expect(active()).toBe("Rina AkterE-0032"));
+  await until(() => expect(active()).toBe("Rina AkterR-32"));
   await answer("rina", [{ value: "0", label: "Rina Begum" }, ...PEOPLE.slice(0, 2)]);
   await until(() => expect(options()).toHaveLength(3));
-  expect(active()).toBe("Rina AkterE-0032");
+  expect(active()).toBe("Rina AkterR-32");
   press(input("who"), "Enter");
   await settle();
   expect(await send()).toEqual({ who: "2" });
@@ -1509,13 +1558,13 @@ it("the code of a loaded choice shows, goes with its text and comes back with it
     </Field>
   ));
   await settle();
-  expect(describedBy(input("who"))).toEqual(["E-0031"]);
+  expect(describedBy(input("who"))).toEqual(["R-31"]);
   type(input("who"), "Rina Akte");
   await settle();
   expect(describedBy(input("who"))).toEqual([]);
   el.reset();
   await settle();
-  expect(describedBy(input("who"))).toEqual(["E-0031"]);
+  expect(describedBy(input("who"))).toEqual(["R-31"]);
 });
 
 it("something new can be added from the typed text", async () => {

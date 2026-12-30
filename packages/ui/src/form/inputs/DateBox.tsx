@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { merge, omit } from "solid-js";
 
 import { monthName, weekdayName } from "../../calendar/names";
+import { localDigits } from "../../foundation/digits";
 import { CalendarDays } from "../../icons";
 import { useUi } from "../../provider";
 import { parseDate, readTyped, writeDate, type DateReading } from "./date-text";
@@ -42,7 +43,7 @@ export function DateBox(
       case "monthEnds":
         return text.monthEnds(monthName(problem.month, ui.locale), problem.days);
       case "dayFirst":
-        return text.dayFirst(problem.instead);
+        return text.dayFirst(localDigits(problem.instead, ui.locale));
       case "weekday":
         return text.otherWeekday(
           writeDate(problem.day, ui.locale),
@@ -101,7 +102,7 @@ export function DateBox(
 
 /** "5 December 2026" */
 const inFull = (day: string, locale: string): string =>
-  `${Number(day.slice(8, 10))} ${monthName(day.slice(0, 7), locale)}`;
+  `${localDigits(String(Number(day.slice(8, 10))), locale)} ${monthName(day.slice(0, 7), locale)}`;
 
 /** Writes a chosen day into the field, as if it had been typed. */
 export function fillIn(input: HTMLInputElement | undefined, text: string): void {

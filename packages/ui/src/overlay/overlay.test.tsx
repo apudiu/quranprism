@@ -776,8 +776,8 @@ function besideRows() {
     <>
       <Row name="Asha" />
       <Row name="Badal" />
-      <Sheet open={open()} onOpenChange={change} beside={row()} title={`Day of ${row()}`}>
-        <p>At work.</p>
+      <Sheet open={open()} onOpenChange={change} beside={row()} title={`About ${row()}`}>
+        <p>Recites in Arabic.</p>
       </Sheet>
     </>
   ));
@@ -793,7 +793,7 @@ function besideRows() {
 it("a sheet beside a list leaves the list in use, and shows one row after another", async () => {
   const { $, named, change, pressRow } = besideRows();
   pressRow("Asha");
-  await until(() => expect($("[role=dialog]")?.textContent).toContain("Day of Asha"));
+  await until(() => expect($("[role=dialog]")?.textContent).toContain("About Asha"));
   const box = $("[role=dialog]");
   await until(() => expect(document.activeElement).toBe(box));
   // Neither dark nor locked.
@@ -803,7 +803,7 @@ it("a sheet beside a list leaves the list in use, and shows one row after anothe
   await pause(20);
 
   pressRow("Badal");
-  await until(() => expect($("[role=dialog]").textContent).toContain("Day of Badal"));
+  await until(() => expect($("[role=dialog]").textContent).toContain("About Badal"));
   expect($("[role=dialog]")).toBe(box);
   expect(change).not.toHaveBeenCalled();
   await until(() => expect(document.activeElement).toBe(box));

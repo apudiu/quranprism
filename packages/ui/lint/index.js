@@ -124,6 +124,7 @@ export default {
         "qp/form-record": "error",
         "qp/spacing-steps": "error",
         "qp/logical-sides": "error",
+        "qp/own-look": "error",
       },
     },
     { files: SOURCE, rules: { "qp/ui-imports": "error", "qp/area-imports": "error" } },
@@ -163,7 +164,7 @@ export default {
               { name: "@tanstack/query-core", message: THROUGH_HOOKS },
               {
                 name: "@qp/api-client",
-                importNames: ["restoreSession", "setAccessToken"],
+                importNames: ["configure", "restoreSession", "setAccessToken"],
                 message: SESSION,
               },
               {

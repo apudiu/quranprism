@@ -16,7 +16,7 @@ Branch `work/t-004-kit`; head before this report `ba18056`. All six slices are d
 - Palettes: indigo and plum; calm, and not the usual gold and green.
 - Size of the verse: 28/34 px, line height 2.5, translation 18/20. No source has numbers; with less height a pause mark touches the line above.
 - Text sizes: 100 to 200 %, Arabic and translation together (WCAG 1.4.4, `LSN-14`).
-- Player in Persian: buttons and seek bar do not turn round. Usual practice for the buttons, our choice for the bar.
+- Player in Persian: the seek bar turns round (`localization.md`), previous, play and next do not. Decided after the review.
 - What is being read: a tint and a speaker sign, no word-by-word marking; the rest stays readable.
 - Transliteration without marks ("Al-Fatihah"): it is what people type.
 - Surahs: one list with lines, no pictures of reciters, no counts (`listening.md` forbids rankings).
@@ -30,4 +30,4 @@ Branch `work/t-004-kit`; head before this report `ba18056`. All six slices are d
 - Chinese has no font in the kit: the web app adds Noto Sans SC in slices. It also sets `--reading-scale` and `--tab-bar-height` (tabs and player).
 - The API has to expose `Retry-After` in CORS. When last run, lint failed in `apps/web` and `apps/admin` (words without `t()`, `env.d.ts`, `fetchQuery`); left to those lanes.
 - `docs/.nav.yml` lacks `DESIGN-RESEARCH.md`; `docs/RUNNING.md`, which `AGENTS.md` names, is not on this branch.
-- `StatusMark` is MIT with Commons Clause: free in a product, not to be sold by itself. On `/design` only, until the owner says yes.
+- After the review: `StatusMark` is gone; digits follow the language in every field; `configure` is for `src/lib` alone, and `qp/own-look` refuses colours, sizes and times of a screen's own; a refresh without an answer throws status 0, `NO_ANSWER`.

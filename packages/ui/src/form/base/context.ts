@@ -21,7 +21,7 @@ export type FormRecord = { readonly id: string } | NewRecord;
  * For a form that makes something. On a page about something else, name that
  * too: `newRecord("reciter", translator.data?.id)` starts afresh for each translator,
  * and is undefined until it is known which one it is. So with what the page
- * chose outside of the form, such as the kind of leave: the form does not see
+ * chose outside of the form, such as the language: the form does not see
  * that, and after a save takes the next one for the same again.
  */
 export function newRecord(what: string): NewRecord;

@@ -3,7 +3,7 @@
 How every screen looks and behaves, for listeners and for staff.
 
 > **Locked.** A screen puts parts of `packages/ui` together. It has no colour, size, radius, shadow or motion of its own. What is
-> missing is added to `packages/ui` first, and here. **A change of a rule is a decision of the product owner**, like
+> missing is added to `packages/ui` first, and here; the lint rule `qp/own-look` refuses the rest. **A change of a rule is a decision of the product owner**, like
 > `docs/prd/DECISIONS.md`.
 >
 > Sections 1 to 12 are the rules the owner chose. **What is marked "settled"** (sections 13 to 16, and the order of things in 12) was taken from
@@ -74,8 +74,8 @@ used. The Quran and its translation have sizes of their own (section 14).
 2. **Weights** 400, 500 and 600. 600 is for headings, for the name of a row, and for what can be pressed.
 3. **Second to the text** is what is smaller and in `ink-2`; not smaller alone.
 4. Running text has `max-w-prose`, so that a line has about 65 characters.
-5. Text that can hold a name has a line height of at least 1.4: Bangla, Persian and Arabic letters reach further up and down. Figures in
-   columns have the class `figures`.
+5. Text that can hold a name has a line height of at least 1.4: Bangla, Persian and Arabic letters reach further up and down. The sizes above have
+   it, and a line that is closer takes `leading-normal`. Figures in columns have the class `figures`.
 6. **Typefaces.** Anek for Latin and Bangla, Vazirmatn for Persian and for Arabic names, Amiri Quran for the verses and nothing else. Chinese comes
    as a package of the web app, because it is large. All are served by us (`LOC-10`), and each loads only where its letters stand.
 
@@ -296,7 +296,7 @@ It shows where something came from, and that a press arrived. It never decorates
 | What | In | Out | Class |
 |---|---|---|---|
 | Colour under the mouse, the switch | 100 | 100 | `transition-colors`, by itself |
-| The ring in a switch that is saved, the ring of `StatusMark` | turns until it is done | | by itself |
+| The ring in a switch that is saved | turns until it is done | | by itself |
 | Pressed | at once | | by itself |
 | Menu, list to choose from, calendar, tooltip | 150 | 100 | `pop` |
 | What opens in place (`<details>`) | 150 | at once | by itself |
@@ -311,8 +311,7 @@ It shows where something came from, and that a press arrived. It never decorates
 4. **"Reduce motion" on the device** ends all movement. What waits gets lighter and darker instead of turning: standing still, it would look as
    if the page hangs.
 5. **Only `transform`, `opacity` and colours are animated.** Heights are not: everything below would be laid out again for each picture.
-6. **More than this** is shown to the product owner first. `StatusMark` (how far each step of an import is) stands on `/design` alone until
-   they say yes.
+6. **More than this** is shown to the product owner first. How far each step of an import is, is said with a word and an icon of the set.
 
 Ground: the shorter the more often it is seen, and faster out than in, are Nielsen Norman Group and Atlassian; the times lie between those of
 Atlassian (50 to 150, 150, 250) and Carbon (70, 150, 240). The wheel with "reduce motion" is our own choice: no source speaks of it.
@@ -378,11 +377,13 @@ standard, **O** our own choice.
 4. **Mixed lines.** A name, a reference or a file name that may run the other way stands in `<bdi>`. So "2:255" and "Al-Fatihah" keep their order in a
    Persian sentence, and the line keeps its edge.
 5. **What turns round:** arrows for back and next page, the arrow of a row, of `<summary>` and of a sub-menu, the side a sheet comes from, the
-   knob of a switch, the bar of an upload. **What does not:** play, previous and next in the player, its seek bar and the volume, because they
-   stand for the recording and not for the text (P for the buttons; the bar O, since it stands with them); clocks, ticks, and everything inside a number.
+   knob of a switch, the bar of an upload, and in the player the seek bar and the volume (`localization.md`). **What does not:** previous, play and
+   next, neither their signs nor their order, because they stand for the recording and not for the text (P): the three stand in an element with
+   `dir="ltr"`. Nor clocks, ticks, and everything inside a number.
 6. **Arabic letters are joined,** so there is never `letter-spacing`, never capitals, and never italics; what is stressed is semibold, and in a
    verse nothing is.
-7. **Digits** follow the language of the interface (`LOC-10`): `createFormatters`, also for the numbers of Ayahs. A field takes each kind.
+7. **Digits** follow the language of the interface wherever they are shown (`LOC-10`), in fields and calendars too: `createFormatters` for a count,
+   `localDigits` for what is no single number, such as "2:255". Typing takes Latin, Persian and Bangla digits in every language.
 8. **Names of Surahs** stand in Arabic, in transliteration, and with their meaning (`LOC-6`). The Arabic of a name is in the typeface of the
    interface and one step larger than the words beside it. Transliteration is plain, "Al-Fatihah", without marks: people type it into the search.
 
@@ -403,8 +404,9 @@ The kit has the text as classes: `verse`, `meaning`, `added-words`. A screen add
    and on the desktop, since lines side by side are read across.
 2. **Above the passage** stand the Surah and the Ayah ("Al-Baqarah 2:255"), also for joined ones ("2:26-27", with "The translator joined
    these Ayahs"). The number of an Ayah is never put into the Arabic text.
-3. **The Arabic is shown as it came** (`CMP-6`): the whole text in one element, not cut into words, letters or colours, no other typeface when
-   the font is late, never justified and never cut off with dots.
+3. **The Arabic is shown as it came** (`CMP-6`): the whole text in one element, not cut into words, letters or colours, never justified and
+   never cut off with dots. It never shows in a font of the device, which may lack a mark: it keeps its place until its own is there. Only when that
+   will not come (it is refused, or 30 seconds have gone by) the text shows all the same: a listener without any text would lose more.
 4. **Translated words that the translator added stay, with their brackets,** paler than the rest (`TRA-12`). The brackets say it, so it does not
    rest on the colour (S, WCAG 1.4.1).
 5. **Footnotes** are small raised numbers, buttons with 24 by 24 px to press and a name ("Footnote 1"). They open a `Popover` with the words of the
@@ -420,8 +422,8 @@ The kit has the text as classes: `verse`, `meaning`, `added-words`. A screen add
 10. **Hiding the text** (`PB-26`), for all or for one language, takes away the text and leaves the names, the Surah and the Ayah.
 11. **Size.** The listener chooses 100, 125, 150 or 200 %, kept on the device: `--reading-scale` on the root, which holds for Arabic and
     translation together. It comes on top of the size in the browser, and nothing is cut off at 200 % (S, WCAG 1.4.4).
-12. **Sajdah** is one small neutral sign beside the number of the Ayah, a button that says what it is (`CMP-12`). **Bismillah** stands above the
-    first Ayah as a line of its own without a number (`CMP-11`).
+12. **Sajdah** is one small neutral sign beside the number of the Ayah, a button that says what it is (`CMP-12`). **Bismillah** (`CMP-11`) is
+    a line of its own without a number above Ayah 1 in Surahs 2 to 114 except 9. In Surah 1 it is Ayah 1 and has its number. Surah 9 has none.
 
 Ground: brackets, footnotes and names are the PRD. The sizes, the line of 2.5 (the height of the font itself; with less, a pause mark touches
 the line above), the highlight and the button back are our own choice.
@@ -451,15 +453,19 @@ It is made of parts of the kit, and comes with the web app. Two forms, one state
 7. **The one main button is play or pause,** 56 across, in the brand colour. All others are `IconButton`, 48 on the phone.
 8. **Previous and next go by passage,** as on the locked screen (`PB-27`); the Surah is chosen from the list of items.
 9. **The seek bar** is a slider with the time at its start and its end. Its text for screen readers is a time in words with the Ayah, "4 minutes, 3
-   seconds, Ayah 12" (P, W3C). Arrows move one step (5 seconds, or one passage in the long seek), Page Up and Down more, Home and End to the ends. While
-   it is dragged the place shows above the thumb, and the sound jumps when it is let go.
+   seconds, Ayah 12" (P, W3C). In Persian it begins at the right, like the rest of the page, and the arrow to the left goes forward. Arrows move one
+   step (5 seconds, or one passage in the long seek), Page Up and Down more, Home and End to the ends. While it is dragged the place shows above the
+   thumb, and the sound jumps when it is let go.
 10. **The two ways to seek** (`PB-5`) are a `Segmented` beside the bar: "This Ayah" and "This Surah".
 11. **Keyboard:** Space plays and stops while no field or button has the focus. No other single letters (S, WCAG 2.1.4).
 12. **While it loads** the ring turns inside the button for playing, which stays a button for pausing. **When a file cannot be played** a `Note` with
     `danger` takes the place of the seek bar and says which Ayah and language, with "Try again" and "Skip" (`PB-31`). No short message, no box.
-13. **The sleep timer** shows what is left as a word on its button. **Repeat** shows its state in words too, not by a coloured icon.
-14. **Nothing else stands here:** no donation, no invitation to sign in, no recommendation (`CMP-1`, `LSN-1`).
-15. **The locked screen** says Surah and Ayah as title, and language, translator and reciter as artist (`PB-27`).
+13. **What differs from what was asked** is a `Note` with `info` above the passage, for as long as it holds: that the passage was extended because
+    the translator joined these Ayahs (`PB-20`), and that a reciter is no longer offered, with the language and the Surah it is about; the other
+    languages play on (`PB-32`).
+14. **The sleep timer** shows what is left as a word on its button. **Repeat** shows its state in words too, not by a coloured icon.
+15. **Nothing else stands here:** no donation, no invitation to sign in, no recommendation (`CMP-1`, `LSN-1`).
+16. **The locked screen** says Surah and Ayah as title, and language, translator and reciter as artist (`PB-27`).
 
 Ground: the PRD says what is there. The slider is the example of W3C. Heights, order and the thin line are our own choice.
 
@@ -472,7 +478,7 @@ Ground: the PRD says what is there. The slider is the example of W3C. Heights, o
    was found is marked. Juz is a second tab, not a second page of the navigation.
 4. **What plays now** has the sign of a speaker in place of its number, `selected-row`, and `aria-current`.
 5. **A row opens the Surah.** To play it is a button at the end of the row on the desktop, and on the phone on the page of the Surah.
-6. **A reciter has two lines:** the name; below it the language, and for a translation the translator and the publisher. At the end how many Surahs
+6. **A reciter has two lines:** the name; below it the language, and for a translation the translator, the edition and the publisher (`LSN-7`). At the end how many Surahs
    there are ("114 Surahs", "38 of 114 Surahs"). Where the narrator is not known, it says "Narrator not named by publisher" (`SRC-7`).
 7. **A sample** is a small button in the row that plays and stops. It pauses what is playing, and only one plays at a time.
 8. **Order:** the default of the language first, then by name. Never by how many listen: no stars, no counts, no "popular" (`listening.md`).

@@ -47,12 +47,12 @@ const choose = (name: string, value: string) => {
 };
 
 const KINDS = [
-  { value: "p", label: "Permanent" },
-  { value: "c", label: "Recordings" },
-  { value: "t", label: "Trainee" },
+  { value: "p", label: "Murattal" },
+  { value: "c", label: "Mujawwad" },
+  { value: "t", label: "Muallim" },
 ];
-const RINA = { value: "1", label: "Rina Akter", detail: "E-0032" };
-const KARIM = { value: "2", label: "Karim Uddin", detail: "0040" };
+const RINA = { value: "1", label: "Rina Akter", detail: "R-32" };
+const KARIM = { value: "2", label: "Karim Uddin", detail: "R-40" };
 const PEOPLE = [RINA, KARIM, { value: "3", label: "Nusrat Jahan" }];
 
 interface All {
@@ -169,14 +169,14 @@ const CASES: [string, keyof All, () => void, Partial<All>, string, string, strin
     "45000",
   ],
   ["no number", "plays", typed("plays", "42000"), { plays: null }, "Now empty.", "", ""],
-  ["a choice", "kind", () => choose("kind", "c"), { kind: "t" }, "Now Trainee.", "t", "t"],
+  ["a choice", "kind", () => choose("kind", "c"), { kind: "t" }, "Now Muallim.", "t", "t"],
   ["no choice", "kind", () => choose("kind", "c"), { kind: null }, "Now empty.", "", ""],
   [
     "a radio button",
     "way",
     () => $("[name=way][value=c]").click(),
     { way: "t" },
-    "Now Trainee.",
+    "Now Muallim.",
     "",
     "t",
   ],
@@ -185,7 +185,7 @@ const CASES: [string, keyof All, () => void, Partial<All>, string, string, strin
     "unit",
     () => $("[name=unit][value=c]").click(),
     { unit: "t" },
-    "Now Trainee.",
+    "Now Muallim.",
     "",
     "t",
   ],
@@ -214,7 +214,7 @@ const CASES: [string, keyof All, () => void, Partial<All>, string, string, strin
     "narrator",
     typed("narrator", "Nus"),
     { narrator: KARIM },
-    "Now Karim Uddin, 0040.",
+    "Now Karim Uddin, R-40.",
     "Karim Uddin",
     "2",
   ],
@@ -358,7 +358,7 @@ it("tells the page which person was taken", async () => {
   onPage.mockReset();
   useIt("narrator")!.click();
   expect(onPage).toHaveBeenCalledExactlyOnceWith(KARIM);
-  await until(() => expect(describedBy(visible("narrator"))).toEqual(["0040"]));
+  await until(() => expect(describedBy(visible("narrator"))).toEqual(["R-40"]));
   expect($("[role=combobox]").getAttribute("aria-expanded")).toBe("false");
 });
 

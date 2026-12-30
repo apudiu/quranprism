@@ -7,6 +7,7 @@ import { beforeEach, expect, it, onTestFinished } from "vitest";
 import { dayForKey } from "./calendar/keys";
 import { directionOf } from "./direction";
 import { PageHeader, TabLinks } from "./foundation";
+import { Sheet } from "./overlay";
 import { show, until } from "./testing/render";
 
 beforeEach(() => {
@@ -81,4 +82,32 @@ it("a Latin heading stands at the edge of the page, in its own direction", () =>
   const { $ } = show(() => <PageHeader heading="Al-Fatihah (1)" />);
   expect($("h1").hasAttribute("dir")).toBe(false);
   expect($("h1 > bdi").textContent).toBe("Al-Fatihah (1)");
+});
+
+it.each([
+  // The page ends 100 before each edge of the window: a sheet of 480 covers 380 of it.
+  ["rtl", { left: 100, right: 1000 }, "380px"],
+  ["ltr", { left: 0, right: 924 }, "380px"],
+  // A page that begins behind the sheet is not covered at all.
+  ["rtl", { left: 480, right: 1024 }, "0px"],
+])("a sheet beside a list says what it covers: %s, %o", async (dir, page, covers) => {
+  document.documentElement.dir = dir;
+  expect(window.innerWidth).toBe(1024);
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 480 });
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "offsetWidth"));
+  show(() => (
+    <main
+      ref={(el) => {
+        el.getBoundingClientRect = () => page as DOMRect;
+      }}
+    >
+      <div class="ends-before-sheet" />
+      <Sheet open onOpenChange={() => {}} beside="1" title="Reciter">
+        <p>Text</p>
+      </Sheet>
+    </main>
+  ));
+  await until(() =>
+    expect(document.documentElement.style.getPropertyValue("--covered")).toBe(covers),
+  );
 });
