@@ -4,7 +4,7 @@ Branch `work/t-004-api`; head before this report `e99ee6c`. All five slices and 
 
 **Done**
 1. The API as it was held up. Mended: one JSON log in production, secrets removed by name (`PRV-10`).
-2. Sign-in (`64fb04b`): rotation with families, lockout, disabled accounts, change of address, UI language, consents, sign-out everywhere, permissions in `/v1/me`, audit log. 26 rules were broken on purpose, and a test noticed each (two only after the tests were made stricter). Also closed: a client that stops sending could keep a stolen token's family alive.
+2. Sign-in (`64fb04b`): rotation with families, lockout, disabled accounts, change of address, UI language, consents, sign-out everywhere, permissions in `/v1/me`, audit log. The rules were broken on purpose, 28 times; two went unnoticed at first, and the tests now catch them. Also closed: a client that stops sending could keep a stolen token's family alive.
 3. `apps/api/AGENTS.md` (5,512 characters). 4. `MEMORY.md` with 16 facts. 5. RUNNING, README, architecture, schema, ADR 0003 and 0004, CI, Renovate.
 - Additions: `Retry-After` on every 429 and 503, seen through CORS · two tabs refreshing at once · lines for `packages/start`, and `check-catalog.ts` now checks both web images · **`e99ee6c`: `group_id` on `/v1/admin/users`; `subject_name` and `changes.group_name` in the audit log**, null when gone, one query for the page.
 

@@ -64,12 +64,14 @@ func TestMembersOfAGroup(t *testing.T) {
 func TestNamesInTheAuditLog(t *testing.T) {
 	app := apptest.Start(t)
 	b := app.SignUp(admin, password)
-	other := idOf(t, app.SignUp(email, password))
+	second := app.SignUp(email, password)
+	other := idOf(t, second)
 	app.Grant(admin, "Admin", "audit_log:view", "group:create", "group:update", "group:delete", "user:disable")
+	app.Grant(email, "Second", "group:update")
 	group := b.Send(201, "POST", "/v1/admin/groups", fields{"name": "Editors"})["id"].(string)
 	b.Send(204, "POST", "/v1/admin/users/"+other+"/groups", fields{"group_id": group})
+	second.Send(200, "PATCH", "/v1/admin/groups/"+group, fields{"name": "Writers"})
 	b.Send(204, "POST", "/v1/admin/users/"+other+"/disable", nil)
-	b.Send(200, "PATCH", "/v1/admin/groups/"+group, fields{"name": "Writers"})
 	app.Exec(`UPDATE users SET name = 'Zahra' WHERE id = $1`, other)
 
 	entry := func(action string) fields {
@@ -90,6 +92,9 @@ func TestNamesInTheAuditLog(t *testing.T) {
 	}
 	check("group.create", "Writers")
 	check("user.disable", "Zahra")
+	if e := entry("group.update"); e["actor_name"] != "Zahra" || e["actor_email"] != email {
+		t.Errorf("who acted: %v", e)
+	}
 	if c := check("group_membership.add", "Zahra")["changes"].(fields); c["group_name"] != "Writers" || c["group_id"] != group {
 		t.Errorf("changes: %v", c)
 	}
@@ -101,6 +106,9 @@ func TestNamesInTheAuditLog(t *testing.T) {
 	app.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1`, other)
 	check("group.create", nil)
 	check("user.disable", nil)
+	if e := entry("group.update"); e["actor_name"] != nil || e["actor_email"] != nil || e["actor_user_id"] != other {
+		t.Errorf("who acted, after the account is gone: %v", e)
+	}
 	if c := check("group_membership.add", nil)["changes"].(fields); len(c) != 2 || c["group_name"] != nil {
 		t.Errorf("changes after the group is gone: %v", c)
 	}
