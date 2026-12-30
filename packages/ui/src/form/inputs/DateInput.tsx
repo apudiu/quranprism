@@ -49,12 +49,14 @@ export function DateInput(
   const max = (): string | undefined => props.max ?? (props.birth ? inputs.today : undefined);
   const start = (): string | undefined => day() ?? inputs.today ?? props.max ?? props.min;
 
+  const given = merge(omit(props, "dayTone"), {
+    // oxlint-disable-next-line solid/reactivity -- a ref is one for good
+    ref: [(el: HTMLInputElement) => (input = el), props.ref],
+  });
   return (
     <>
       <DateBox
-        {...merge(omit(props, "dayTone"), {
-          ref: [(el: HTMLInputElement) => (input = el), props.ref],
-        })}
+        {...given}
         isOpen={isOpen()}
         canOpen={start() !== undefined}
         popupId={popup}

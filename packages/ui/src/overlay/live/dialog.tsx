@@ -105,6 +105,7 @@ export function DialogBox(
   const close = (): void => {
     const risk = atRiskIn(box);
     if (risk === "saving" && props.staysWhileSaving) ask(risk, undefined);
+    // oxlint-disable-next-line solid/reactivity -- runs once somebody answered
     else if (risk) ask(risk, () => props.onOpenChange(false));
     else props.onOpenChange(false);
   };

@@ -181,7 +181,13 @@ const parts: Record<string, () => JSX.Element> = {
   ),
   calendar: () => (
     <InputProvider text={inputWords}>
-      <Stepper text="December 2026" previous="Back" next="On" onPrevious={nothing} onNext={nothing} />
+      <Stepper
+        text="December 2026"
+        previous="Back"
+        next="On"
+        onPrevious={nothing}
+        onNext={nothing}
+      />
     </InputProvider>
   ),
   overlay: () => (

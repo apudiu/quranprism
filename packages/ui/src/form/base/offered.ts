@@ -27,5 +27,6 @@ export function labelOf(props: {
   defaultLabel?: string;
 }): string | undefined {
   if (!props.defaultValue) return "";
+  // oxlint-disable-next-line solid/reactivity -- called where its answer is tracked
   return props.options.find((o) => o.value === props.defaultValue)?.label ?? props.defaultLabel;
 }

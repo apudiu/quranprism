@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createContext, useContext } from "solid-js";
+import { createContext, merge, useContext } from "solid-js";
 
 export interface BulkCounts {
   done: number;
@@ -67,7 +67,9 @@ const DataContext = createContext<DataText>();
 
 /** Goes around everything that uses @qp/ui/data. */
 export function DataProvider(props: { text: DataText; children: JSX.Element }): JSX.Element {
-  return <DataContext value={props.text}>{props.children}</DataContext>;
+  // The parts take the words once, and still speak the new language after a change.
+  const text = merge(() => props.text);
+  return <DataContext value={text}>{props.children}</DataContext>;
 }
 
 export const useDataText = (): DataText => useContext(DataContext);

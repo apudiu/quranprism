@@ -434,9 +434,7 @@ it("reads each one out once, and again only when it is another value", async () 
   await wait(100);
   expect(heard.filter(Boolean)).toEqual(["Pay: Now 45000."]);
   change({ pay: "46000" });
-  await until(() =>
-    expect(heard.filter(Boolean)).toEqual(["Pay: Now 45000.", "Pay: Now 46000."]),
-  );
+  await until(() => expect(heard.filter(Boolean)).toEqual(["Pay: Now 45000.", "Pay: Now 46000."]));
   observer.disconnect();
 });
 

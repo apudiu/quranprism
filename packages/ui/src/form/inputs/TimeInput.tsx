@@ -15,16 +15,13 @@ import { TypedInput, type ControlProps } from "./TypedInput";
 export function TimeInput(props: ControlProps): JSX.Element {
   const ui = useUi();
   const inputs = useInputs();
-  return (
-    <TypedInput
-      {...merge(props, {
-        read: parseTime,
-        write: (time: string) => writeTime(time, ui.locale),
-        problem: (time: string | undefined, _: boolean, typed: string) => {
-          if (time !== undefined) return undefined;
-          return isMidnight(typed) ? inputs.text.midnight : inputs.text.invalidTime;
-        },
-      })}
-    />
-  );
+  const given = merge(props, {
+    read: parseTime,
+    write: (time: string) => writeTime(time, ui.locale),
+    problem: (time: string | undefined, _: boolean, typed: string) => {
+      if (time !== undefined) return undefined;
+      return isMidnight(typed) ? inputs.text.midnight : inputs.text.invalidTime;
+    },
+  });
+  return <TypedInput {...given} />;
 }

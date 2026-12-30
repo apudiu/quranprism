@@ -88,8 +88,12 @@ export function UiProvider(props: UiSettings & { children: JSX.Element }): JSX.E
     document.addEventListener("touchstart", () => {}, { passive: true });
   });
   const [hasFailed, partFailed] = createSignal(false);
+  // oxlint-disable-next-line solid/reactivity -- an app has one theme, from its start on
   const [theme, chooseTheme] = props.appTheme.start();
+  // The parts take the words once, and still speak the new language after a change.
+  const text = merge(() => props.text);
   const value = merge(props, {
+    text,
     get locale() {
       // Day first, as both launch markets write a date.
       return props.locale ?? "en-GB";

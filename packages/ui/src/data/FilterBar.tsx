@@ -214,6 +214,7 @@ function SearchBox(props: {
 
   // One Bangla letter can be typed in two ways, and the API compares one of them.
   const asSent = (): string => input?.value.trim().normalize("NFC") ?? "";
+  // oxlint-disable-next-line solid/reactivity -- handed out once, for as long as the box is there
   props.empty(() => {
     clearTimeout(timer);
     known = "";

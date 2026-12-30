@@ -86,5 +86,4 @@ export interface UiText {
   /** For what cannot be undone: "Type December 2026 to confirm." */
   typeToConfirm: (value: string) => string;
   typedWrong: string;
-
 }

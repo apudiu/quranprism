@@ -60,7 +60,6 @@ export interface InputText {
   clearSearch: string;
 
   reason: string;
-
 }
 
 export interface InputSettings {

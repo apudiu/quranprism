@@ -5,7 +5,6 @@ import { formRecord } from "./form-record.js";
 import { noBareForm } from "./no-bare-form.js";
 import { noBareNote } from "./no-bare-note.js";
 import { noLiteralText } from "./no-literal-text.js";
-import { publicSaves } from "./public-saves.js";
 import { spacingSteps } from "./spacing-steps.js";
 import { uiImports } from "./ui-imports.js";
 
@@ -18,7 +17,6 @@ export default {
     "no-bare-form": noBareForm,
     "no-bare-note": noBareNote,
     "no-literal-text": noLiteralText,
-    "public-saves": publicSaves,
     "spacing-steps": spacingSteps,
     "ui-imports": uiImports,
   },

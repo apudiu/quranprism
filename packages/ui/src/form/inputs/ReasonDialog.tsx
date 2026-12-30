@@ -24,28 +24,26 @@ import { useInputs } from "./settings";
  * stays as it was typed, with the API's answer. When the record changes while it is
  * open it says so, and the next press sends nothing.
  */
-export function ReasonDialog<R extends FormRecord>(
-  props: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    /** What is decided about, as it was loaded. */
-    record: R | undefined;
-    /** Names the thing: "Refuse the recording of Al-Kahf?" */
-    title: string;
-    /** What happens then. */
-    text?: string;
-    /** The verb of the button that led here: "Refuse". */
-    action: string;
-    danger?: boolean;
-    /** Instead of "Reason". */
-    label?: string;
-    hint?: string;
-    /** The result of useApiMutation. */
-    save: FormSave;
-    codes?: FormCodes;
-    onReason: (reason: string, record: R) => boolean | Promise<boolean>;
-  },
-): JSX.Element {
+export function ReasonDialog<R extends FormRecord>(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** What is decided about, as it was loaded. */
+  record: R | undefined;
+  /** Names the thing: "Refuse the recording of Al-Kahf?" */
+  title: string;
+  /** What happens then. */
+  text?: string;
+  /** The verb of the button that led here: "Refuse". */
+  action: string;
+  danger?: boolean;
+  /** Instead of "Reason". */
+  label?: string;
+  hint?: string;
+  /** The result of useApiMutation. */
+  save: FormSave;
+  codes?: FormCodes;
+  onReason: (reason: string, record: R) => boolean | Promise<boolean>;
+}): JSX.Element {
   const ui = useText();
   const inputs = useInputs();
   const reasonOf = (fields: FormData): string => String(fields.get("reason") ?? "").trim();
@@ -54,6 +52,7 @@ export function ReasonDialog<R extends FormRecord>(
     props.open ? (keyOf(props.record) ?? last) : undefined,
   );
   createEffect(about, (id) =>
+    // oxlint-disable-next-line solid/reactivity -- asks reads the record when it needs it
     id === undefined ? undefined : untrack(() => props.save.asks?.(() => props.record)),
   );
   return (
@@ -72,6 +71,7 @@ export function ReasonDialog<R extends FormRecord>(
         save={props.save}
         codes={props.codes}
         check={(fields) => ({ reason: reasonOf(fields) ? undefined : ui.required })}
+        // oxlint-disable-next-line solid/reactivity -- runs for a press, and reads nothing after the wait
         onSubmit={async (fields, record) => {
           const isDone = (await untrack(() => props.onReason(reasonOf(fields), record))) === true;
           if (isDone) props.onOpenChange(false);
@@ -79,12 +79,7 @@ export function ReasonDialog<R extends FormRecord>(
         }}
         class="grid gap-4"
       >
-        <Field
-          name="reason"
-          label={props.label ?? inputs.text.reason}
-          hint={props.hint}
-          required
-        >
+        <Field name="reason" label={props.label ?? inputs.text.reason} hint={props.hint} required>
           {(control) => <TextArea {...control} />}
         </Field>
         <Show when={about() !== undefined && props.record === undefined}>

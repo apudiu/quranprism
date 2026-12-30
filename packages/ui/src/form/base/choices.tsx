@@ -221,14 +221,9 @@ export function CheckboxGroup(
 ): JSX.Element {
   const id = createUniqueId();
   const field = useField(props);
+  const given = omit(props, "defaultValue");
   return (
-    <Group
-      {...omit(props, "defaultValue")}
-      isMany
-      id={id}
-      problem={field.problem()}
-      isClashing={field.isClashing()}
-    >
+    <Group {...given} isMany id={id} problem={field.problem()} isClashing={field.isClashing()}>
       <div
         class={[
           "mt-1",

@@ -54,6 +54,7 @@ export function ConfirmBox(
     });
   });
 
+  // oxlint-disable-next-line solid/reactivity -- slowly tracks it
   const isSlow = slowly(() => props.save?.waitsFor !== undefined);
   const waitsFor = (): string | undefined => {
     if (!isSlow()) return undefined;
@@ -99,6 +100,7 @@ export function ConfirmBox(
         // What runs cannot be called back, and its answer has to be seen.
         if (isSending(props.save)) return;
         const risk = open ? undefined : atRiskIn(box);
+        // oxlint-disable-next-line solid/reactivity -- runs once somebody answered
         if (risk) ask(risk, () => props.onOpenChange(false));
         else props.onOpenChange(open);
       }}

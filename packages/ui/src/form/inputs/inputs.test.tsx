@@ -668,10 +668,7 @@ it("the arrows count up and down, on the steps and within the limits", async () 
   ]);
   expect(["0", "-1"].map((n) => press("more", n, "ArrowDown"))).toEqual(["\u22121", "-1"]);
   expect(press("more", "-7", "ArrowUp")).toBe("\u22121");
-  expect(["1249999", "10.50"].map((n) => press("pay", n, "ArrowUp"))).toEqual([
-    "1250000",
-    "11",
-  ]);
+  expect(["1249999", "10.50"].map((n) => press("pay", n, "ArrowUp"))).toEqual(["1250000", "11"]);
   expect(["10.50", "0"].map((n) => press("pay", n, "ArrowDown"))).toEqual(["10", "0"]);
 });
 

@@ -623,6 +623,7 @@ function RecordForm<R extends FormRecord>(props: FormProps<R>): JSX.Element {
     }),
   );
 
+  // oxlint-disable-next-line solid/reactivity -- slowly tracks it
   const isSlow = slowly(() => isWaiting() || props.save.waitsFor !== undefined);
   const waitsFor = (): string | undefined => {
     if (!isSlow()) return undefined;

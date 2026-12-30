@@ -1,8 +1,8 @@
-// A folder of a module is one area, built and changed on its own (section 11 of
-// the plan for the screens). It uses what the app shares and nothing of another
-// area, so that two of them can be built at the same time and either can go.
+// A folder of a module is one area, src/modules/<module>/<area>/, built and changed
+// on its own. It uses what the app shares and nothing of another area, so that two
+// of them can be built at the same time and either can go.
 
-const SHARED = /^~\/(lib|components|files|pickers|approvals)(\/|$)/;
+const SHARED = /^~\/(lib|components)(\/|$)/;
 const AREA = /src\/modules\/([^/]+)\/([^/]+)\/(.+)$/;
 
 /** Where a relative import leads, from the folder of the file, as "a/b/c". */
@@ -21,7 +21,7 @@ export const areaImports = {
     docs: { description: "keep the areas of the modules apart" },
     messages: {
       foreign:
-        "An area uses its own folder, ~/lib, ~/components, ~/files, ~/pickers, ~/approvals and @qp/*. To show something of another area, let that one fill a slot (src/lib/registry.ts).",
+        "An area uses its own folder, ~/lib, ~/components and @qp/*. What two areas need goes to src/components or src/lib.",
     },
     schema: [],
   },

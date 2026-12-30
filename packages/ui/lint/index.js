@@ -2,15 +2,17 @@
 // oxlint.config.ts and has to repeat `ignorePatterns`: `extends` leaves them out.
 import solid from "eslint-plugin-solid/configs/v2";
 
+export { operations } from "./api-calls.js";
+
 const SOURCE = ["src/**/*.{ts,tsx}"];
 const TESTS = ["src/**/*.test.{ts,tsx}", "src/lib/testing*.tsx"];
-/** Where an app keeps its session, its API client and its query wrappers. */
+/** Where an app keeps its session and its query wrappers. */
 const LIB = ["src/lib/**"];
 
 const THROUGH_HOOKS =
   "Read through useApiQuery or useApiInfiniteQuery (src/lib/api-query.ts), and save through useApiMutation (src/lib/api-mutation.ts).";
-const NO_CLIENT =
-  "Take the API client from the session (src/lib/session.tsx): a second one has no token or refreshes it a second time.";
+const SESSION =
+  "Sign in and out through the session of the app (src/lib): whoever else sets the token leaves the page with the answers of somebody else.";
 
 /** A name that begins with "_" is reported too: what nobody uses goes. */
 const UNUSED = {
@@ -19,6 +21,11 @@ const UNUSED = {
   caughtErrorsIgnorePattern: "^$",
   destructuredArrayIgnorePattern: "^$",
 };
+
+/** A warning is read by nobody after the first day: each is an error, or off. */
+const SOLID = Object.fromEntries(
+  Object.entries(solid.rules).map(([rule, level]) => [rule, level === 1 ? "error" : level]),
+);
 
 export default {
   plugins: ["typescript"],
@@ -98,8 +105,10 @@ export default {
     },
     {
       files: SOURCE,
-      rules: solid.rules,
+      rules: SOLID,
     },
+    // A test reads a value when it wants to, and no page goes on from there.
+    { files: TESTS, rules: { "solid/reactivity": "off" } },
     {
       files: SOURCE,
       // The dictionaries are where the text lives, and tests quote it.
@@ -153,15 +162,14 @@ export default {
               { name: "@tanstack/query-core", message: THROUGH_HOOKS },
               {
                 name: "@qp/api-client",
-                importNames: ["createSession", "createApiClient"],
-                message: NO_CLIENT,
+                importNames: ["restoreSession", "setAccessToken"],
+                message: SESSION,
               },
-              { name: "openapi-fetch", message: NO_CLIENT },
               {
                 name: "@solidjs/web",
                 importNames: ["clientOnly"],
                 message:
-                  "The server renders every page, without data (ADR 0013). Load a page with lazy(), and start what needs a browser in onSettled.",
+                  "The server renders every page, so that it can be found and read at once. Load a part with lazy(), and start what needs a browser in onSettled.",
               },
             ],
           },
@@ -188,12 +196,9 @@ export default {
   ],
 };
 
-/**
- * Only for an app that has the query wrappers. The staff console does not: its
- * one page reads in memos, which exist only once a tab has a token.
- */
+/** Only for an app that has the query wrappers in src/lib. */
 export const apiCallsThroughHooks = {
   files: SOURCE,
   excludeFiles: TESTS,
-  rules: { "qp/api-calls": "error", "qp/public-saves": "error" },
+  rules: { "qp/api-calls": "error" },
 };

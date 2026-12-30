@@ -69,37 +69,34 @@ export function DateBox(
     return props.wrong?.(day, false);
   };
 
-  return (
-    <TypedInput
-      {...merge(
-        omit(props, "min", "max", "birth", "wrong", "isOpen", "canOpen", "popupId", "onToggle"),
-        {
-          read: (text: string) => parseDate(text, ui.locale, how()),
-          write: (day: string) => writeDate(day, ui.locale),
-          inWords: (day: string) => inFull(day, ui.locale),
-          problem,
-          isMedium: true,
-          get end() {
-            return (
-              <button
-                type="button"
-                title={inputs.text.openCalendar}
-                aria-label={inputs.text.openCalendar}
-                aria-haspopup="dialog"
-                aria-expanded={props.isOpen ? "true" : "false"}
-                aria-controls={props.isOpen ? props.popupId : undefined}
-                disabled={!props.canOpen || props.disabled === true}
-                class="flex w-[44px] shrink-0 items-center justify-center rounded-control text-ink-2 hover:text-ink focus-visible:outline-offset-[-4px] disabled:cursor-default disabled:opacity-50"
-                onClick={() => props.onToggle()}
-              >
-                <CalendarDays />
-              </button>
-            );
-          },
-        },
-      )}
-    />
+  const given = merge(
+    omit(props, "min", "max", "birth", "wrong", "isOpen", "canOpen", "popupId", "onToggle"),
+    {
+      read: (text: string) => parseDate(text, ui.locale, how()),
+      write: (day: string) => writeDate(day, ui.locale),
+      inWords: (day: string) => inFull(day, ui.locale),
+      problem,
+      isMedium: true,
+      get end() {
+        return (
+          <button
+            type="button"
+            title={inputs.text.openCalendar}
+            aria-label={inputs.text.openCalendar}
+            aria-haspopup="dialog"
+            aria-expanded={props.isOpen ? "true" : "false"}
+            aria-controls={props.isOpen ? props.popupId : undefined}
+            disabled={!props.canOpen || props.disabled === true}
+            class="flex w-[44px] shrink-0 items-center justify-center rounded-control text-ink-2 hover:text-ink focus-visible:outline-offset-[-4px] disabled:cursor-default disabled:opacity-50"
+            onClick={() => props.onToggle()}
+          >
+            <CalendarDays />
+          </button>
+        );
+      },
+    },
   );
+  return <TypedInput {...given} />;
 }
 
 /** "5 December 2026" */
