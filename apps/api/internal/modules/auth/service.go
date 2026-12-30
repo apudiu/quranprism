@@ -20,6 +20,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -39,15 +40,16 @@ type Service struct {
 	users *user.Service
 	jwt   *jwt.Service
 	mail  *mailer.Outbox
+	jobs  *queue.Client
 	log   *slog.Logger
 }
 
 // NewService is the fx constructor.
 func NewService(
 	cfg *config.Config, pool *pgxpool.Pool, q *sqlcdb.Queries, users *user.Service,
-	jwtSvc *jwt.Service, mail *mailer.Outbox, log *slog.Logger,
+	jwtSvc *jwt.Service, mail *mailer.Outbox, jobs *queue.Client, log *slog.Logger,
 ) *Service {
-	return &Service{cfg: cfg, pool: pool, q: q, users: users, jwt: jwtSvc, mail: mail, log: log.With("module", "auth")}
+	return &Service{cfg: cfg, pool: pool, q: q, users: users, jwt: jwtSvc, mail: mail, jobs: jobs, log: log.With("module", "auth")}
 }
 
 // signUpConsents is what the one box at sign-up stands for (PRV-18, S13). None of it is a
@@ -113,27 +115,6 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 	})
 }
 
-// ResendVerification answers the same whether or not the address has an account.
-func (s *Service) ResendVerification(ctx context.Context, email string) error {
-	email = normaliseEmail(email)
-	if checkEmail("email", email) != nil {
-		return nil
-	}
-	account, err := s.q.GetUserByEmail(ctx, email)
-	if db.IsNoRows(err) || err == nil && account.EmailVerifiedAt.Valid {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("auth: find account: %w", err)
-	}
-	token, err := newVerification(ctx, s.q, account.ID)
-	if err != nil {
-		return err
-	}
-	s.mail.Send(ctx, s.verificationMail(account.Email, token))
-	return nil
-}
-
 func newVerification(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, error) {
 	token, hash := newToken()
 	if err := q.CreateEmailVerificationToken(ctx, sqlcdb.CreateEmailVerificationTokenParams{
@@ -142,29 +123,6 @@ func newVerification(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (stri
 		return "", fmt.Errorf("auth: create verification token: %w", err)
 	}
 	return token, nil
-}
-
-// ForgotPassword answers the same whether or not the address has an account.
-func (s *Service) ForgotPassword(ctx context.Context, email string) error {
-	email = normaliseEmail(email)
-	if checkEmail("email", email) != nil {
-		return nil
-	}
-	account, err := s.q.GetUserByEmail(ctx, email)
-	if db.IsNoRows(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("auth: find account: %w", err)
-	}
-	token, hash := newToken()
-	if err := s.q.CreatePasswordResetToken(ctx, sqlcdb.CreatePasswordResetTokenParams{
-		UserID: account.ID, TokenHash: hash, ExpiresAt: time.Now().Add(resetTTL),
-	}); err != nil {
-		return fmt.Errorf("auth: create reset token: %w", err)
-	}
-	s.mail.Send(ctx, s.resetMail(account.Email, token))
-	return nil
 }
 
 // ResetPassword uses the link of a reset mail and ends every session. Whoever has the link
@@ -226,12 +184,8 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, pas
 		return err
 	}
 	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
-		now, err := q.LockUser(ctx, id)
-		if err != nil {
-			return fmt.Errorf("auth: lock user: %w", err)
-		}
-		if now.PasswordHash != account.PasswordHash {
-			return ErrPasswordMismatch // somebody else was faster
+		if _, err := lockWithPassword(ctx, q, account); err != nil {
+			return err
 		}
 		if err := setPassword(ctx, q, id, hash); err != nil {
 			return err
@@ -264,6 +218,22 @@ func (s *Service) checkPassword(ctx context.Context, id uuid.UUID, password stri
 		return nil, ErrPasswordMismatch
 	}
 	return &account, nil
+}
+
+// lockWithPassword locks the user for the transaction. The password was checked before, since
+// that takes long; under the lock it only has to be the same one still.
+func lockWithPassword(ctx context.Context, q *sqlcdb.Queries, checked *sqlcdb.User) (sqlcdb.User, error) {
+	now, err := q.LockUser(ctx, checked.ID)
+	if err != nil {
+		return now, fmt.Errorf("auth: lock user: %w", err)
+	}
+	if now.IsDisabled {
+		return now, user.ErrDisabled
+	}
+	if now.PasswordHash != checked.PasswordHash {
+		return now, ErrPasswordMismatch // somebody else was faster
+	}
+	return now, nil
 }
 
 // setPassword also ends what the old password may have started: other reset links and a

@@ -2,14 +2,12 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/apudiu/quranprism/api/internal/platform/config"
-	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
@@ -50,31 +48,32 @@ func (h *Handler) Register(api huma.API) {
 	)
 	g := h.guard
 	// Many people share one address: a mosque, a family, a whole mobile network. So these
-	// limits only stop floods. Single accounts are kept safe by the lockout (ACC-9).
+	// limits only stop floods. Single accounts are kept safe by the lockout (ACC-9), and
+	// mailboxes by limitMailbox.
 	huma.Register(api, g.Limited("signup", 20, time.Hour,
 		post("sign-up", "/signup", "Create an account", accepted)), h.signup)
 	huma.Register(api, g.Limited("verify_email", 60, time.Hour,
 		post("verify-email", "/verify-email", "Confirm an email address", empty)), h.verifyEmail)
-	huma.Register(api, g.Limited("resend_verify", 5, time.Hour,
+	huma.Register(api, g.Limited("resend_verify", 30, time.Hour,
 		post("resend-verification", "/resend-verification", "Send the confirmation again", accepted)), h.resendVerification)
 	huma.Register(api, g.Limited("login", 100, 15*time.Minute,
 		post("log-in", "/login", "Sign in", ok)), h.login)
 	huma.Register(api, g.Limited("refresh", 1000, time.Hour,
 		post("refresh-session", "/refresh", "Get a new access token", ok)), h.refresh)
 	huma.Register(api, post("log-out", "/logout", "Sign out", empty), h.logout)
-	huma.Register(api, g.SignedIn(
+	huma.Register(api, g.Active(
 		post("log-out-everywhere", "/logout-everywhere", "Sign out on every device", empty)), h.logoutEverywhere)
-	huma.Register(api, g.Limited("forgot_password", 5, time.Hour,
+	huma.Register(api, g.Limited("forgot_password", 30, time.Hour,
 		post("forgot-password", "/forgot-password", "Send a link to choose a new password", accepted)), h.forgotPassword)
 	huma.Register(api, g.Limited("reset_password", 20, time.Hour,
 		post("reset-password", "/reset-password", "Choose a new password with the link", empty)), h.resetPassword)
-	huma.Register(api, g.Limited("change_password", 20, time.Hour, g.SignedIn(
+	huma.Register(api, g.Limited("change_password", 20, time.Hour, g.Active(
 		post("change-password", "/change-password", "Change the password", empty))), h.changePassword)
-	huma.Register(api, g.Limited("change_email", 10, time.Hour, g.Verified(
+	huma.Register(api, g.Limited("change_email", 10, time.Hour, g.Active(
 		post("change-email", "/change-email", "Ask for another email address", accepted))), h.changeEmail)
 	huma.Register(api, g.Limited("confirm_email_change", 60, time.Hour,
 		post("confirm-email-change", "/confirm-email-change", "Confirm a new email address, from the old or the new one", ok)), h.confirmEmailChange)
-	huma.Register(api, g.SignedIn(
+	huma.Register(api, g.Active(
 		post("cancel-email-change", "/cancel-email-change", "Keep the old email address", empty)), h.cancelEmailChange)
 }
 
@@ -99,7 +98,16 @@ func (h *Handler) verifyEmail(ctx context.Context, in *verifyEmailInput) (*struc
 type resendVerificationInput struct{ Body ResendVerificationRequest }
 
 func (h *Handler) resendVerification(ctx context.Context, in *resendVerificationInput) (*struct{}, error) {
+	if err := h.limitMailbox(ctx, "resend_verify_email", in.Body.Email); err != nil {
+		return nil, err
+	}
 	return nil, h.svc.ResendVerification(ctx, in.Body.Email)
+}
+
+// limitMailbox keeps a mailbox from being flooded. It counts whether or not the address has
+// an account, so the refusal says nothing about it.
+func (h *Handler) limitMailbox(ctx context.Context, scope, email string) error {
+	return h.guard.Allow(ctx, scope, normaliseEmail(email), 5, time.Hour)
 }
 
 type loginInput struct{ Body LoginRequest }
@@ -136,13 +144,9 @@ type refreshOutput struct {
 func (h *Handler) refresh(ctx context.Context, in *CookieInput) (*refreshOutput, error) {
 	res, err := h.svc.Refresh(ctx, in.Refresh, httpmw.ClientFromContext(ctx).UserAgent)
 	if err != nil {
-		// Only a token that is refused ends the session. A failure of ours does not:
-		// the browser keeps the cookie and tries again.
-		if known, ok := errors.AsType[*httperr.E](err); !ok || known.Status != http.StatusUnauthorized {
-			return nil, err
-		}
-		gone := h.expiredCookie()
-		return nil, huma.ErrorWithHeaders(httperr.From(httperr.Unauthorized()), http.Header{"Set-Cookie": {gone.String()}})
+		// The cookie stays, also when it was refused: this answer may be late, and the
+		// browser may hold the cookie of a newer sign-in by now, which it would delete.
+		return nil, err
 	}
 	return &refreshOutput{
 		SetCookie: h.refreshCookie(res.RefreshToken, res.RefreshExpiresAt),
@@ -175,6 +179,9 @@ func (h *Handler) logoutEverywhere(ctx context.Context, _ *struct{}) (*logoutOut
 type forgotPasswordInput struct{ Body ForgotPasswordRequest }
 
 func (h *Handler) forgotPassword(ctx context.Context, in *forgotPasswordInput) (*struct{}, error) {
+	if err := h.limitMailbox(ctx, "forgot_password_email", in.Body.Email); err != nil {
+		return nil, err
+	}
 	return nil, h.svc.ForgotPassword(ctx, in.Body.Email)
 }
 

@@ -82,11 +82,12 @@ type StartEmailChangeParams struct {
 	UserID       uuid.UUID `json:"user_id"`
 	NewEmail     string    `json:"new_email"`
 	ExpiresAt    time.Time `json:"expires_at"`
-	OldTokenHash string    `json:"old_token_hash"`
+	OldTokenHash *string   `json:"old_token_hash"`
 	NewTokenHash string    `json:"new_token_hash"`
 }
 
-// A new wish replaces the one before, and its links stop working.
+// A new wish replaces the one before, and its links stop working. Without a hash for the old
+// address, that side counts as confirmed.
 func (q *Queries) StartEmailChange(ctx context.Context, arg StartEmailChangeParams) error {
 	_, err := q.db.Exec(ctx, startEmailChange,
 		arg.UserID,

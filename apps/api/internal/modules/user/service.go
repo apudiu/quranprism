@@ -32,21 +32,34 @@ func NewService(q *sqlcdb.Queries, aclSvc *acl.Service) *Service {
 	return &Service{q: q, acl: aclSvc}
 }
 
+// CheckEnabled satisfies middleware.AccountChecker. A disabled account is refused even while
+// its last access token is valid.
+func (s *Service) CheckEnabled(ctx context.Context, id uuid.UUID) error {
+	_, err := s.enabledAccount(ctx, id)
+	return err
+}
+
 // CheckAccount satisfies middleware.AccountChecker: nil when the account may do more than
-// a guest. A disabled account is refused even while its last access token is valid.
+// a guest.
 func (s *Service) CheckAccount(ctx context.Context, id uuid.UUID) error {
+	verified, err := s.enabledAccount(ctx, id)
+	if err == nil && !verified {
+		return ErrEmailNotVerified
+	}
+	return err
+}
+
+func (s *Service) enabledAccount(ctx context.Context, id uuid.UUID) (verified bool, err error) {
 	state, err := s.q.GetAccountState(ctx, id)
 	switch {
 	case db.IsNoRows(err):
-		return httperr.Unauthorized()
+		return false, httperr.Unauthorized()
 	case err != nil:
-		return fmt.Errorf("user: account state: %w", err)
+		return false, fmt.Errorf("user: account state: %w", err)
 	case state.IsDisabled:
-		return ErrDisabled
-	case !state.Verified:
-		return ErrEmailNotVerified
+		return false, ErrDisabled
 	}
-	return nil
+	return state.Verified, nil
 }
 
 // Me is the account of the caller with what they may do.
@@ -96,8 +109,14 @@ func (s *Service) CreateTx(ctx context.Context, q *sqlcdb.Queries, p sqlcdb.Crea
 	return FromRow(row), nil
 }
 
-// UpdateProfile changes what is given and leaves the rest (ACC-6).
+// UpdateProfile changes what is given and leaves the rest (ACC-6). Without a confirmed
+// address that is the language alone: name and picture are seen by others.
 func (s *Service) UpdateProfile(ctx context.Context, id uuid.UUID, in UpdateProfileRequest) (*User, error) {
+	if in.Name != nil || in.AvatarURL != nil {
+		if err := s.CheckAccount(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	p := sqlcdb.UpdateUserProfileParams{ID: id, UiLanguage: (*string)(in.UILanguage)}
 	if in.Name != nil {
 		name, err := cleanName(*in.Name)

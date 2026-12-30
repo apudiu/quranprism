@@ -71,20 +71,22 @@ func refuse(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error)
 	httperr.Write(w, r, log, chimiddleware.GetReqID(r.Context()), err)
 }
 
-// AccountChecker is what VerifiedRequired needs of the user module: nil, or the error
-// that says why this account may not do more than a guest.
+// AccountChecker is what the Guard needs of the user module. Each answers with nil, or with
+// the error that says why not.
 type AccountChecker interface {
+	// CheckEnabled refuses accounts that are disabled (ACC-7).
+	CheckEnabled(ctx context.Context, id uuid.UUID) error
+	// CheckAccount also refuses those without a confirmed address (ACC-2).
 	CheckAccount(ctx context.Context, id uuid.UUID) error
 }
 
-// VerifiedRequired refuses accounts that are disabled (ACC-7) or have no confirmed
-// address (ACC-2). It has to run after AuthRequired.
-func VerifiedRequired(accounts AccountChecker, log *slog.Logger) func(http.Handler) http.Handler {
+// accountRequired has to run after AuthRequired.
+func accountRequired(check func(context.Context, uuid.UUID) error, log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := UserID(r.Context())
 			if err == nil {
-				err = accounts.CheckAccount(r.Context(), id)
+				err = check(r.Context(), id)
 			}
 			if err != nil {
 				refuse(w, r, log, err)
