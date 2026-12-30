@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +37,7 @@ func TestOnlyTheseOperationsArePublic(t *testing.T) {
 	public := []string{
 		"sign-up", "verify-email", "resend-verification", "log-in", "refresh-session", "log-out",
 		"forgot-password", "reset-password", "confirm-email-change",
+		"list-surahs", "get-surah", "list-ayahs", "get-ayah", "list-juz",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
@@ -73,5 +75,19 @@ func TestEveryParameterIsDeclared(t *testing.T) {
 	slices.Sort(cookies)
 	if want := []string{"change-password", "log-out", "refresh-session"}; !slices.Equal(cookies, want) {
 		t.Errorf("the refresh cookie is read by %v, want %v", cookies, want)
+	}
+}
+
+// The text comes from the pinned files, and no request can change it (CON-8, CMP-6).
+func TestNothingWritesToTheText(t *testing.T) {
+	for path, methods := range operations(t) {
+		if !strings.Contains(path, "surah") && !strings.Contains(path, "ayah") && !strings.Contains(path, "juz") {
+			continue
+		}
+		for method, op := range methods {
+			if method != "get" {
+				t.Errorf("%s %s (%s)", method, path, op.OperationID)
+			}
+		}
 	}
 }

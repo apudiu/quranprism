@@ -139,3 +139,24 @@ func TestCORSAllowsOnlyOurApps(t *testing.T) {
 		}
 	}
 }
+
+// Any page may read what is public, but without credentials, and the answer names nothing
+// that a cache would have to tell apart.
+func TestCORSOfPublicPaths(t *testing.T) {
+	h := NewRouter(routerIn{Cfg: &config.Config{App: config.AppConfig{BaseURL: "https://app.test"}}, Log: slog.New(slog.DiscardHandler)})
+	for path, public := range map[string]bool{
+		"/v1/surahs": true, "/v1/surahs/2/ayahs": true, "/v1/juz": true,
+		"/v1/surahs-of-somebody": false, "/v1/me": false, "/v1/admin/surahs": false,
+	} {
+		for _, origin := range []string{"https://app.test", "https://anybody.test"} {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.Header.Set("Origin", origin)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			allowed, credentials, vary := w.Header().Get("Access-Control-Allow-Origin"), w.Header().Get("Access-Control-Allow-Credentials"), w.Header().Get("Vary")
+			if got := allowed == "*" && credentials == "" && vary == ""; got != public {
+				t.Errorf("%s from %s: allowed %q, credentials %q, Vary %q", path, origin, allowed, credentials, vary)
+			}
+		}
+	}
+}

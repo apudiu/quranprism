@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ArabicSource struct {
+	Version        string             `json:"version"`
+	Name           string             `json:"name"`
+	Url            string             `json:"url"`
+	License        string             `json:"license"`
+	Notice         string             `json:"notice"`
+	LinesSha256    string             `json:"lines_sha256"`
+	DataFileSha256 string             `json:"data_file_sha256"`
+	IngestedAt     time.Time          `json:"ingested_at"`
+	RefusedSince   pgtype.Timestamptz `json:"refused_since"`
+	Findings       []string           `json:"findings"`
+}
+
 type AuditLog struct {
 	ID          uuid.UUID   `json:"id"`
 	ActorUserID pgtype.UUID `json:"actor_user_id"`
@@ -20,6 +33,17 @@ type AuditLog struct {
 	SubjectID   pgtype.UUID `json:"subject_id"`
 	Changes     []byte      `json:"changes"`
 	CreatedAt   time.Time   `json:"created_at"`
+}
+
+type Ayah struct {
+	SurahID     int16  `json:"surah_id"`
+	Number      int16  `json:"number"`
+	Ordinal     int16  `json:"ordinal"`
+	Text        string `json:"text"`
+	Sha256      string `json:"sha256"`
+	Juz         int16  `json:"juz"`
+	Hizb        int16  `json:"hizb"`
+	HizbQuarter int16  `json:"hizb_quarter"`
 }
 
 type Consent struct {
@@ -105,6 +129,30 @@ type RefreshSession struct {
 	CreatedAt  time.Time          `json:"created_at"`
 	FamilyID   uuid.UUID          `json:"family_id"`
 	RotatedAt  pgtype.Timestamptz `json:"rotated_at"`
+}
+
+type SajdahNote struct {
+	SurahID      int16    `json:"surah_id"`
+	AyahNumber   int16    `json:"ayah_number"`
+	NotCountedBy []string `json:"not_counted_by"`
+	Reviewed     bool     `json:"reviewed"`
+}
+
+type Surah struct {
+	ID              int16   `json:"id"`
+	NameArabic      string  `json:"name_arabic"`
+	Name            string  `json:"name"`
+	RevelationPlace string  `json:"revelation_place"`
+	RevelationOrder int16   `json:"revelation_order"`
+	AyahCount       int16   `json:"ayah_count"`
+	Bismillah       *string `json:"bismillah"`
+}
+
+type SurahMeaning struct {
+	SurahID  int16  `json:"surah_id"`
+	Language string `json:"language"`
+	Meaning  string `json:"meaning"`
+	Reviewed bool   `json:"reviewed"`
 }
 
 type User struct {

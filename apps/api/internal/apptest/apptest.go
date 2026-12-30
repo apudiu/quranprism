@@ -25,6 +25,8 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for goose
 	"github.com/pressly/goose/v3"
 	goredis "github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/modules/redis"
 	"go.uber.org/fx"
@@ -80,7 +82,20 @@ var containers = sync.OnceValues(func() (urls [2]string, err error) {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return urls, err
 	}
-	return urls, goose.Up(conn, "migrations")
+	if err := goose.Up(conn, "migrations"); err != nil {
+		return urls, err
+	}
+	pool, err := pgxpool.New(ctx, urls[0])
+	if err != nil {
+		return urls, err
+	}
+	defer pool.Close()
+	jobs, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return urls, err
+	}
+	_, err = jobs.Migrate(ctx, rivermigrate.DirectionUp, nil)
+	return urls, err
 })
 
 // Start runs the API until the test ends. Tests that call it cannot run in parallel.
@@ -109,11 +124,29 @@ func Start(t *testing.T) *App {
 	if err := rdb.FlushAll(t.Context()).Err(); err != nil {
 		t.Fatal(err)
 	}
-	a.Exec(`TRUNCATE users, groups, login_attempts, audit_log CASCADE`)
+	a.Exec(`TRUNCATE users, groups, login_attempts, audit_log, river_job CASCADE`)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	a.URL = srv.URL
 	return a
+}
+
+// Process starts another program on the same database, such as a worker, until the test
+// ends or stop is called.
+func (a *App) Process(options ...fx.Option) (stop func()) {
+	a.t.Helper()
+	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module,
+		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains)...)
+	if err := program.Start(a.t.Context()); err != nil {
+		a.t.Fatal(err)
+	}
+	stop = sync.OnceFunc(func() {
+		if err := program.Stop(context.Background()); err != nil {
+			a.t.Error(err)
+		}
+	})
+	a.t.Cleanup(stop)
+	return stop
 }
 
 // Exec changes the database behind the back of the API.

@@ -6,6 +6,7 @@ import (
 	aclmod "github.com/apudiu/quranprism/api/internal/modules/acl"
 	auditmod "github.com/apudiu/quranprism/api/internal/modules/audit"
 	authmod "github.com/apudiu/quranprism/api/internal/modules/auth"
+	contentmod "github.com/apudiu/quranprism/api/internal/modules/content"
 	usermod "github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/cache"
 	"github.com/apudiu/quranprism/api/internal/platform/config"
@@ -40,6 +41,7 @@ var Domains = fx.Options(
 	auditmod.Module,
 	usermod.Module,
 	authmod.Module,
+	contentmod.Module,
 	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )
 
@@ -48,20 +50,21 @@ var HTTPApp = fx.Options(
 	Platform,
 	Domains,
 	fx.Provide(NewRouter),
+	fx.Invoke(contentmod.CheckOnStart), // before the listener
 	fx.Invoke(NewHTTPServer),
 )
 
-// WorkerApp boots the same platform + domain graph as the api process
-// but skips the HTTP listener. Worker bodies (River workers) land in a
-// follow-up task; for now the process boots and idles, useful for
-// trying whether the platform and the seed run cleanly.
+// WorkerApp is the graph behind `qp serve:worker`, which does the jobs of the queue.
 var WorkerApp = fx.Options(
 	Platform,
 	Domains,
+	queue.Worker,
 )
 
-// CronApp mirrors WorkerApp; periodic-task wiring lands later.
+// CronApp is the graph behind `qp serve:cron`, which is always there to queue the periodic
+// jobs. One instance is enough; a second one does no harm.
 var CronApp = fx.Options(
 	Platform,
 	Domains,
+	queue.Cron,
 )

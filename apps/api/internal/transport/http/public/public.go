@@ -1,0 +1,58 @@
+// Package public answers what everybody may read without signing in. Such an answer is the
+// same for everybody, so that caches may keep it (tasks/plans/V1-CONTRACTS.md, 7). CORS for
+// these addresses is in middleware.CORS.
+package public
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Query is embedded in the input of a public read.
+type Query struct {
+	IfNoneMatch string `header:"If-None-Match" hidden:"true"`
+}
+
+// Answer is the output of a public read.
+type Answer[T any] struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         T
+}
+
+// Of answers with a body that caches may keep for maxAge, or with 304 when the caller has
+// that very body already.
+func Of[T any](q Query, maxAge time.Duration, body T) (*Answer[T], error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("public: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	out := &Answer[T]{
+		Status: http.StatusOK, Body: body,
+		ETag:         `"` + hex.EncodeToString(sum[:16]) + `"`,
+		CacheControl: "public, max-age=" + strconv.Itoa(int(maxAge.Seconds())),
+	}
+	if q.has(out.ETag) {
+		out.Status = http.StatusNotModified // Huma sends no body with it
+	}
+	return out, nil
+}
+
+// has compares as RFC 9110 wants it for reads: a cache on the way may have made the tag a
+// weak one when it packed the body.
+func (q Query) has(etag string) bool {
+	for tag := range strings.SplitSeq(q.IfNoneMatch, ",") {
+		if tag = strings.TrimSpace(tag); tag == "*" || strings.TrimPrefix(tag, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}

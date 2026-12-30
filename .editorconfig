@@ -16,3 +16,12 @@ indent_style = tab
 
 [*.md]
 trim_trailing_whitespace = false
+
+# The pinned text of the Quran and its data file: byte for byte as they came (CMP-6).
+[apps/api/internal/modules/content/data/*.{txt,xml}]
+charset = unset
+end_of_line = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+indent_style = unset
+indent_size = unset
