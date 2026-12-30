@@ -1,0 +1,151 @@
+//go:build integration
+
+package app_test
+
+import (
+	"sync"
+	"testing"
+
+	"github.com/apudiu/quranprism/api/internal/apptest"
+)
+
+const admin = "admin@b.test"
+
+func idOf(t *testing.T, b *apptest.Browser) string {
+	t.Helper()
+	return b.Send(200, "GET", "/v1/me", nil)["id"].(string)
+}
+
+func TestGroups(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(admin, password)
+	app.Grant(admin, "Admin", "group:create", "group:view", "group:update", "group:delete", "user:view")
+	if me := b.Send(200, "GET", "/v1/me", nil); len(me["permissions"].([]any)) != 5 || me["permissions"].([]any)[0] != "group:create" {
+		t.Errorf("permissions: %v", me["permissions"])
+	}
+	if page := b.Send(200, "GET", "/v1/admin/groups?limit=1", nil); page["total"] != 1.0 || page["limit"] != 1.0 {
+		t.Errorf("groups: %v", page)
+	}
+	b.Send(422, "GET", "/v1/admin/groups?limit=101", nil)
+	group := b.Send(201, "POST", "/v1/admin/groups", fields{"name": "Editors"})["id"].(string)
+	b.Refused(409, "group_name_taken", "POST", "/v1/admin/groups", fields{"name": "Editors"})
+	b.Send(200, "PATCH", "/v1/admin/groups/"+group, fields{"description": "They edit"})
+	b.Send(204, "DELETE", "/v1/admin/groups/"+group, nil)
+	b.Refused(404, "group_not_found", "GET", "/v1/admin/groups/"+group, nil)
+	if users := b.Send(200, "GET", "/v1/admin/users?email=b.test", nil); users["total"] != 1.0 {
+		t.Errorf("users: %v", users)
+	}
+}
+
+// ACC-7.
+func TestDisabledAccount(t *testing.T) {
+	app := apptest.Start(t)
+	boss, b := app.SignUp(admin, password), app.SignUp(email, password)
+	app.Grant(admin, "Admin", "group:update", "group:view", "user:disable")
+	app.Grant(email, "Helpers", "group:view")
+	id := idOf(t, b)
+	laptop := app.Browser()
+	laptop.SignIn(email, password)
+	b.Send(200, "GET", "/v1/admin/groups", nil)
+	b.Refused(403, "insufficient_permissions", "POST", "/v1/admin/users/"+id+"/disable", nil)
+
+	boss.Send(204, "POST", "/v1/admin/users/"+id+"/disable", nil)
+	boss.Send(204, "POST", "/v1/admin/users/"+id+"/disable", nil) // changes nothing
+
+	// At once, though the access token is still valid.
+	b.Refused(403, "account_disabled", "GET", "/v1/admin/groups", nil)
+	b.Refused(403, "account_disabled", "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": "c@d.test"})
+	b.Send(401, "POST", "/v1/auth/refresh", nil)
+	b.Refused(403, "account_disabled", "POST", "/v1/auth/login", login(password))
+	b.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", login("wrong password")) // nobody else is told
+
+	boss.Send(204, "POST", "/v1/admin/users/"+id+"/enable", nil)
+	laptop.Send(401, "POST", "/v1/auth/refresh", nil) // the sessions of before stay ended
+	b.SignIn(email, password)
+	b.Send(200, "GET", "/v1/admin/groups", nil)
+
+	boss.Refused(404, "user_not_found", "POST", "/v1/admin/users/00000000-0000-0000-0000-000000000001/disable", nil)
+	boss.Refused(409, "last_admin_protected", "POST", "/v1/admin/users/"+idOf(t, boss)+"/disable", nil)
+	if n := app.Count(`SELECT COUNT(*) FROM audit_log WHERE action IN ('user.disable', 'user.enable') AND subject_id = $1`, id); n != 2 {
+		t.Errorf("%d rows in the audit log, want 2", n)
+	}
+}
+
+// ACL-9: a disabled administrator does not count as the one who remains.
+func TestADisabledAdministratorIsNoneWhoRemains(t *testing.T) {
+	app := apptest.Start(t)
+	boss, b := app.SignUp(admin, password), app.SignUp(email, password)
+	app.Grant(admin, "Admin", "group:update", "group:view", "group:delete", "user:disable")
+	app.Grant(email, "Second", "group:update")
+	boss.Send(204, "POST", "/v1/admin/users/"+idOf(t, b)+"/disable", nil)
+	groups := boss.Send(200, "GET", "/v1/admin/groups", nil)["items"].([]any)
+	first := groups[0].(fields)["id"].(string)
+	boss.Refused(409, "last_admin_protected", "DELETE", "/v1/admin/groups/"+first, nil)
+	boss.Refused(409, "last_admin_protected", "DELETE", "/v1/admin/users/"+idOf(t, boss)+"/groups/"+first, nil)
+}
+
+// Two administrators who bar each other at the same moment: one of them stays.
+func TestTwoAdministratorsCannotBothGo(t *testing.T) {
+	app := apptest.Start(t)
+	one, two := app.SignUp(admin, password), app.SignUp(email, password)
+	app.Grant(admin, "One", "group:update", "user:disable")
+	app.Grant(email, "Two", "group:update", "user:disable")
+	first, second := idOf(t, one), idOf(t, two)
+	for range 20 {
+		var wg sync.WaitGroup
+		wg.Go(func() { one.Do("POST", "/v1/admin/users/"+second+"/disable", nil) })
+		wg.Go(func() { two.Do("POST", "/v1/admin/users/"+first+"/disable", nil) })
+		wg.Wait()
+		if n := app.Count(`SELECT COUNT(*) FROM users WHERE NOT is_disabled`); n != 1 {
+			t.Fatalf("%d administrators are left, want 1", n)
+		}
+		app.Exec(`UPDATE users SET is_disabled = FALSE`)
+	}
+}
+
+// ADM-13, PRV-8.
+func TestAuditLog(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(admin, password)
+	b.Refused(403, "insufficient_permissions", "GET", "/v1/admin/audit-log", nil)
+	other := app.SignUp(email, password)
+	app.Grant(email, "Helpers", "group:create", "group:delete")
+	other.Refused(403, "insufficient_permissions", "GET", "/v1/admin/audit-log", nil)
+	app.Grant(admin, "Admin", "audit_log:view", "group:create", "group:delete")
+	group := b.Send(201, "POST", "/v1/admin/groups", fields{"name": "Editors"})["id"].(string)
+	b.Send(201, "POST", "/v1/admin/groups", fields{"name": "Readers"})
+	b.Send(204, "DELETE", "/v1/admin/groups/"+group, nil)
+	app.Exec(`INSERT INTO audit_log (actor_kind, action, subject_type) VALUES ('cli', 'admin.grant', 'user')`)
+
+	list := func(query string) []any {
+		t.Helper()
+		page := b.Send(200, "GET", "/v1/admin/audit-log"+query, nil)
+		return page["items"].([]any)
+	}
+	all := list("")
+	if len(all) != 4 {
+		t.Fatalf("%d entries, want 4: %v", len(all), all)
+	}
+	if e := all[0].(fields); e["actor_kind"] != "cli" || e["actor_name"] != nil || e["actor_user_id"] != nil {
+		t.Errorf("the newest entry: %v", e)
+	}
+	if e := all[1].(fields); e["action"] != "group.delete" || e["actor_name"] != "Amina" || e["actor_email"] != admin ||
+		e["changes"].(fields)["name"] != "Editors" {
+		t.Errorf("the entry before: %v", e)
+	}
+	me := idOf(t, b)
+	for query, want := range map[string]int{
+		"?subject_id=" + group: 2, "?subject_id=" + group + "&action=group.create": 1, "?actor_user_id=" + me: 3,
+		"?actor_user_id=" + group: 0, "?subject_type=user": 1, "?limit=2": 2, "?limit=2&offset=3": 1,
+	} {
+		if got := list(query); len(got) != want {
+			t.Errorf("%s: %d entries, want %d", query, len(got), want)
+		}
+	}
+	b.Send(422, "GET", "/v1/admin/audit-log?subject_id=x", nil)
+
+	app.Exec(`UPDATE users SET deleted_at = NOW()`)
+	if n := app.Count(`SELECT COUNT(*) FROM audit_log WHERE actor_user_id = $1`, me); n != 3 {
+		t.Errorf("%d entries keep the id of who was deleted, want 3", n)
+	}
+}

@@ -1,33 +1,38 @@
--- name: CreateRefreshSession :one
-INSERT INTO refresh_sessions (user_id, token_hash, user_agent, ip, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING *;
+-- Whoever changes the sessions of a user holds the lock on the user's row (LockUser).
+-- Otherwise a refresh that runs beside "end all sessions" adds one that survives it.
 
--- name: GetRefreshSessionByTokenHash :one
-SELECT * FROM refresh_sessions
-WHERE token_hash = $1
-  AND revoked_at IS NULL
-  AND expires_at > NOW();
+-- name: CreateRefreshSession :exec
+INSERT INTO refresh_sessions (user_id, family_id, token_hash, user_agent, expires_at)
+VALUES ($1, $2, $3, $4, $5);
 
--- name: TouchRefreshSession :exec
+-- name: GetRefreshSession :one
+-- reused: the token was exchanged longer ago than an answer can be lost on its way. Within
+-- that time a second use is a repeated request, or two tabs that asked at once.
+SELECT id, user_id, family_id,
+       (revoked_at IS NOT NULL OR expires_at <= clock_timestamp())::BOOLEAN AS ended,
+       COALESCE(rotated_at < clock_timestamp() - INTERVAL '30 seconds', FALSE)::BOOLEAN AS reused
+FROM refresh_sessions
+WHERE token_hash = $1;
+
+-- name: RotateRefreshSession :exec
 UPDATE refresh_sessions
-SET last_used_at = NOW()
-WHERE id = $1;
+SET rotated_at = clock_timestamp()
+WHERE id = $1 AND rotated_at IS NULL;
 
--- name: RevokeRefreshSession :exec
+-- name: RevokeSessionFamily :exec
 UPDATE refresh_sessions
 SET revoked_at = NOW()
-WHERE id = $1 AND revoked_at IS NULL;
+WHERE family_id = $1 AND revoked_at IS NULL;
 
 -- name: RevokeAllRefreshSessionsForUser :exec
 UPDATE refresh_sessions
 SET revoked_at = NOW()
 WHERE user_id = $1 AND revoked_at IS NULL;
 
--- name: RevokeOtherRefreshSessionsForUser :exec
+-- name: RevokeOtherSessionFamilies :exec
 UPDATE refresh_sessions
 SET revoked_at = NOW()
-WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL;
+WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL;
 
 -- name: DeleteExpiredRefreshSessions :exec
 DELETE FROM refresh_sessions

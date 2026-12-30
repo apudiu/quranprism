@@ -33,7 +33,7 @@ func (h *Handler) Register(api huma.API) {
 	}), h.get)
 	huma.Register(api, h.guard.SignedIn(huma.Operation{
 		OperationID: "update-me", Method: http.MethodPatch, Path: "/v1/me",
-		Summary: "Change name or picture", Tags: tags,
+		Summary: "Change name, picture or language", Tags: tags,
 	}), h.update)
 	huma.Register(api, h.guard.SignedIn(huma.Operation{
 		OperationID: "delete-me", Method: http.MethodDelete, Path: "/v1/me",
@@ -45,7 +45,7 @@ func (h *Handler) Register(api huma.API) {
 	}), h.requestDataExport)
 }
 
-type meOutput struct{ Body MeView }
+type meOutput struct{ Body Me }
 
 func (h *Handler) get(ctx context.Context, _ *struct{}) (*meOutput, error) {
 	id, err := httpmw.UserID(ctx)
@@ -68,7 +68,7 @@ func (h *Handler) update(ctx context.Context, in *updateMeInput) (*userOutput, e
 	if err != nil {
 		return nil, err
 	}
-	updated, err := h.svc.UpdateProfile(ctx, id, in.Body.Name, in.Body.AvatarURL)
+	updated, err := h.svc.UpdateProfile(ctx, id, in.Body)
 	if err != nil {
 		return nil, err
 	}

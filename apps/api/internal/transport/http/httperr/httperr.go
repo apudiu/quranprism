@@ -11,7 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -28,6 +31,8 @@ type E struct {
 	Code    string // machine-readable, snake_case, stable
 	Message string // for people, safe to show
 	Field   string // the input it is about, as "body.password"; may be empty
+
+	RetryAfter time.Duration // sent as the Retry-After header; 0 for none
 }
 
 func (e *E) Error() string { return e.Code + ": " + e.Message }
@@ -45,14 +50,24 @@ func Invalid(field, message string) *E {
 	}
 }
 
+// InvalidAs is Invalid with a code of its own, for what an app explains in its own words.
+func InvalidAs(code, field, message string) *E {
+	e := Invalid(field, message)
+	e.Code = code
+	return e
+}
+
 // Unauthorized says that the caller has to sign in.
 func Unauthorized() *E {
 	return New(http.StatusUnauthorized, "unauthorized", "authentication required")
 }
 
-// TooManyRequests says that a rate limit is used up.
-func TooManyRequests() *E {
-	return New(http.StatusTooManyRequests, "rate_limited", "rate limit exceeded")
+// TooManyRequests is a 429. It always says when to come back.
+func TooManyRequests(code, message string, retryAfter time.Duration) *E {
+	return &E{
+		Status: http.StatusTooManyRequests, Code: code, Message: message,
+		RetryAfter: max(retryAfter, time.Second),
+	}
 }
 
 // FieldProblem is one thing wrong with what was sent. It never repeats the value,
@@ -71,7 +86,8 @@ type Problem struct {
 	Errors    []FieldProblem `json:"errors,omitempty" doc:"What was wrong with single fields."`
 	RequestID string         `json:"request_id,omitempty" doc:"On a 5xx: finds the cause in the logs."`
 
-	cause error
+	cause      error
+	retryAfter time.Duration
 }
 
 var (
@@ -105,6 +121,7 @@ func From(err error) *Problem {
 		if e.Field != "" {
 			out.Errors = []FieldProblem{{Location: e.Field, Message: e.Message}}
 		}
+		out.retryAfter = e.RetryAfter
 		return out
 	}
 	var out *Problem
@@ -113,6 +130,7 @@ func From(err error) *Problem {
 		out = problem(StatusClientClosedRequest, "request_cancelled", "the request was cancelled")
 	case errors.Is(err, context.DeadlineExceeded):
 		out = problem(http.StatusServiceUnavailable, "service_unavailable", "the service took too long to answer; try again in a moment")
+		out.retryAfter = 5 * time.Second
 	default:
 		out = problem(http.StatusInternalServerError, "internal", internalDetail)
 	}
@@ -185,14 +203,18 @@ func codeFor(status int) string {
 // Write is for middleware and the router, which run outside Huma.
 func Write(w http.ResponseWriter, r *http.Request, log *slog.Logger, requestID string, err error) {
 	p := From(err)
-	p.Finish(r.Context(), log, requestID)
+	p.Finish(r.Context(), log, requestID, w.Header().Set)
 	w.Header().Set("Content-Type", p.ContentType("application/json"))
 	w.WriteHeader(p.Status)
 	_ = json.NewEncoder(w).Encode(p)
 }
 
-// Finish adds what the client needs to report a failure of ours, and logs its cause.
-func (p *Problem) Finish(ctx context.Context, log *slog.Logger, requestID string) {
+// Finish adds what the client needs to report a failure of ours or to try again, and
+// logs the cause.
+func (p *Problem) Finish(ctx context.Context, log *slog.Logger, requestID string, setHeader func(name, value string)) {
+	if p.retryAfter > 0 {
+		setHeader("Retry-After", strconv.Itoa(int(math.Ceil(p.retryAfter.Seconds()))))
+	}
 	if p.Status >= http.StatusInternalServerError {
 		p.RequestID = requestID
 	}

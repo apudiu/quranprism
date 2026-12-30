@@ -12,8 +12,8 @@ import (
 
 // PermissionLister is the contract RequirePermission needs from the
 // acl module. Defined here so middleware doesn't import acl directly —
-// keeps the transport → domain dependency arrow one-way (mirrors the
-// EmailVerifier pattern above).
+// keeps the transport → domain dependency arrow one-way (mirrors
+// AccountChecker).
 type PermissionLister interface {
 	ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]string, error)
 }

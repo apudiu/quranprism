@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/google/uuid"
 
 	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
@@ -50,23 +49,33 @@ func (h *Handler) Register(api huma.API) {
 		empty    = http.StatusNoContent
 	)
 	g := h.guard
-	huma.Register(api, g.Limited("signup", 5, time.Hour,
+	// Many people share one address: a mosque, a family, a whole mobile network. So these
+	// limits only stop floods. Single accounts are kept safe by the lockout (ACC-9).
+	huma.Register(api, g.Limited("signup", 20, time.Hour,
 		post("sign-up", "/signup", "Create an account", accepted)), h.signup)
-	huma.Register(api, g.Limited("verify_email", 10, time.Hour,
+	huma.Register(api, g.Limited("verify_email", 60, time.Hour,
 		post("verify-email", "/verify-email", "Confirm an email address", empty)), h.verifyEmail)
-	huma.Register(api, g.Limited("resend_verify", 3, time.Hour,
+	huma.Register(api, g.Limited("resend_verify", 5, time.Hour,
 		post("resend-verification", "/resend-verification", "Send the confirmation again", accepted)), h.resendVerification)
-	huma.Register(api, g.Limited("login", lockoutThreshold, lockoutWindow,
+	huma.Register(api, g.Limited("login", 100, 15*time.Minute,
 		post("log-in", "/login", "Sign in", ok)), h.login)
-	huma.Register(api, g.Limited("refresh", 60, time.Hour,
+	huma.Register(api, g.Limited("refresh", 1000, time.Hour,
 		post("refresh-session", "/refresh", "Get a new access token", ok)), h.refresh)
 	huma.Register(api, post("log-out", "/logout", "Sign out", empty), h.logout)
-	huma.Register(api, g.Limited("forgot_password", 3, time.Hour,
-		post("forgot-password", "/forgot-password", "Send a link to choose a new password", accepted)), h.forgotPassword)
-	huma.Register(api, g.Limited("reset_password", 10, time.Hour,
-		post("reset-password", "/reset-password", "Choose a new password with the link", empty)), h.resetPassword)
 	huma.Register(api, g.SignedIn(
-		post("change-password", "/change-password", "Change the password", empty)), h.changePassword)
+		post("log-out-everywhere", "/logout-everywhere", "Sign out on every device", empty)), h.logoutEverywhere)
+	huma.Register(api, g.Limited("forgot_password", 5, time.Hour,
+		post("forgot-password", "/forgot-password", "Send a link to choose a new password", accepted)), h.forgotPassword)
+	huma.Register(api, g.Limited("reset_password", 20, time.Hour,
+		post("reset-password", "/reset-password", "Choose a new password with the link", empty)), h.resetPassword)
+	huma.Register(api, g.Limited("change_password", 20, time.Hour, g.SignedIn(
+		post("change-password", "/change-password", "Change the password", empty))), h.changePassword)
+	huma.Register(api, g.Limited("change_email", 10, time.Hour, g.Verified(
+		post("change-email", "/change-email", "Ask for another email address", accepted))), h.changeEmail)
+	huma.Register(api, g.Limited("confirm_email_change", 60, time.Hour,
+		post("confirm-email-change", "/confirm-email-change", "Confirm a new email address, from the old or the new one", ok)), h.confirmEmailChange)
+	huma.Register(api, g.SignedIn(
+		post("cancel-email-change", "/cancel-email-change", "Keep the old email address", empty)), h.cancelEmailChange)
 }
 
 type signupInput struct{ Body SignupRequest }
@@ -101,17 +110,14 @@ type loginOutput struct {
 }
 
 func (h *Handler) login(ctx context.Context, in *loginInput) (*loginOutput, error) {
-	client := httpmw.ClientFromContext(ctx)
-	res, err := h.svc.Login(ctx, in.Body.Email, in.Body.Password, client.Addr(), client.UserAgent)
+	u, session, err := h.svc.Login(ctx, in.Body.Email, in.Body.Password, httpmw.ClientFromContext(ctx).UserAgent)
 	if err != nil {
 		return nil, err
 	}
 	return &loginOutput{
-		SetCookie: h.refreshCookie(res.RefreshPlaintext, res.RefreshExpiresAt),
+		SetCookie: h.refreshCookie(session.RefreshToken, session.RefreshExpiresAt),
 		Body: LoginResponse{
-			User:            *res.User,
-			AccessToken:     res.Access.Token,
-			AccessExpiresAt: res.Access.ExpiresAt,
+			User: *u, AccessToken: session.Access.Token, AccessExpiresAt: session.Access.ExpiresAt,
 		},
 	}, nil
 }
@@ -128,8 +134,7 @@ type refreshOutput struct {
 }
 
 func (h *Handler) refresh(ctx context.Context, in *CookieInput) (*refreshOutput, error) {
-	client := httpmw.ClientFromContext(ctx)
-	res, err := h.svc.Refresh(ctx, in.Refresh, client.Addr(), client.UserAgent)
+	res, err := h.svc.Refresh(ctx, in.Refresh, httpmw.ClientFromContext(ctx).UserAgent)
 	if err != nil {
 		// Only a token that is refused ends the session. A failure of ours does not:
 		// the browser keeps the cookie and tries again.
@@ -140,7 +145,7 @@ func (h *Handler) refresh(ctx context.Context, in *CookieInput) (*refreshOutput,
 		return nil, huma.ErrorWithHeaders(httperr.From(httperr.Unauthorized()), http.Header{"Set-Cookie": {gone.String()}})
 	}
 	return &refreshOutput{
-		SetCookie: h.refreshCookie(res.RefreshPlaintext, res.RefreshExpiresAt),
+		SetCookie: h.refreshCookie(res.RefreshToken, res.RefreshExpiresAt),
 		Body:      RefreshResponse{AccessToken: res.Access.Token, AccessExpiresAt: res.Access.ExpiresAt},
 	}, nil
 }
@@ -151,6 +156,17 @@ type logoutOutput struct {
 
 func (h *Handler) logout(ctx context.Context, in *CookieInput) (*logoutOutput, error) {
 	if err := h.svc.Logout(ctx, in.Refresh); err != nil {
+		return nil, err
+	}
+	return &logoutOutput{SetCookie: h.expiredCookie()}, nil
+}
+
+func (h *Handler) logoutEverywhere(ctx context.Context, _ *struct{}) (*logoutOutput, error) {
+	id, err := httpmw.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.LogoutEverywhere(ctx, id); err != nil {
 		return nil, err
 	}
 	return &logoutOutput{SetCookie: h.expiredCookie()}, nil
@@ -178,14 +194,37 @@ func (h *Handler) changePassword(ctx context.Context, in *changePasswordInput) (
 	if err != nil {
 		return nil, err
 	}
-	// The session of this browser stays; all others end.
-	var keep uuid.UUID
-	if in.Refresh != "" {
-		if row, err := h.svc.lookupRefreshSession(ctx, in.Refresh); err == nil {
-			keep = row.ID
-		}
+	return nil, h.svc.ChangePassword(ctx, id, in.Body.CurrentPassword, in.Body.NewPassword, in.Refresh)
+}
+
+type changeEmailInput struct{ Body ChangeEmailRequest }
+
+func (h *Handler) changeEmail(ctx context.Context, in *changeEmailInput) (*struct{}, error) {
+	id, err := httpmw.UserID(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return nil, h.svc.ChangePassword(ctx, id, in.Body.CurrentPassword, in.Body.NewPassword, keep)
+	return nil, h.svc.ChangeEmail(ctx, id, in.Body.CurrentPassword, in.Body.NewEmail)
+}
+
+type confirmEmailChangeInput struct{ Body ConfirmEmailChangeRequest }
+
+type confirmEmailChangeOutput struct{ Body ConfirmEmailChangeResponse }
+
+func (h *Handler) confirmEmailChange(ctx context.Context, in *confirmEmailChangeInput) (*confirmEmailChangeOutput, error) {
+	changed, err := h.svc.ConfirmEmailChange(ctx, in.Body.Token)
+	if err != nil {
+		return nil, err
+	}
+	return &confirmEmailChangeOutput{Body: ConfirmEmailChangeResponse{Changed: changed}}, nil
+}
+
+func (h *Handler) cancelEmailChange(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	id, err := httpmw.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return nil, h.svc.CancelEmailChange(ctx, id)
 }
 
 func (h *Handler) refreshCookie(value string, expires time.Time) http.Cookie {
@@ -196,7 +235,7 @@ func (h *Handler) refreshCookie(value string, expires time.Time) http.Cookie {
 		Expires:  expires,
 		MaxAge:   int(time.Until(expires).Seconds()),
 		HttpOnly: true,
-		Secure:   h.cfg.App.IsProduction(),
+		Secure:   !h.cfg.App.IsDevelopment(),
 		SameSite: http.SameSiteLaxMode,
 	}
 }

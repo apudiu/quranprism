@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -152,13 +153,13 @@ func (s *Service) CreateGroup(ctx context.Context, actor audit.Actor, req Create
 	}
 
 	var view *GroupView
-	err := s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	err := db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		row, err := qtx.CreateGroup(ctx, sqlcdb.CreateGroupParams{
 			Name:        name,
 			Description: req.Description,
 		})
 		if err != nil {
-			if isUniqueViolation(err, "groups_name_unique") {
+			if db.IsUniqueViolation(err, "groups_name_unique") {
 				return ErrGroupNameTaken
 			}
 			return fmt.Errorf("acl: create group: %w", err)
@@ -200,7 +201,7 @@ func (s *Service) UpdateGroup(ctx context.Context, actor audit.Actor, id uuid.UU
 	}
 
 	var view *GroupView
-	err := s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	err := db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		row, err := qtx.UpdateGroup(ctx, sqlcdb.UpdateGroupParams{
 			Name:        req.Name,
 			Description: req.Description,
@@ -210,7 +211,7 @@ func (s *Service) UpdateGroup(ctx context.Context, actor audit.Actor, id uuid.UU
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGroupNotFound
 			}
-			if isUniqueViolation(err, "groups_name_unique") {
+			if db.IsUniqueViolation(err, "groups_name_unique") {
 				return ErrGroupNameTaken
 			}
 			return fmt.Errorf("acl: update group: %w", err)
@@ -245,7 +246,7 @@ func (s *Service) UpdateGroup(ctx context.Context, actor audit.Actor, id uuid.UU
 // first: if the group holds `group:update` and no other group grants
 // that perm to a user, the delete is refused with ErrLastAdmin.
 func (s *Service) DeleteGroup(ctx context.Context, actor audit.Actor, id uuid.UUID) error {
-	return s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	return db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		// Verify exists, snapshot name for the audit row.
 		row, err := qtx.GetGroupByID(ctx, id)
 		if err != nil {
@@ -276,7 +277,7 @@ func (s *Service) DeleteGroup(ctx context.Context, actor audit.Actor, id uuid.UU
 // Admin: group ↔ permission link ---------------------------------------
 
 func (s *Service) AddGroupPermission(ctx context.Context, actor audit.Actor, groupID, permID uuid.UUID) error {
-	return s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	return db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		if _, err := qtx.GetGroupByID(ctx, groupID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGroupNotFound
@@ -308,7 +309,7 @@ func (s *Service) AddGroupPermission(ctx context.Context, actor audit.Actor, gro
 }
 
 func (s *Service) RemoveGroupPermission(ctx context.Context, actor audit.Actor, groupID, permID uuid.UUID) error {
-	return s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	return db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		if _, err := qtx.GetGroupByID(ctx, groupID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGroupNotFound
@@ -357,7 +358,7 @@ func (s *Service) RemoveGroupPermission(ctx context.Context, actor audit.Actor, 
 // Admin: user ↔ group membership --------------------------------------
 
 func (s *Service) AddUserToGroup(ctx context.Context, actor audit.Actor, userID, groupID uuid.UUID) error {
-	return s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	return db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		if _, err := qtx.GetGroupByID(ctx, groupID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGroupNotFound
@@ -388,7 +389,7 @@ func (s *Service) AddUserToGroup(ctx context.Context, actor audit.Actor, userID,
 }
 
 func (s *Service) RemoveUserFromGroup(ctx context.Context, actor audit.Actor, userID, groupID uuid.UUID) error {
-	return s.withTx(ctx, func(qtx *sqlcdb.Queries) error {
+	return db.InTx(ctx, s.pool, func(qtx *sqlcdb.Queries) error {
 		if _, err := qtx.GetGroupByID(ctx, groupID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGroupNotFound
@@ -519,7 +520,68 @@ func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (*UserView, error) 
 	}, nil
 }
 
-// Self-protect guards (Phase 6) ---------------------------------------
+// SetUserDisabled bars somebody from their account, or lets them in again (ACC-7). Their
+// data stays. Barring ends their sessions, and the permission check knows it at once.
+func (s *Service) SetUserDisabled(ctx context.Context, actor audit.Actor, id uuid.UUID, disabled bool) error {
+	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		// Before the lock on the user, as the other guards have it.
+		if disabled {
+			if err := s.guardLastAdminDisable(ctx, q, id); err != nil {
+				return err
+			}
+		}
+		row, err := q.LockUser(ctx, id)
+		if db.IsNoRows(err) {
+			return ErrUserNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("acl: lock user: %w", err)
+		}
+		if row.IsDisabled == disabled {
+			return nil
+		}
+		if err := q.SetUserDisabled(ctx, sqlcdb.SetUserDisabledParams{ID: id, IsDisabled: disabled}); err != nil {
+			return fmt.Errorf("acl: set disabled: %w", err)
+		}
+		action := "user.enable"
+		if disabled {
+			action = "user.disable"
+			if err := q.RevokeAllRefreshSessionsForUser(ctx, id); err != nil {
+				return fmt.Errorf("acl: end sessions: %w", err)
+			}
+		}
+		return s.audit.RecordTx(ctx, q, audit.Params{
+			Actor: actor, Action: action, SubjectType: "user", SubjectID: &id,
+		})
+	})
+}
+
+// Self-protect guards --------------------------------------------------
+//
+// They count only who can sign in, and take a lock before they count.
+
+func (s *Service) guardLastAdminDisable(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) error {
+	if err := q.LockLastAdminCheck(ctx); err != nil {
+		return fmt.Errorf("acl: guard lock: %w", err)
+	}
+	mine, err := q.ListPermissionsForUser(ctx, id)
+	if err != nil {
+		return fmt.Errorf("acl: guard permissions: %w", err)
+	}
+	if !slices.ContainsFunc(mine, func(p sqlcdb.Permission) bool { return p.Name == grantCapablePermission }) {
+		return nil
+	}
+	n, err := q.CountUsersWithPermissionExcludingUser(ctx, sqlcdb.CountUsersWithPermissionExcludingUserParams{
+		Name: grantCapablePermission, UserID: id,
+	})
+	if err != nil {
+		return fmt.Errorf("acl: guard count: %w", err)
+	}
+	if n == 0 {
+		return ErrLastAdmin
+	}
+	return nil
+}
 
 // guardLastAdminGroupDelete refuses to delete a group when doing so
 // would leave zero users holding `group:update`.
@@ -533,6 +595,9 @@ func (s *Service) guardLastAdminGroupDelete(ctx context.Context, qtx *sqlcdb.Que
 	}
 	if !has {
 		return nil
+	}
+	if err := qtx.LockLastAdminCheck(ctx); err != nil {
+		return fmt.Errorf("acl: guard lock: %w", err)
 	}
 	n, err := qtx.CountUsersWithPermissionExcludingGroup(ctx, sqlcdb.CountUsersWithPermissionExcludingGroupParams{
 		Name:    grantCapablePermission,
@@ -552,6 +617,9 @@ func (s *Service) guardLastAdminGroupDelete(ctx context.Context, qtx *sqlcdb.Que
 func (s *Service) guardLastAdminPermUnlink(ctx context.Context, qtx *sqlcdb.Queries, groupID uuid.UUID, permName string) error {
 	if permName != grantCapablePermission {
 		return nil
+	}
+	if err := qtx.LockLastAdminCheck(ctx); err != nil {
+		return fmt.Errorf("acl: guard lock: %w", err)
 	}
 	n, err := qtx.CountUsersWithPermissionExcludingGroup(ctx, sqlcdb.CountUsersWithPermissionExcludingGroupParams{
 		Name:    grantCapablePermission,
@@ -579,6 +647,9 @@ func (s *Service) guardLastAdminMembershipRemove(ctx context.Context, qtx *sqlcd
 	if !has {
 		return nil
 	}
+	if err := qtx.LockLastAdminCheck(ctx); err != nil {
+		return fmt.Errorf("acl: guard lock: %w", err)
+	}
 	n, err := qtx.CountUsersWithPermissionExcludingMembership(ctx, sqlcdb.CountUsersWithPermissionExcludingMembershipParams{
 		Name:    grantCapablePermission,
 		UserID:  userID,
@@ -591,40 +662,4 @@ func (s *Service) guardLastAdminMembershipRemove(ctx context.Context, qtx *sqlcd
 		return ErrLastAdmin
 	}
 	return nil
-}
-
-// Internal: tx helper + error helpers ---------------------------------
-
-// withTx runs fn inside a Postgres transaction with a tx-bound queries
-// handle. Commits on nil error; rolls back otherwise. Domain sentinels
-// (ErrGroupNotFound, ErrLastAdmin, etc.) abort the tx as expected — the
-// deferred Rollback is a no-op after a successful Commit.
-func (s *Service) withTx(ctx context.Context, fn func(qtx *sqlcdb.Queries) error) error {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("acl: begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	if err := fn(s.q.WithTx(tx)); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("acl: commit tx: %w", err)
-	}
-	return nil
-}
-
-// isUniqueViolation matches a pgx unique-constraint error against a
-// specific constraint name. Same shape as user.isUniqueViolation but
-// kept local to avoid cross-module helper coupling.
-func isUniqueViolation(err error, constraintName string) bool {
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) {
-		return false
-	}
-	if pgErr.Code != "23505" {
-		return false
-	}
-	return pgErr.ConstraintName == constraintName
 }

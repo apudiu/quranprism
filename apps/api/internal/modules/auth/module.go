@@ -9,7 +9,6 @@ import (
 // Module wires the auth package into the fx graph.
 var Module = fx.Module("auth",
 	fx.Provide(
-		NewRepository,
 		NewService,
 		NewHandler,
 		fx.Annotate(

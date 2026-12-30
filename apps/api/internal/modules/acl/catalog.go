@@ -25,5 +25,6 @@ var PermissionCatalog = []Permission{
 
 	{Name: "permission:view", Subject: "permission", Action: "view", Description: "List or view permission catalog entries"},
 
+	{Name: "user:disable", Subject: "user", Action: "disable", Description: "Disable an account or enable it again"},
 	{Name: "user:view", Subject: "user", Action: "view", Description: "List or view user records"},
 }

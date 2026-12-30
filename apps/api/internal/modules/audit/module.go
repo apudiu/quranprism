@@ -1,9 +1,19 @@
 package audit
 
-import "go.uber.org/fx"
+import (
+	"go.uber.org/fx"
 
-// Module wires the audit service into the fx graph. No routes are
-// registered yet — the listing endpoint (ADM-13) ships in a later task.
+	"github.com/apudiu/quranprism/api/internal/transport/http/router"
+)
+
+// Module wires the audit package into the fx graph.
 var Module = fx.Module("audit",
-	fx.Provide(NewService),
+	fx.Provide(
+		NewService,
+		NewHandler,
+		fx.Annotate(
+			func(h *Handler) router.Registrar { return h },
+			fx.ResultTags(`group:"routes"`),
+		),
+	),
 )
