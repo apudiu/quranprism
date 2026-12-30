@@ -302,7 +302,8 @@ test("what is sent again is the same request", async () => {
   const headers = { "Content-Type": "application/json" };
   await request("/v1/groups", { method: "POST", body: "{}", headers, signal });
   expect(asked("/v1/groups")).toBe(2);
-  expect(sent).toMatchObject({ method: "POST", body: "{}", signal, credentials: "include" });
+  expect(sent).toMatchObject({ method: "POST", body: "{}", credentials: "include" });
+  expect(sent?.signal).toBe(signal);
   expect(new Headers(sent?.headers).get("Content-Type")).toBe("application/json");
 });
 
@@ -368,10 +369,7 @@ test("a caller who leaves ends the own wait, and not the refresh of the others",
 });
 
 test("after a new sign-in nobody waits for the refresh of the session before", async () => {
-  api({
-    "/v1/me": [[401], [401], [200, "1"]],
-    "/v1/auth/refresh": ["silence", [200, { access_token: tokenOf("bob", 2) }]],
-  });
+  api({ "/v1/me": [[401]], "/v1/auth/refresh": ["silence"] });
   setAccessToken(tokenOf("ann"));
   const before = request("/v1/me").catch((e: unknown) => e);
   await vi.waitFor(() => expect(asked("/v1/auth/refresh")).toBe(1));
@@ -379,8 +377,12 @@ test("after a new sign-in nobody waits for the refresh of the session before", a
   setAccessToken(tokenOf("bob"));
   // Its late answer would set the cookie of Ann.
   expect(old?.aborted).toBe(true);
+  const mine = restoreSession();
+  expect(asked("/v1/auth/refresh")).toBe(2);
   expect(await before).toMatchObject({ status: 401 });
-  expect(await request("/v1/me")).toBe(1);
-  expect(calls.at(-1)?.authorization).toBe(`Bearer ${tokenOf("bob", 2)}`);
-  expect([asked("/v1/auth/refresh"), signedOut]).toEqual([2, 0]);
+  // The end of the old one does not take the new one away.
+  expect(restoreSession()).toBe(mine);
+  setAccessToken(undefined);
+  expect(await mine).toBe(false);
+  expect(signedOut).toBe(0);
 });
