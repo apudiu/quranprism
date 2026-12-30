@@ -31,7 +31,7 @@ export function Note(props: {
   tone: NoteTone | undefined;
   /** The space around it, and the size of its text. */
   class?: JSX.ClassValue;
-  /** Its content is more than sentences, such as a row with an amount at its end. */
+  /** Its content is more than sentences, such as a row with a button at its end. */
   wide?: boolean;
   role?: "alert" | "status" | "group";
   id?: string;

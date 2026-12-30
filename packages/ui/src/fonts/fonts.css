@@ -1,15 +1,12 @@
 /*
  * Anek (Ek Type, OFL): Latin and Bangla drawn as one family. subset.py made the
  * files. Each loads only when the page has a character of its range.
- *
- * ?no-inline: a file under 4 KB would become a data: address, which the page
- * policy refuses.
  */
 @font-face {
   font-family: "Anek";
   font-weight: 400 700;
   font-display: swap;
-  src: url("./anek-latin.woff2?no-inline") format("woff2");
+  src: url("./anek-latin.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -20,17 +17,8 @@
   font-family: "Anek";
   font-weight: 400 700;
   font-display: fallback;
-  src: url("./anek-bangla.woff2?no-inline") format("woff2");
-  unicode-range: U+0951-0952, U+0964-0965, U+0980-09F2, U+09F4-09FE, U+200C-200D, U+25CC;
-}
-
-/* Only the taka sign, so that an amount does not load all of Bangla. */
-@font-face {
-  font-family: "Anek";
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("./anek-taka.woff2?no-inline") format("woff2");
-  unicode-range: U+09F3;
+  src: url("./anek-bangla.woff2") format("woff2");
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
 }
 
 /*

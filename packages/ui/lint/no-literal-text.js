@@ -1,4 +1,4 @@
-// Text a person reads belongs in the message dictionary (D79). This rejects it
+// Text a person reads belongs in the message dictionary. This rejects it
 // where it would otherwise be written: in markup, in the attributes that are
 // read out or shown, in the properties that name a thing on screen, and in the
 // calls that put a message in front of someone. A constant is followed to its
@@ -163,7 +163,7 @@ export const noLiteralText = {
   meta: {
     type: "problem",
     docs: { description: "require user-facing text to come from the message dictionary" },
-    messages: { literal: "Text a person reads goes through t() and the message dictionary (D79)." },
+    messages: { literal: "Text a person reads goes through t() and the message dictionary." },
     schema: [],
   },
   create(context) {

@@ -9,15 +9,15 @@ import { ChooseSeveral, Combobox, SelectSeveral, type Choice } from "../inputs/i
 
 const idle: FormSave = { isPending: false, isBlocked: false, error: null };
 const NAMES = [
-  "Accounts",
-  "Cutting",
-  "Dyeing",
-  "Finance",
-  "Finishing",
-  "Quality",
-  "Sales",
-  "Sewing",
-  "Stores",
+  "Albanian",
+  "Chinese",
+  "Dutch",
+  "French",
+  "Frisian",
+  "Persian",
+  "Spanish",
+  "Swahili",
+  "Turkish",
 ];
 const CHOICES: Choice[] = NAMES.map((label) => ({ value: label.toLowerCase(), label }));
 
@@ -84,7 +84,7 @@ const several = (more: { required?: boolean; start?: string[] } = {}) =>
         <SelectSeveral
           {...c}
           label="Where"
-          placeholder="Choose departments"
+          placeholder="Choose languages"
           options={CHOICES}
           defaultValue={more.start}
         />
@@ -107,31 +107,31 @@ const single = (more: { required?: boolean; start?: string; few?: boolean } = {}
 
 it("several are ticked one after the other, and what is looked for stays", async () => {
   const { input, write, sent } = await several();
-  expect(input().placeholder).toBe("Choose departments");
-  await write("fin");
-  expect(input().value).toBe("fin");
-  expect(offered()).toEqual(["Finance", "Finishing"]);
+  expect(input().placeholder).toBe("Choose languages");
+  await write("fr");
+  expect(input().value).toBe("fr");
+  expect(offered()).toEqual(["French", "Frisian"]);
   for (const row of [0, 1]) {
     await click(rows()[row]!);
-    expect(input().value).toBe("fin");
-    expect(offered()).toEqual(["Finance", "Finishing"]);
+    expect(input().value).toBe("fr");
+    expect(offered()).toEqual(["French", "Frisian"]);
     expect(isOpen(input())).toBe(true);
     expect(document.activeElement).toBe(input());
   }
-  expect(ticked()).toEqual(["Finance", "Finishing"]);
-  expect(sent()).toEqual(["finance", "finishing"]);
+  expect(ticked()).toEqual(["French", "Frisian"]);
+  expect(sent()).toEqual(["french", "frisian"]);
   // Once more takes it away again.
   await click(rows()[0]!);
-  expect(sent()).toEqual(["finishing"]);
+  expect(sent()).toEqual(["frisian"]);
 });
 
 it("one that is chosen stands there by its name, more by their number, and a reader hears all", async () => {
-  const { input } = await several({ start: ["sales"] });
-  expect(input().placeholder).toBe("Sales");
+  const { input } = await several({ start: ["spanish"] });
+  expect(input().placeholder).toBe("Spanish");
   await click(input());
-  await click(rows().find((row) => row.textContent === "Stores")!);
+  await click(rows().find((row) => row.textContent === "Turkish")!);
   expect(input().placeholder).toBe("2 selected");
-  expect(describedBy(input())).toContain("Sales, Stores");
+  expect(describedBy(input())).toContain("Spanish, Turkish");
 });
 
 it.each([3, 9])("without a label beside it, one of %i says its name itself", async (count) => {
@@ -145,104 +145,104 @@ it.each([3, 9])("without a label beside it, one of %i says its name itself", asy
 });
 
 it("the cross takes away what was typed first, and only then what is chosen", async () => {
-  const { input, write, sent, named } = await several({ start: ["sales", "stores"] });
-  await write("fin");
+  const { input, write, sent, named } = await several({ start: ["spanish", "turkish"] });
+  await write("fr");
   await click(named("button", "Clear the search"));
   expect(input().value).toBe("");
-  expect(sent()).toEqual(["sales", "stores"]);
+  expect(sent()).toEqual(["spanish", "turkish"]);
   // It is looked at again: the list stays, with all of them and the chosen ones on top.
   expect(isOpen(input())).toBe(true);
   expect(offered()).toHaveLength(NAMES.length);
-  expect(ticked()).toEqual(["Sales", "Stores"]);
+  expect(ticked()).toEqual(["Spanish", "Turkish"]);
   await click(named("button", "Clear: Where"));
   expect(sent()).toEqual([]);
-  expect(input().placeholder).toBe("Choose departments");
+  expect(input().placeholder).toBe("Choose languages");
   expect(document.activeElement).toBe(input());
   // And after that something can be chosen as before.
-  await write("dye");
+  await write("dut");
   press(input(), "Enter");
   await settle();
-  expect(sent()).toEqual(["dyeing"]);
+  expect(sent()).toEqual(["dutch"]);
 });
 
 it("several that are required have no cross that takes them all away", async () => {
-  await several({ required: true, start: ["sales", "stores"] });
+  await several({ required: true, start: ["spanish", "turkish"] });
   expect(document.querySelector('[aria-label="Clear: Where"]')).toBeNull();
 });
 
 it("Discard brings several back and leaves the focus where it is", async () => {
-  const { input, form, sent } = await several({ start: ["sales", "stores"] });
+  const { input, form, sent } = await several({ start: ["spanish", "turkish"] });
   await click(input());
-  await click(rows().find((row) => row.textContent === "Cutting")!);
+  await click(rows().find((row) => row.textContent === "Chinese")!);
   expect(sent()).toHaveLength(3);
   input().blur();
   await settle();
   form.reset();
   await settle();
-  expect(sent()).toEqual(["sales", "stores"]);
+  expect(sent()).toEqual(["spanish", "turkish"]);
   expect(input().placeholder).toBe("2 selected");
   expect(document.activeElement).not.toBe(input());
 });
 
 it("Escape, and leaving the field, forget what was looked for among several", async () => {
-  const { input, write, sent } = await several({ start: ["sales"] });
-  await write("fin");
+  const { input, write, sent } = await several({ start: ["spanish"] });
+  await write("fr");
   press(input(), "Escape");
   await settle();
   expect([isOpen(input()), input().value]).toEqual([false, ""]);
-  await write("cut");
+  await write("chi");
   input().blur();
   await settle();
   expect([isOpen(input()), input().value]).toEqual([false, ""]);
-  expect(sent()).toEqual(["sales"]);
+  expect(sent()).toEqual(["spanish"]);
 });
 
 it("Enter takes the first that is found, and nothing where nothing is", async () => {
   const { input, write, sent } = await single();
-  await write("st");
-  expect(offered()).toEqual(["Stores"]);
-  expect(marked(input())).toBe("Stores");
+  await write("tu");
+  expect(offered()).toEqual(["Turkish"]);
+  expect(marked(input())).toBe("Turkish");
   press(input(), "Enter");
   await settle();
-  expect([input().value, isOpen(input())]).toEqual(["Stores", false]);
+  expect([input().value, isOpen(input())]).toEqual(["Turkish", false]);
   await write("zq");
   press(input(), "Enter");
   await settle();
   // It is a list of fixed choices: what is no choice does not stay.
-  expect(sent()).toEqual(["stores"]);
+  expect(sent()).toEqual(["turkish"]);
 });
 
 it("the letters stay as they are typed while something is chosen", async () => {
-  const { input, write, sent } = await single({ start: "sales" });
-  expect(input().value).toBe("Sales");
-  for (const text of ["d", "dy", "dye"]) {
+  const { input, write, sent } = await single({ start: "spanish" });
+  expect(input().value).toBe("Spanish");
+  for (const text of ["d", "dy", "dut"]) {
     await write(text);
     expect(input().value).toBe(text);
   }
   await click(rows()[0]!);
-  expect(input().value).toBe("Dyeing");
-  expect(sent()).toEqual(["dyeing"]);
+  expect(input().value).toBe("Dutch");
+  expect(sent()).toEqual(["dutch"]);
 });
 
 it("a choice stands there as a whole: the next letter takes its place", async () => {
-  const { input, write, named } = await single({ start: "sales" });
+  const { input, write, named } = await single({ start: "spanish" });
   const isWhole = () =>
     input().selectionStart === 0 && input().selectionEnd === input().value.length;
-  await write("dye");
+  await write("dut");
   await click(rows()[0]!);
-  expect([input().value, isWhole()]).toEqual(["Dyeing", true]);
-  await write("fin");
+  expect([input().value, isWhole()]).toEqual(["Dutch", true]);
+  await write("fr");
   press(input(), "Escape");
   await settle();
-  expect([input().value, isWhole()]).toEqual(["Dyeing", true]);
-  await write("fin");
+  expect([input().value, isWhole()]).toEqual(["Dutch", true]);
+  await write("fr");
   await click(named("button", "Clear the search"));
-  expect([input().value, isWhole()]).toEqual(["Dyeing", true]);
+  expect([input().value, isWhole()]).toEqual(["Dutch", true]);
 });
 
 it("something is chosen again after the choice was taken away", async () => {
-  const { input, sent, named } = await single({ start: "sales" });
-  for (const name of ["Cutting", "Sales", "Stores"]) {
+  const { input, sent, named } = await single({ start: "spanish" });
+  for (const name of ["Chinese", "Spanish", "Turkish"]) {
     await click(named("button", "Clear: Where"));
     expect([input().value, sent()]).toEqual(["", [""]]);
     await click(input());
@@ -296,7 +296,7 @@ it("an arrow key that comes before the answer still marks a row", async () => {
   await settle();
   expect(marked(input())).toBeUndefined();
   answer("");
-  await until(() => expect(marked(input())).toBe("Accounts"));
+  await until(() => expect(marked(input())).toBe("Albanian"));
 });
 
 it("Enter chooses nobody by itself where the page looks for people", async () => {
@@ -328,13 +328,13 @@ it("a few choices need no search, and are a list like the others", async () => {
   expect(button.textContent).toBe("Choose one");
   button.focus();
   press(button, "ArrowDown");
-  await until(() => expect(offered()).toEqual(["Choose one", "Accounts", "Cutting", "Dyeing"]));
+  await until(() => expect(offered()).toEqual(["Choose one", "Albanian", "Chinese", "Dutch"]));
   await until(() => expect(document.activeElement?.closest("[role=listbox]")).toBeTruthy());
   press(document.activeElement!, "ArrowDown");
   await settle();
   press(document.activeElement!, "Enter");
-  await until(() => expect(sent()).toEqual(["accounts"]));
-  expect(button.textContent).toBe("Accounts");
+  await until(() => expect(sent()).toEqual(["albanian"]));
+  expect(button.textContent).toBe("Albanian");
 });
 
 it("choosing one draws no row anew", async () => {
@@ -352,15 +352,15 @@ it("several that are fixed stay as the record has them, whatever is cleared", as
         <SelectSeveral
           {...c}
           label="Where"
-          options={CHOICES.map((one) => ({ ...one, disabled: one.value === "sales" }))}
-          defaultValue={["sales", "stores"]}
+          options={CHOICES.map((one) => ({ ...one, disabled: one.value === "spanish" }))}
+          defaultValue={["spanish", "turkish"]}
         />
       )}
     </Field>
   ));
   await click(named("button", "Clear: Where"));
-  expect(sent()).toEqual(["sales"]);
-  expect(input().placeholder).toBe("Sales");
+  expect(sent()).toEqual(["spanish"]);
+  expect(input().placeholder).toBe("Spanish");
 });
 
 it("a few are ticked on the page and many in a list, and the form gets the same of both", async () => {
@@ -372,14 +372,14 @@ it("a few are ticked on the page and many in a list, and the form gets the same 
           name={`where${count}`}
           label="Where"
           options={CHOICES.slice(0, count)}
-          defaultValue={["cutting", "dyeing"]}
+          defaultValue={["chinese", "dutch"]}
         />
       </Form>
     ));
     expect(root.querySelectorAll("input[type=checkbox]")).toHaveLength(count === 7 ? 7 : 0);
     expect(new FormData(root.querySelector("form")!).getAll(`where${count}`)).toEqual([
-      "cutting",
-      "dyeing",
+      "chinese",
+      "dutch",
     ]);
     expect($(`[name=where${count}]`)).toBeTruthy();
   }
@@ -393,7 +393,7 @@ it("a reader hears how many are found once the typing pauses, and nothing of a c
     heard.push(line.textContent);
   });
   watch.observe(line, { childList: true, characterData: true, subtree: true });
-  for (const text of ["s", "se", "sew"]) await t.write(text);
+  for (const text of ["s", "sw", "swa"]) await t.write(text);
   await until(() => expect(line.textContent).toBe("1 choices"));
   await t.write("xyz");
   await until(() => expect(line.textContent).toBe("No one matches."));
@@ -409,7 +409,7 @@ async function late() {
   const it = await field(() => (
     <>
       <Field name="where" label="Where">
-        {(c) => <Select {...c} options={options()} defaultValue="sales" defaultLabel="Sales" />}
+        {(c) => <Select {...c} options={options()} defaultValue="spanish" defaultLabel="Spanish" />}
       </Field>
       <Field name="other" label="Other" />
     </>
@@ -430,7 +430,7 @@ it("a list that grows does not take the focus from another field", async () => {
   const other = $<HTMLInputElement>("input[name=other]");
   other.focus();
   await arrive();
-  expect(input().value).toBe("Sales");
+  expect(input().value).toBe("Spanish");
   expect(document.activeElement).toBe(other);
 });
 
@@ -453,8 +453,8 @@ it("an open list stays open when it grows, and has a search from the next time o
     last.dispatchEvent(new KeyboardEvent(kind, { key: "Enter", bubbles: true, cancelable: true }));
   }
   await settle();
-  expect(sent()).toEqual(["stores"]);
-  expect(input().value).toBe("Stores");
+  expect(sent()).toEqual(["turkish"]);
+  expect(input().value).toBe("Turkish");
   expect(document.activeElement).toBe(input());
 });
 
@@ -462,10 +462,10 @@ it("nothing opens in a fieldset that is off", async () => {
   const { input, $ } = await field(() => (
     <fieldset disabled>
       <Field name="where" label="Where">
-        {(c) => <Select {...c} options={CHOICES} defaultValue="sales" />}
+        {(c) => <Select {...c} options={CHOICES} defaultValue="spanish" />}
       </Field>
       <Field name="how" label="How">
-        {(c) => <Select {...c} options={CHOICES.slice(0, 3)} defaultValue="cutting" />}
+        {(c) => <Select {...c} options={CHOICES.slice(0, 3)} defaultValue="chinese" />}
       </Field>
     </fieldset>
   ));
@@ -485,7 +485,7 @@ it("all of several are sent where the field is off", async () => {
             {...c}
             label="Where"
             options={CHOICES}
-            defaultValue={["sales", "stores"]}
+            defaultValue={["spanish", "turkish"]}
           />
         )}
       </Field>
@@ -498,7 +498,7 @@ it("all of several are sent where the field is off", async () => {
   $<HTMLFormElement>("form").requestSubmit();
   await until(() => expect(onSubmit).toHaveBeenCalled());
   const fields = onSubmit.mock.calls[0]![0];
-  expect(fields.getAll("where")).toEqual(["sales", "stores"]);
+  expect(fields.getAll("where")).toEqual(["spanish", "turkish"]);
   expect(fields.getAll("none")).toEqual([]);
 });
 
@@ -513,7 +513,7 @@ it("what is missing stays marked while something is only looked for", async () =
   const { form, input, write } = await several({ required: true });
   form.requestSubmit();
   await settle();
-  await write("sto");
+  await write("tur");
   // The browser's own word on leaving the field.
   input().dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
@@ -521,11 +521,11 @@ it("what is missing stays marked while something is only looked for", async () =
 });
 
 it("taking what is chosen already leaves no row marked", async () => {
-  const { input } = await single({ start: "sales" });
+  const { input } = await single({ start: "spanish" });
   input().focus();
   press(input(), "ArrowDown");
   await settle();
-  expect(marked(input())).toBe("Sales");
+  expect(marked(input())).toBe("Spanish");
   press(input(), "Enter");
   await settle();
   expect(isOpen(input())).toBe(false);

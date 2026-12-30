@@ -24,9 +24,9 @@ export interface UiSettings {
   errorText: (error: unknown, codes?: Record<string, string>) => string;
   /** Whether trying again can help. Without it, it always might. */
   canRetry?: (error: unknown) => boolean;
-  /** For the names of months. Money is grouped by its currency, not by this. */
+  /** For the names of months, and how numbers are written. */
   locale?: string;
-  /** The company's time zone. Until it is known, a time is not shown. */
+  /** The time zone of times on the page. Until it is known, a time is not shown. */
   zone?: string;
   /**
    * Calls `ask` instead of leaving, when the person goes to another page of the
@@ -95,7 +95,7 @@ export function UiProvider(props: UiSettings & { children: JSX.Element }): JSX.E
   const value = merge(props, {
     text,
     get locale() {
-      // Day first, as both launch markets write a date.
+      // Day first, as most of the world writes a date.
       return props.locale ?? "en-GB";
     },
     browserZone,

@@ -6,7 +6,7 @@ import { onDemand } from "./on-demand";
 const load = () => import("./live/toaster");
 
 /**
- * Says that something is done: "Leave approved". Never an error: those stay
+ * Says that something is done: "Playlist shared". Never an error: those stay
  * where they happened. Without a connection nothing appears, and nothing was
  * done either.
  */

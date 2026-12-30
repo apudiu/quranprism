@@ -13,7 +13,7 @@ const plain = (text: string): string =>
     .replaceAll("\u09c0", "\u09bf")
     .replaceAll("\u09b7\u09cd\u099f", "\u09b8\u09cd\u099f");
 
-// Written here, because not every browser has them, whatever the company's language is.
+// Written here, because not every browser has them, whatever the language of the page is.
 const BANGLA_MONTHS = "জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর".split(
   " ",
 );
@@ -22,7 +22,7 @@ const BANGLA_WEEKDAYS = "রবিবার সোমবার মঙ্গল�
 type Names = string[][];
 const known = new Map<string, { months: Names; weekdays: Names }>();
 
-/** What each month and weekday is called: in the company's language, in English and in Bangla. */
+/** What each month and weekday is called: in the language of the page, in English and in Bangla. */
 function namesOf(locale: string): { months: Names; weekdays: Names } {
   let names = known.get(locale);
   if (!names) {

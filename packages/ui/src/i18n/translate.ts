@@ -37,7 +37,7 @@ type MessageAt<D, K extends string> = K extends keyof D
 type Messages<D> = { [K in MessageKey<D>]: MessageAt<D, K> };
 
 // The library's own resolver passes values to String.replace as the
-// replacement pattern, where "$&" and "$$" have meaning. Ours are tenant data.
+// replacement pattern, where "$&" and "$$" have meaning. Ours are what people typed.
 const resolve = ((text: string, args?: Record<string, unknown>) =>
   args
     ? text.replace(/{{\s*(\w+)\s*}}/g, (all, name: string) =>
@@ -46,7 +46,7 @@ const resolve = ((text: string, args?: Record<string, unknown>) =>
     : text) as TemplateResolver;
 
 /**
- * The lookup an app uses for every piece of text it shows (D79). English is
+ * The lookup an app uses for every piece of text it shows. English is
  * the only language today; a second one replaces the dictionary here and no
  * screen changes.
  */

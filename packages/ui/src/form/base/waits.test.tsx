@@ -119,8 +119,8 @@ async function asking(kind: Kind) {
           open={isOpen()}
           onOpenChange={onOpenChange}
           record={record()}
-          title="Approve?"
-          action="Approve it"
+          title="Publish?"
+          action="Publish it"
           save={save}
           onReason={onConfirm}
         />
@@ -128,9 +128,9 @@ async function asking(kind: Kind) {
         <Confirm
           open={isOpen()}
           onOpenChange={onOpenChange}
-          title="Approve?"
+          title="Publish?"
           text="No way back."
-          action="Approve it"
+          action="Publish it"
           save={save}
           fields={kind === "a question" ? undefined : () => <Field name="note" label="Note" />}
           onConfirm={onConfirm}
@@ -138,7 +138,7 @@ async function asking(kind: Kind) {
       )}
     </InputProvider>
   ));
-  await until(() => named("button", "Approve it"));
+  await until(() => named("button", "Publish it"));
   await wait(20);
   if (kind === "a reason") type(field("reason"), "no");
   const cancel = () => named<HTMLButtonElement>("button", "Cancel");
@@ -150,7 +150,7 @@ async function asking(kind: Kind) {
     onOpenChange,
     cancel,
     text,
-    go: () => named("button", "Approve it").click(),
+    go: () => named("button", "Publish it").click(),
   };
 }
 const KINDS: Kind[] = ["a question", "a question with a field", "a reason"];

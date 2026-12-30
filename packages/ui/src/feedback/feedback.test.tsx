@@ -49,7 +49,7 @@ it("does not offer to try again what cannot help", () => {
 it("an empty place has one sentence and the first action", () => {
   const { root } = show(() => (
     <>
-      <EmptyState text="Nobody is here yet." action={<Button>Add employee</Button>} />
+      <EmptyState text="Nobody is here yet." action={<Button>Add reciter</Button>} />
       <NoAccess text="You don't have access to this page." />
     </>
   ));
@@ -78,24 +78,24 @@ it.each([
 ] as const)("a note that is %s has its look and an icon", (tone, look) => {
   const { root } = show(() => (
     <Note tone={tone} role="status" class="mt-4">
-      Some people cannot be paid.
+      Some Surahs have no reciter.
     </Note>
   ));
   const note = root.querySelector("[role=status]")!;
   expect(note.className).toContain(look);
   expect(note.className).toContain("mt-4");
   expect(note.querySelectorAll("svg")).toHaveLength(1);
-  expect(note.textContent).toBe("Some people cannot be paid.");
+  expect(note.textContent).toBe("Some Surahs have no reciter.");
 });
 
 it("of several banners only the most urgent is shown, with what to do about it", async () => {
   const [messages, setMessages] = createSignal<BannerMessage[]>([
     { tone: "info", text: "The catalog is read-only." },
-    { tone: "danger", text: "The bill is 14 days late.", action: () => <Button>Pay</Button> },
+    { tone: "danger", text: "The upload was interrupted.", action: () => <Button>Go on</Button> },
     { tone: "attn", text: "Away tonight at 11 pm." },
   ]);
   const { $ } = show(() => <Banner messages={messages()} />);
-  expect($("[role=status]").textContent).toBe("The bill is 14 days late.Pay");
+  expect($("[role=status]").textContent).toBe("The upload was interrupted.Go on");
   setMessages((all) => all.filter((m) => m.tone !== "danger"));
   await until(() => expect($("[role=status]").textContent).toBe("Away tonight at 11 pm."));
   // The place stays, so that a screen reader hears the next one.

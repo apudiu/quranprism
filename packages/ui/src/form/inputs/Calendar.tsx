@@ -18,9 +18,6 @@ import { Button } from "../../foundation/Button";
 import { useUi } from "../../provider";
 import { useInputs } from "./settings";
 
-/** What a day is to the person it is chosen for. The label is read out with it. */
-export type DayTone = (day: string) => { tone: "holiday" | "off"; label: string } | undefined;
-
 export interface CalendarProps {
   /** The day that is chosen, or the first and the last. */
   from?: string;
@@ -29,7 +26,6 @@ export interface CalendarProps {
   start: string;
   min?: string;
   max?: string;
-  dayTone?: DayTone;
   onPick: (day: string) => void;
 }
 
@@ -88,11 +84,7 @@ export function Calendar(props: CalendarProps): JSX.Element {
   const isBetween = (day: string): boolean =>
     !!props.from && !!props.to && day > props.from && day < props.to;
   const nameOf = (day: string): string =>
-    [
-      fullDay(day, ui.locale),
-      day === inputs.today ? inputs.text.today : undefined,
-      props.dayTone?.(day)?.label,
-    ]
+    [fullDay(day, ui.locale), day === inputs.today ? inputs.text.today : undefined]
       .filter(Boolean)
       .join(", ");
 
@@ -212,19 +204,12 @@ export function Calendar(props: CalendarProps): JSX.Element {
                               ? "cursor-pointer hover:bg-sunken"
                               : "text-ink-3 line-through opacity-60",
                         {
-                          hatched: props.dayTone?.(day)?.tone === "off" && !isEnd(day),
                           "font-semibold underline decoration-2 underline-offset-4":
                             day === inputs.today,
                         },
                       ]}
                     >
                       {dateOf(day)}
-                      <Show when={props.dayTone?.(day)?.tone === "holiday"}>
-                        <span
-                          aria-hidden="true"
-                          class="absolute bottom-1 size-1.5 rounded-full bg-current"
-                        />
-                      </Show>
                     </div>
                   </Show>
                 )}

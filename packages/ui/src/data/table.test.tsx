@@ -10,8 +10,8 @@ import { DataProvider, DataTable, type Column, type DataTableProps, type Sort } 
 interface Person {
   id: string;
   name: string;
-  team: string;
-  net: string;
+  language: string;
+  plays: string;
 }
 
 /** The same ids with other values in every column. */
@@ -19,20 +19,20 @@ const people = (count: number, word = "a", from = 0): Person[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `p${i + from}`,
     name: `Name ${word}${i + from}`,
-    team: `Team ${word}${i + from}`,
-    net: `${word}${i + from}.00`,
+    language: `Language ${word}${i + from}`,
+    plays: `${word}${i + from}.00`,
   }));
 
 const columns: Column<Person>[] = [
   { id: "name", header: "Name", phone: "title", canSort: true, cell: (row) => <b>{row().name}</b> },
-  { id: "team", header: "Team", phone: "line", cell: (row) => row().team },
+  { id: "language", header: "Language", phone: "line", cell: (row) => row().language },
   {
-    id: "net",
-    header: "Net",
+    id: "plays",
+    header: "Plays",
     phone: "side",
     align: "end",
     canSort: true,
-    cell: (row) => <i>{row().net}</i>,
+    cell: (row) => <i>{row().plays}</i>,
   },
 ];
 
@@ -53,7 +53,7 @@ function table(first: Person[] | undefined, more: Partial<DataTableProps<Person>
   const shown = show(() => (
     <DataProvider text={dataWords}>
       <DataTable
-        label="Employees"
+        label="Reciters"
         columns={columns}
         rows={rows()}
         rowKey={(p) => p.id}
@@ -81,7 +81,7 @@ function table(first: Person[] | undefined, more: Partial<DataTableProps<Person>
           onChange: setKeys,
           canSelect: (p) => p.id !== "p2",
           actions: (chosen) => (
-            <Button onClick={() => act(chosen().map((p) => p.id))}>Approve</Button>
+            <Button onClick={() => act(chosen().map((p) => p.id))}>Publish</Button>
           ),
         }}
         sort={sort()}
@@ -114,7 +114,7 @@ function table(first: Person[] | undefined, more: Partial<DataTableProps<Person>
   };
 }
 
-const values = (list: Person[]) => list.map((p) => [p.name, p.team, p.net]);
+const values = (list: Person[]) => list.map((p) => [p.name, p.language, p.plays]);
 /** Lets what follows a change happen. */
 const settle = async (): Promise<void> => {
   flush();
@@ -144,7 +144,7 @@ it("does so when the rows are the same objects, changed in place, as a query han
   const { root } = show(() => (
     <DataProvider text={dataWords}>
       <DataTable
-        label="Employees"
+        label="Reciters"
         columns={columns}
         rows={store.data}
         rowKey={(p) => p.id}
@@ -275,7 +275,7 @@ it("is a table to a screen reader, with the order it is in", async () => {
   const t = table(people(3));
   await settle();
   expect(document.getElementById(t.$("table").getAttribute("aria-labelledby")!)?.textContent).toBe(
-    "Employees",
+    "Reciters",
   );
   const heads = [...t.root.querySelectorAll("thead th[scope=col]")];
   expect(heads.map((h) => h.getAttribute("aria-sort"))).toEqual(["ascending", null, "none"]);
@@ -285,8 +285,8 @@ it("is a table to a screen reader, with the order it is in", async () => {
   await settle();
   t.named("th button", "Name").click();
   expect(t.onSort).toHaveBeenLastCalledWith({ column: "name", direction: "ascending" });
-  t.named("th button", "Net").click();
-  expect(t.onSort).toHaveBeenLastCalledWith({ column: "net", direction: "ascending" });
+  t.named("th button", "Plays").click();
+  expect(t.onSort).toHaveBeenLastCalledWith({ column: "plays", direction: "ascending" });
   await settle();
   expect(heads.map((h) => h.getAttribute("aria-sort"))).toEqual(["none", null, "ascending"]);
 });
@@ -297,12 +297,12 @@ it("can be put in order on the phone, where there are no headers", async () => {
   t.named("button", "Name, ascending").click();
   await until(() => expect(document.querySelectorAll("[role=menuitem]")).toHaveLength(4));
   const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-    (el) => el.textContent === "Net, descending",
+    (el) => el.textContent === "Plays, descending",
   )!;
   item.focus();
   press(item, "Enter");
   await until(() =>
-    expect(t.onSort).toHaveBeenCalledWith({ column: "net", direction: "descending" }),
+    expect(t.onSort).toHaveBeenCalledWith({ column: "plays", direction: "descending" }),
   );
 });
 
@@ -373,7 +373,7 @@ it("ticks rows, those that can be, and acts only on those that are on the page",
   // Not simply the first ones.
   t.setKeys(new Set(["p4", "p1"]));
   await settle();
-  t.named("button", "Approve").click();
+  t.named("button", "Publish").click();
   expect(t.act).toHaveBeenLastCalledWith(["p1", "p4"]);
   t.setKeys(new Set<string>());
   await settle();
@@ -389,7 +389,7 @@ it("ticks rows, those that can be, and acts only on those that are on the page",
   t.setRows(people(2));
   await settle();
   expect(document.body.textContent).toContain("2 selected");
-  t.named("button", "Approve").click();
+  t.named("button", "Publish").click();
   expect(t.act).toHaveBeenLastCalledWith(["p0", "p1"]);
   const clear = t.named("button", "Clear selection");
   clear.focus();
@@ -414,14 +414,14 @@ it("offers nothing on rows of an earlier question, also not in an open menu", as
   expect(boxes).toHaveLength(5);
   expect(boxes.every((box) => box.disabled)).toBe(true);
   press(t.$("[role=menuitem]"), "Enter");
-  const approve = t.named("button", "Approve");
-  expect(approve.matches(":disabled")).toBe(true);
-  approve.click();
+  const publish = t.named("button", "Publish");
+  expect(publish.matches(":disabled")).toBe(true);
+  publish.click();
   expect(t.act).not.toHaveBeenCalled();
   t.setPrevious(false);
   await settle();
   expect(boxes.some((box) => box.disabled)).toBe(false);
-  approve.click();
+  publish.click();
   expect(t.act).toHaveBeenCalledWith(["p1"]);
 });
 
@@ -441,7 +441,7 @@ it("does not offer to tick all that are shown while they answer an earlier quest
 });
 
 it("has nothing to press on paper", async () => {
-  const t = table(people(3), { totals: { label: "Total", cells: { net: () => "9.00" } } });
+  const t = table(people(3), { totals: { label: "Total", cells: { plays: () => "9.00" } } });
   t.setMore(true);
   t.setKeys(new Set(["p1"]));
   await settle();
@@ -522,7 +522,7 @@ it("makes a column of figures as wide as its longest one, also a total or a late
   withWidths();
   const long = "−99,91,23,45,678.90";
   const t = table(people(3), {
-    totals: { label: "Total", cells: { net: () => <span>{long}</span> } },
+    totals: { label: "Total", cells: { plays: () => <span>{long}</span> } },
   });
   await settle();
   const width = () => t.$("table").style.getPropertyValue("--figures-2");
@@ -530,7 +530,7 @@ it("makes a column of figures as wide as its longest one, also a total or a late
   // Only its column, and it does not jump back.
   expect(t.$("table").style.getPropertyValue("--figures-1")).toBe("");
   const longer = `${long}00`;
-  t.setRows([{ ...people(1)[0]!, net: longer }]);
+  t.setRows([{ ...people(1)[0]!, plays: longer }]);
   await settle();
   expect(width()).toBe(`${longer.length * 10 + 24}px`);
   t.setRows(people(3));
@@ -674,12 +674,12 @@ it("goes back to the row that was in sight, and starts a new visit at the top", 
     await scroll(1_200);
   };
   const here = location.href;
-  history.replaceState(null, "", "?team=sales");
+  history.replaceState(null, "", "?language=french");
   await back();
   expect(by).not.toHaveBeenCalled();
   leave();
   history.replaceState(null, "", here);
-  await back("Teams");
+  await back("Languages");
   expect(by).not.toHaveBeenCalled();
   leave();
   // Somebody who scrolls there later is no router.
@@ -746,7 +746,7 @@ it("a press on the row presses its name, where that is a button", async () => {
           </button>
         ),
       },
-      { id: "team", header: "Team", phone: "line", cell: () => <span>Sales</span> },
+      { id: "language", header: "Language", phone: "line", cell: () => <span>French</span> },
     ],
   });
   await settle();
@@ -776,7 +776,7 @@ it("marks the row whose details stand beside the list", async () => {
 
 it("has a line of totals under the columns, and none without rows", async () => {
   const t = table(people(3), {
-    totals: { label: "Total", cells: { net: () => <span>−5.00</span> } },
+    totals: { label: "Total", cells: { plays: () => <span>−5.00</span> } },
   });
   await settle();
   const cells = [...t.root.querySelectorAll("tfoot tr > *")].map((c) => c.textContent);
@@ -788,12 +788,12 @@ it("has a line of totals under the columns, and none without rows", async () => 
 
 it("names the totals on the phone that stand on a line of their own", async () => {
   const t = table(people(1), {
-    totals: { label: "Total", cells: { team: () => <>3 teams</>, net: () => <>5.00</> } },
+    totals: { label: "Total", cells: { language: () => <>3 languages</>, plays: () => <>5.00</> } },
   });
   await settle();
-  const [, , team, net] = t.root.querySelectorAll("tfoot tr > *");
-  expect(team!.textContent).toBe("Team3 teams");
-  expect(net!.textContent).toBe("5.00");
+  const [, , language, plays] = t.root.querySelectorAll("tfoot tr > *");
+  expect(language!.textContent).toBe("Language3 languages");
+  expect(plays!.textContent).toBe("5.00");
 });
 
 it("says how many are shown", async () => {

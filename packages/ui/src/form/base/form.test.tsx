@@ -161,35 +161,35 @@ it("never shows the API's words for a field the form does not have, and says so 
     () => (
       <>
         <FormErrors />
-        <Field name="workspace" label="Workspace" />
+        <Field name="playlist" label="Playlist" />
       </>
     ),
     {
       get save() {
         return { ...idle, error: error() };
       },
-      codes: { several: { field: "workspace", text: "Say which one." } },
+      codes: { several: { field: "playlist", text: "Say which one." } },
     },
   );
   const alert = () => root.querySelector("[role=alert]")?.textContent;
-  const stray = { field: "tenant_slug", message: "specify tenant_slug" };
+  const stray = { field: "playlist_slug", message: "specify playlist_slug" };
 
   setError(refused(stray));
   await until(() => expect(alert()).toBe("Went wrong."));
   await until(() => expect(reported).toHaveBeenCalledOnce());
-  expect(String(reported.mock.calls[0]![0])).toContain('"tenant_slug" (specify tenant_slug)');
-  expect(String(reported.mock.calls[0]![0])).toContain('It has "workspace"');
+  expect(String(reported.mock.calls[0]![0])).toContain('"playlist_slug" (specify playlist_slug)');
+  expect(String(reported.mock.calls[0]![0])).toContain('It has "playlist"');
 
   // Beside one that the form has.
-  setError(refused(stray, { field: "workspace", message: "Too long." }));
-  await until(() => expect(describedBy(input("workspace"))).toEqual(["Too long."]));
+  setError(refused(stray, { field: "playlist", message: "Too long." }));
+  await until(() => expect(describedBy(input("playlist"))).toEqual(["Too long."]));
   expect(alert()).toContain("Went wrong.");
 
   // The screen has words for it: that is all there is to say.
   setError({ ...refused(stray), code: "several" });
-  await until(() => expect(describedBy(input("workspace"))).toEqual(["Say which one."]));
+  await until(() => expect(describedBy(input("playlist"))).toEqual(["Say which one."]));
   expect(alert()).toBeUndefined();
-  expect(root.textContent).not.toContain("tenant_slug");
+  expect(root.textContent).not.toContain("playlist_slug");
 });
 
 it("has nothing to say to the builder about a mistake in all of it that the screen has words for", async () => {
@@ -220,16 +220,16 @@ it("gives a code the screen's words, under the field they concern", async () => 
     () => (
       <>
         <FormErrors />
-        <Field name="employee_code" label="Code" />
+        <Field name="reciter_code" label="Code" />
       </>
     ),
     {
       save: { ...idle, error: { code: "code_taken", fields: [] } },
-      codes: { code_taken: { field: "employee_code", text: "Somebody has this code." } },
+      codes: { code_taken: { field: "reciter_code", text: "Somebody has this code." } },
     },
   );
   await until(() =>
-    expect(describedBy(input("employee_code"))).toEqual(["Somebody has this code."]),
+    expect(describedBy(input("reciter_code"))).toEqual(["Somebody has this code."]),
   );
   expect(root.querySelector("[role=alert]")).toBeNull();
 });
@@ -261,7 +261,7 @@ it("knows what is typed and not saved, whenever the record loads", async () => {
           />
         )}
       </Field>
-      <Checkbox name="night" label="Works at night" defaultChecked />
+      <Checkbox name="offline" label="Works offline" defaultChecked />
     </>
   ));
   setName("Rina");
@@ -276,11 +276,11 @@ it("knows what is typed and not saved, whenever the record loads", async () => {
   type(input("name"), "Rina");
   await until(() => expect(isUnsaved()).toBe(false));
 
-  input("night").click();
+  input("offline").click();
   await until(() => expect(isUnsaved()).toBe(true));
   el.reset();
   await until(() => expect(isUnsaved()).toBe(false));
-  expect(input("night").checked).toBe(true);
+  expect(input("offline").checked).toBe(true);
   expect(leaving()).toBe(false);
 });
 
@@ -362,7 +362,9 @@ it("sends what the plain controls hold", async () => {
   const { input, send, sent, $, named } = form(() => (
     <>
       <Field name="kind" label="Kind" required>
-        {(c) => <Select {...c} placeholder="Choose" options={[{ value: "sick", label: "Sick" }]} />}
+        {(c) => (
+          <Select {...c} placeholder="Choose" options={[{ value: "short", label: "Short" }]} />
+        )}
       </Field>
       <Field name="note" label="Note">
         {(c) => <TextArea {...c} />}
@@ -397,13 +399,13 @@ it("sends what the plain controls hold", async () => {
   expect(describedBy(group)).toEqual(["Choose one."]);
   expect(describedBy(input("sure"))).toEqual(["Tick this."]);
 
-  input("kind").value = "sick";
+  input("kind").value = "short";
   named<HTMLLabelElement>("label", "Afternoon").click();
   expect(chosen).toHaveBeenCalledWith("pm");
   input("sure").click();
   send();
   await until(() =>
-    expect(sent()).toEqual({ kind: "sick", note: "", half: "pm", unit: "day", sure: "on" }),
+    expect(sent()).toEqual({ kind: "short", note: "", half: "pm", unit: "day", sure: "on" }),
   );
 });
 
@@ -528,8 +530,8 @@ it("does not send again while it is sending", async () => {
 
 it("tells the page at once what is ticked", () => {
   const told = vi.fn();
-  const { root } = form(() => <Checkbox name="night" label="Works at night" onChange={told} />);
-  const box = root.querySelector<HTMLInputElement>("[name=night]")!;
+  const { root } = form(() => <Checkbox name="offline" label="Works offline" onChange={told} />);
+  const box = root.querySelector<HTMLInputElement>("[name=offline]")!;
   box.click();
   box.click();
   expect(told.mock.calls).toEqual([[true], [false]]);
@@ -599,7 +601,7 @@ it("tells what cannot be right when the field is left, and what is empty only wh
   } = form(() => (
     <>
       <Field name="name" label="Name" required />
-      <Field name="email" label="Email" type="email" hint="Of the company." />
+      <Field name="email" label="Email" type="email" hint="Of the publisher." />
     </>
   ));
   const said = () => [...el.querySelectorAll("[id$=-problem]")].map((e) => e.textContent);

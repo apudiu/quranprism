@@ -22,7 +22,7 @@ import { useDataText } from "./settings";
 
 export interface Filter {
   id: string;
-  /** "Department" */
+  /** "Language" */
   label: string;
   /** What it is set to; undefined when it lets everything through. */
   value: string | undefined;
@@ -31,7 +31,7 @@ export interface Filter {
    * away: one that a link from another page has set.
    */
   options?: Option[];
-  /** The option that lets everything through: "All departments". */
+  /** The option that lets everything through: "All languages". */
   any?: string;
   /** What the value is called, while or where the options do not say it. */
   valueLabel?: string;
@@ -40,7 +40,7 @@ export interface Filter {
 }
 
 export interface FilterBarProps {
-  /** "Find employees" */
+  /** "Find reciters" */
   label: string;
   search?: {
     /** What is searched: "Name or code". */

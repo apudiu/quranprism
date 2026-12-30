@@ -44,7 +44,7 @@ export interface Column<T> {
    * with them the focus.
    */
   cell: (row: () => T) => JSX.Element;
-  /** "end" for amounts and counts: with two decimals each, their points stand in one line. */
+  /** "end" for counts and lengths: their digits stand in one line. */
   align?: "end";
   /**
    * From 768 px on, as a class: "w-32"; w-36 for figures otherwise. The first
@@ -97,7 +97,7 @@ export interface TableQuery {
 }
 
 export interface DataTableProps<T> {
-  /** What the rows are, for a screen reader: "Employees". */
+  /** What the rows are, for a screen reader: "Reciters". */
   label: string;
   /** The first one names the row. Make the list once, not in the JSX. */
   columns: readonly Column<T>[];

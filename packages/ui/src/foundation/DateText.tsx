@@ -13,7 +13,7 @@ import { clocksDiffer, formatDate, formatTime, needsZone, zoneCity } from "./mom
 export function DateText(props: {
   value: string | null | undefined;
   weekday?: boolean;
-  /** For a moment. The company's, unless the record has its own. */
+  /** For a moment. That of the page, unless the record has its own. */
   zone?: string;
 }): JSX.Element {
   const ui = useUi();

@@ -14,7 +14,7 @@ export type SeveralProps = FieldControl & {
   label: string;
   options: Choice[];
   defaultValue?: readonly string[];
-  /** While nothing is chosen: "Choose departments". */
+  /** While nothing is chosen: "Choose languages". */
   placeholder?: string;
   disabled?: boolean;
   onPick?: (values: string[]) => void;
@@ -28,7 +28,7 @@ export type SeveralProps = FieldControl & {
  *
  * FormData.getAll(name) has what was chosen.
  *
- *   <Field name="departments" label={…}>
+ *   <Field name="languages" label={…}>
  *     {(c) => <SelectSeveral {...c} label={…} options={…} defaultValue={…} />}
  *   </Field>
  */

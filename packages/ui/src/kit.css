@@ -149,7 +149,7 @@
   }
 }
 
-/* A control as wide as its answer: a number or a time, and a date, an amount or a code. */
+/* A control as wide as its answer: a number or a time, and a date or a code. */
 @utility short-answer {
   @media (width >= 48rem) {
     max-width: var(--answer, 8rem);
@@ -501,14 +501,6 @@
     stroke-dashoffset: 0;
     opacity: 1;
     transition: stroke-dashoffset 250ms cubic-bezier(0.2, 0, 0, 1) 100ms;
-  }
-}
-
-/* A day off, in every calendar. */
-@utility hatched {
-  background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px);
-  @media (forced-colors: active) {
-    color: GrayText;
   }
 }
 
