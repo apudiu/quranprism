@@ -41,12 +41,12 @@ Go single binary (api/worker/cron) composed by **Uber fx** · Bun runtime/toolin
 
 These mirror `prd/compliance.md` CMP-1 to CMP-6. Violating any of them is grounds to reject a design or a PR.
 
-- **No ads, ever, anywhere in the app.** Marketing pages, profile, settings, listening view — zero ad slots, zero ad SDK references, zero affiliate sneaks. Revenue is Paid-tier subscriptions only.
-- **No AI-generated or TTS audio anywhere.** Every audio file (Arabic recitation and translation narration alike) is human-recorded and human-uploaded by admin. Implements `CMP-2`.
-- **Translator-purity within a (Surah, Language) slot.** Structurally enforced because each Reciter is bound to exactly one Translator (`REC-2`). Implements `CMP-3`.
-- **Whole-Surah Reciter coverage.** A Reciter has audio for ALL Ayahs of any Surah they appear in. Partial-Surah coverage is rejected at publish (`REC-6`). Implements `CMP-4`.
+- **No ads, ever, anywhere in the app.** Marketing pages, profile, settings, listening view — zero ad slots, zero ad SDK references, zero affiliate sneaks. Funding is donations only; a plain-text Sponsors page is allowed (`FUN-3`), and nothing ever interrupts listening. Implements `CMP-1`.
+- **No AI-generated or TTS audio anywhere.** Every audio file (Arabic recitation and translation narration alike) is human-recorded and added by an admin from an approved source. Implements `CMP-2`.
+- **Translator-purity within a (Surah, Language) slot.** Structurally enforced because each Reciter is bound to exactly one Edition of one Translator (`REC-2`) and each recording to the exact text that was read (`REC-15`). Translation text is never edited. Implements `CMP-3`; model in `docs/decisions/0002-translation-integrity.md`.
+- **Whole-Surah Reciter coverage.** A Reciter's audio covers EVERY Ayah of any Surah they appear in, exactly once (one file may span Ayahs the translator joined). Partial-Surah coverage is rejected at publish (`REC-6`). Implements `CMP-4`.
 - **Arabic recitation is never time-stretched or pitch-shifted.** When playback-speed control is added in a future release, it applies only to non-Arabic audio tracks; Arabic always plays at 1.0×. Preserves Tajweed pacing. Implements `CMP-5`.
-- **Arabic Quran text source is fixed**: ingest only from the Quran.com curated Uthmani Hafs dataset (`CON-4`). No editing of Arabic text by humans or machines once ingested. Implements `CMP-6`.
+- **Arabic Quran text source is fixed**: ingest only from the pinned Tanzil Uthmani Hafs text, v1.1 (`CON-4`). No editing of Arabic text by humans or machines once ingested. Implements `CMP-6`.
 - **GDPR-equivalent**: data export and deletion honored within 30 days of a verified request (`PRV-1`, `PRV-4`). Implements the standard privacy obligation.
 
 ## Things to never do
@@ -62,7 +62,7 @@ These mirror `prd/compliance.md` CMP-1 to CMP-6. Violating any of them is ground
 
 ## Product rules
 
-Product requirements and business decisions live in `prd/`. The canonical tier matrix (Free vs Paid) is in `prd/README.md`. Free covers everything personal (unlimited playlists, bookmarks, listening, direct user-to-user sharing). Paid unlocks public link share, public profile, and collaborative playlists with sync listening. No ads on either tier.
+Product requirements and business decisions live in `prd/`. Everything is free for everyone; there is no paid tier. The canonical access table (guest vs account, v1 vs v2) is in `prd/README.md`. Listening never needs an account. Playlists, bookmarks and sharing need one. Comments, public profiles, collaboration and offline are v2.
 
 ## Go conventions
 
@@ -139,7 +139,7 @@ values in `docker-compose.yml` — add new keys to the corresponding
 
 Product requirements and business decisions live in `prd/` — per-domain files with stable requirement IDs, indexed by `prd/README.md`.
 
-- Before building or changing a module, read its `prd/<domain>.md` for expected behavior and tier gating.
+- Before building or changing a module, read its `prd/<domain>.md` for expected behavior and release scope (untagged = v1, `_(v2)_` = deferred).
 - Cite requirement IDs in code comments and commits (e.g. "implements `REC-2`").
 - New product/business rules go to `prd/`, never inline in code or this file. Engineering/how decisions go to `docs/decisions/` (ADRs). Operational task state goes to `tasks/`.
 
@@ -162,11 +162,12 @@ Rules:
 
 Read the relevant doc before working in its area.
 
-- `prd/` — product requirements, business decisions, free vs paid breakdown
+- `prd/` — product requirements, business decisions, v1/v2 scope
 - `docs/architecture.md` — services and boundaries
 - `docs/database-schema.md` — schema + rationale
 - `docs/privacy-policy.md` · `docs/terms-of-service.md`
 - `docs/decisions/` — ADRs
+- `docs/research/translation-sources.md` — source licences and audio availability, with dates checked
 
 ## Scaffolding
 

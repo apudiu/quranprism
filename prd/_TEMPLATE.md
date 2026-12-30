@@ -7,10 +7,10 @@ Related: docs/decisions/<adr>, apps/api/internal/<pkg>, prd/<other>.md
 
 ## Requirements
 
-Stable IDs — never renumber. Cite from code/tasks/ADRs. Tag tier in parentheses.
+Stable IDs — never renumber. Cite from code/tasks/ADRs. No tag = v1; tag deferred items `_(v2)_`.
 
-- **XXX-1** — <requirement>. _(both)_
-- **XXX-2** — <requirement>. _(Paid)_
+- **XXX-1** — <requirement>.
+- **XXX-2** — <requirement>. _(v2)_
 
 ## Rules / invariants
 

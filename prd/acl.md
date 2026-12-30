@@ -9,16 +9,16 @@ Related: [accounts.md](./accounts.md), [admin.md](./admin.md)
 
 ## Requirements
 
-- **ACL-1** — Tables: `users`, `permissions`, `groups`, `group_user` (M:N), `group_permission` (M:N). One `users` table for everyone; there is no separate `admins` entity. _(both)_
-- **ACL-2** — Permission record: `(id, name, subject, description, ...)`. `subject` is the resource (e.g., `Language`, `Reciter`, `Playlist`); `name` is the action (e.g., `create`, `update`, `delete`, `view`). One Permission row = one (subject, action) atom. _(both)_
-- **ACL-3** — Group record: `(id, name, description, ...)`. A Group bundles a set of Permissions via `group_permission`. _(both)_
-- **ACL-4** — A User belongs to zero or more Groups via `group_user`. Effective permission set = union of Permissions across all the User's Groups. _(both)_
-- **ACL-5** — Authorization checks at every API boundary use the user's effective permission set. Code checks permissions by (subject, action), never by "role name" or Group name. _(both)_
-- **ACL-6** — _Superseded by T-002 (2026-05-29)_: no system groups are seeded. Admins create groups post-deploy via the `qp` CLI bootstrap (`qp admin:grant --email=… [--group=Admin]`). The seeded permission catalog is the authoritative list; group composition is operator policy. _(both)_
-- **ACL-7** — Admin endpoints under `/v1/admin/*` are gated by atomic perms: `group:create`, `group:view`, `group:update`, `group:delete`, `permission:view`, `user:view`. A user with `group:update` can manage memberships and permission assignments. _(both)_
-- **ACL-8** — A user may be added to multiple Groups; permissions stack additively. Removing a Group revokes only the permissions unique to that Group. _(both)_
-- **ACL-9** — _Superseded by T-002 (2026-05-29)_: self-protection now applies at the permission level — any mutation that would leave zero users holding `group:update` is rejected with `409 last_admin_protected`. Last-admin recovery is the `qp admin:grant` CLI command. _(both)_
-- **ACL-10** — Audit log: every Group/Permission mutation and every user-group membership change is logged with the actor's user_id, action, target IDs, and timestamp. _(both)_
+- **ACL-1** — Tables: `users`, `permissions`, `groups`, `group_user` (M:N), `group_permission` (M:N). One `users` table for everyone; there is no separate `admins` entity.
+- **ACL-2** — Permission record: `(id, name, subject, description, ...)`. `subject` is the resource (e.g., `Language`, `Reciter`, `Playlist`); `name` is the action (e.g., `create`, `update`, `delete`, `view`). One Permission row = one (subject, action) atom.
+- **ACL-3** — Group record: `(id, name, description, ...)`. A Group bundles a set of Permissions via `group_permission`.
+- **ACL-4** — A User belongs to zero or more Groups via `group_user`. Effective permission set = union of Permissions across all the User's Groups.
+- **ACL-5** — Authorization checks at every API boundary use the user's effective permission set. Code checks permissions by (subject, action), never by "role name" or Group name.
+- **ACL-6** — _Superseded by T-002 (2026-05-29)_: no system groups are seeded. Admins create groups post-deploy via the `qp` CLI bootstrap (`qp admin:grant --email=… [--group=Admin]`). The seeded permission catalog is the authoritative list; group composition is operator policy.
+- **ACL-7** — Admin endpoints under `/v1/admin/*` are gated by atomic perms: `group:create`, `group:view`, `group:update`, `group:delete`, `permission:view`, `user:view`. A user with `group:update` can manage memberships and permission assignments.
+- **ACL-8** — A user may be added to multiple Groups; permissions stack additively. Removing a Group revokes only the permissions unique to that Group.
+- **ACL-9** — _Superseded by T-002 (2026-05-29)_: self-protection now applies at the permission level — any mutation that would leave zero users holding `group:update` is rejected with `409 last_admin_protected`. Last-admin recovery is the `qp admin:grant` CLI command.
+- **ACL-10** — Audit log: every Group/Permission mutation and every user-group membership change is logged with the actor's user_id, action, target IDs, and timestamp.
 
 ## Rules / invariants
 

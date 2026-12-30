@@ -10,6 +10,7 @@ nav:
       - Architecture: architecture.md
       - Database schema: database-schema.md
       - Decisions: decisions
+      - Research: research
   - Legal:
       - Privacy policy: privacy-policy.md
       - Terms of service: terms-of-service.md
