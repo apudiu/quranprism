@@ -42,14 +42,17 @@ for (const [name, version] of Object.entries(catalog)) {
   if (!used.has(name)) wrong.push(`catalog: nobody uses "${name}".`);
 }
 
-// The local stack installs in an image of its own. A package that is missing there stops
-// `make up`, and nothing else notices.
-const image = await Bun.file(`${root}/infra/docker/bun-dev.Dockerfile`).text();
+// The images install on their own. A package that is missing there stops `make up` or the
+// production build, and nothing else notices.
+const images = ["bun-dev.Dockerfile", "web.Dockerfile"].map((name) => `infra/docker/${name}`);
+const copies = await Promise.all(images.map((path) => Bun.file(`${root}/${path}`).text()));
 const stack = await Bun.file(`${root}/docker-compose.yml`).text();
 for (const path of paths.slice(1)) {
   const folder = path.replace("/package.json", "");
-  if (!image.includes(`COPY ${path} `))
-    wrong.push(`infra/docker/bun-dev.Dockerfile: ${path} is not copied before the install.`);
+  copies.forEach((image, at) => {
+    if (!image.includes(`COPY ${path} `))
+      wrong.push(`${images[at]}: ${path} is not copied before the install.`);
+  });
   const mounts = stack.split(`- /app/${folder}/node_modules\n`).length - 1;
   if (mounts !== 2 || !stack.includes(`/repo/${folder}/node_modules`))
     wrong.push(
