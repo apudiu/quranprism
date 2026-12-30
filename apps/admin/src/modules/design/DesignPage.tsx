@@ -27,7 +27,7 @@ import { Changes, Full, Waiting, Wide } from "./DataDemo";
 import { Fields, Switches } from "./FormDemo";
 import { Inputs } from "./InputsDemo";
 import { Colours, Icons, Letters, Shapes, Verses } from "./LookDemo";
-import { Banners, Nothing, Notes, Steps, Toasts, Wrong } from "./MessagesDemo";
+import { Banners, Nothing, Notes, Toasts, Wrong } from "./MessagesDemo";
 import { Popups } from "./OpensDemo";
 import { Names, Top, Values, Ways } from "./PageDemo";
 import { words } from "./words.en";
@@ -89,7 +89,6 @@ export const KINDS: { id: Kind; parts: Part[] }[] = [
       { id: "wrong", title: w("wrong"), show: Wrong },
       { id: "toasts", title: w("toasts"), show: Toasts },
       { id: "banners", title: w("banners"), show: Banners },
-      { id: "steps", title: w("steps"), show: Steps },
       { id: "nothing", title: w("states"), show: Nothing },
     ],
   },

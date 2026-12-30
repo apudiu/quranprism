@@ -12,16 +12,14 @@ import {
   NotReady,
   Skeleton,
   SkeletonLines,
-  StatusMark,
   type BannerMessage,
-  type StepStatus,
 } from "@qp/ui/feedback";
 import { Field, Form, FormActions, FormErrors, SubmitButton, newRecord } from "@qp/ui/form";
 import { Button, Section } from "@qp/ui/foundation";
 import { Lock, Plus } from "@qp/ui/icons";
 import { showToast, showWait } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
-import { For, createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { demoPart } from "~/lib/paths";
@@ -121,65 +119,6 @@ export const Toasts = (): JSX.Element => (
     </div>
   </Section>
 );
-
-const STATES: readonly StepStatus[] = ["pending", "running", "done", "failed", "cancelled"];
-const STEPS = ["read", "check", "write", "tell"] as const;
-
-export function Steps(): JSX.Element {
-  const [at, setAt] = createSignal<number>(STEPS.length);
-  let timer: ReturnType<typeof setInterval> | undefined;
-  onCleanup(() => clearInterval(timer));
-  const play = (): void => {
-    clearInterval(timer);
-    setAt(0);
-    timer = setInterval(() => {
-      setAt((now) => {
-        if (now >= STEPS.length - 1) clearInterval(timer);
-        return now + 1;
-      });
-    }, 1400);
-  };
-  const stateOf = (i: number): StepStatus =>
-    i < at() ? "done" : i === at() ? "running" : "pending";
-  return (
-    <Section title={w("steps")}>
-      <div class="grid gap-6 md:grid-cols-2">
-        <Sample of="statusMark">
-          <ul class="grid gap-2">
-            <For each={STATES}>
-              {(state) => (
-                <li>
-                  <StatusMark status={state} label={w(`mark.${state}`)} said="" />
-                </li>
-              )}
-            </For>
-            <li>
-              <StatusMark status="running" progress={0.6} label={w("mark.half")} said="" />
-            </li>
-          </ul>
-        </Sample>
-        <Sample of="statusMarkSteps">
-          <ul class="mb-4 grid gap-2">
-            <For each={STEPS}>
-              {(step, i) => (
-                <li>
-                  <StatusMark
-                    status={stateOf(i())}
-                    label={w(`mark.${step}`)}
-                    said={w(`mark.${stateOf(i())}`)}
-                  />
-                </li>
-              )}
-            </For>
-          </ul>
-          <Button size="small" onClick={play}>
-            {w("mark.again")}
-          </Button>
-        </Sample>
-      </div>
-    </Section>
-  );
-}
 
 const REFUSED: BulkItem[] = [
   { id: "1", label: w("surah"), status: "refused", text: w("incomplete") },

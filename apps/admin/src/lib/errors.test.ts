@@ -1,4 +1,4 @@
-import { ApiError } from "@qp/api-client";
+import { ApiError, NO_ANSWER, UNREADABLE } from "@qp/api-client";
 import { expect, it } from "vitest";
 
 import { NotSentError, UnclearSaveError, canRetry, errorText, isUnclear } from "~/lib/errors";
@@ -81,4 +81,14 @@ it("knows when a save may have worked", () => {
   expect(isUnclear(err(503))).toBe(true);
   expect(isUnclear(new TypeError("Failed to fetch"))).toBe(true);
   expect(isUnclear(err(409))).toBe(false);
+  // A success that nobody can read, and a refresh that got no answer after a refusal.
+  expect(isUnclear(err(200, { code: UNREADABLE }))).toBe(true);
+  expect(isUnclear(err(0, { code: NO_ANSWER }))).toBe(false);
+});
+
+it("has words for what the client itself finds", () => {
+  const detail = "of the client";
+  expect(errorText(err(0, { code: NO_ANSWER, detail }))).toContain("did not answer in time");
+  expect(errorText(err(200, { code: UNREADABLE, detail }))).toContain("could not be read");
+  expect(canRetry(err(0, { code: NO_ANSWER }))).toBe(true);
 });

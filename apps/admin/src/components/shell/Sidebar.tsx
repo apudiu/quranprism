@@ -13,7 +13,7 @@ export function Brand(): JSX.Element {
       href={HOME}
       class="flex h-11 w-full min-w-0 items-center rounded-control font-semibold lg:h-9"
     >
-      <span class="truncate leading-[1.4]">{t("shell.brand")}</span>
+      <span class="truncate leading-normal">{t("shell.brand")}</span>
     </a>
   );
 }

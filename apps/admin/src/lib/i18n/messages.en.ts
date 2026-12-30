@@ -121,6 +121,8 @@ export const en = {
   errors: {
     network: "The server could not be reached. Check your connection.",
     noAnswer: "The server did not answer in time.",
+    unreadable:
+      "The answer could not be read. If this network asks you to sign in to it, do that first.",
     signedOut: "Your session could not be confirmed.",
     forbidden: "You do not have permission. Ask whoever manages the groups.",
     notFound: "It does not exist, or was removed.",

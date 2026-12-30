@@ -51,7 +51,7 @@ export function TabBar(props: {
                 <Show when={item().icon} keyed>
                   {(Drawing) => <Drawing />}
                 </Show>
-                <span class="max-w-full truncate leading-[1.4]">{t(item().labelKey)}</span>
+                <span class="max-w-full truncate leading-normal">{t(item().labelKey)}</span>
               </a>
             );
           }}

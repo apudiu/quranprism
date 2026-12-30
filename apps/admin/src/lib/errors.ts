@@ -1,4 +1,4 @@
-import { ApiError } from "@qp/api-client";
+import { ApiError, NO_ANSWER, UNREADABLE } from "@qp/api-client";
 
 import { format, t, type MessageKey } from "~/lib/i18n";
 import { NoAnswerError } from "~/lib/query";
@@ -33,9 +33,12 @@ export class ChangedError extends Error {
   }
 }
 
-/** Whether the server may have done what a failed request asked for. */
+/**
+ * Whether the server may have done what a failed request asked for. So it may after a success
+ * that cannot be read. Status 0 is a refresh without an answer: what was asked was refused before.
+ */
 export const isUnclear = (error: unknown): boolean =>
-  !(error instanceof ApiError) || error.status >= 500;
+  !(error instanceof ApiError) || error.status >= 500 || (error.status > 0 && error.status < 400);
 
 /**
  * What a code means on every screen. A screen that can say more passes its own words for it.
@@ -45,6 +48,9 @@ const SHARED: Record<string, MessageKey> = {
   email_not_verified: "errors.emailNotVerified",
   insufficient_permissions: "errors.forbidden",
   last_admin_protected: "errors.lastAdmin",
+  // These two are the client's own.
+  [NO_ANSWER]: "errors.noAnswer",
+  [UNREADABLE]: "errors.unreadable",
 };
 
 /** Says no more than the status. */

@@ -20,7 +20,7 @@ import { WEB_APP } from "~/lib/paths";
 export function SignedInAs(): JSX.Element {
   const me = useMe();
   return (
-    <div class="flex min-h-[calc(var(--tab-bar-height)-0.5rem)] flex-col justify-center leading-[1.4]">
+    <div class="flex min-h-[calc(var(--tab-bar-height)-0.5rem)] flex-col justify-center leading-normal">
       <p dir="auto" class="truncate font-semibold">
         {me.data?.name}
       </p>
@@ -111,7 +111,7 @@ export function AccountMenu(): JSX.Element {
           }}
         >
           <div class="px-3 pb-2">
-            <p dir="auto" class="leading-[1.4] font-semibold [overflow-wrap:anywhere]">
+            <p dir="auto" class="leading-normal font-semibold [overflow-wrap:anywhere]">
               {me.data?.name}
             </p>
             <p class="min-h-5 text-small [overflow-wrap:anywhere] text-ink-2">{me.data?.email}</p>

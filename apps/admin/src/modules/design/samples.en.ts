@@ -72,8 +72,6 @@ export const samples = {
   bannerFirst: ["Banner, the most urgent of three", "Banner messages"],
   toast: ["Toast", "showToast, Toaster"],
   toastWait: ["Toast that waits", "showWait"],
-  statusMark: ["Status mark", "StatusMark"],
-  statusMarkSteps: ["Steps of an import", "StatusMark"],
   errorNotice: ["Error at a button", "ErrorNotice"],
   fieldProblem: ["Error under a field", "Field"],
   formProblems: ["Errors on top of a form", "FormErrors"],
