@@ -48,3 +48,8 @@ rule), high (data or addresses).
 | S37 | A text version that changes while somebody listens | The Surah goes on in the version it began with. If its files are gone, that language is left out for the rest of the Surah, with a notice | Never two versions in one Surah (`CMP-3`) | low |
 | S38 | Translation text and search engines | Pages for search engines hold the Arabic, names and numbers, no translation text; that comes with the audio | So that no cached page shows a text that is blocked, withdrawn or another version. It costs some visitors from searches | middle |
 | S39 | A Source that declines | One command deletes its texts and recordings for good, and leaves a line in the audit log | `SRC-19`, and terms of providers | low |
+| S40 | The admin app and the server | Plain files, not rendered on a server | Only staff use it; nothing in it is for search engines | low |
+| S41 | Signed in, but no member of staff | A notice, and after 10 seconds on to the web app, with "Stay here" | `ADM-15`; time limits need a way to stay (WCAG 2.2.1) | low |
+| S42 | Forgotten password and own account of staff | In the web app | One place for both kinds of people | low |
+| S43 | Permissions of a group | Switches that work at once. Removing a member and deleting a group ask first | The usual pattern; both are in the audit log | low |
+| S44 | Addresses of admin pages | Hold the filters, but never an email address that was searched for | Addresses end up in histories and logs | low |
