@@ -85,7 +85,8 @@ type Querier interface {
 	// Admin user-listing. Optional case-insensitive substring filter on
 	// email, and on being in a group; nil = no filter. Excludes soft-deleted users.
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
-	// Two changes at once would each count the other's admin as the one who remains.
+	// Two changes at once would each count the other's admin as the one who remains. The counts
+	// below take only accounts that can use the permission: confirmed and not disabled.
 	LockLastAdminCheck(ctx context.Context) error
 	// One attempt per address at a time is counted, so that guesses sent together do not all
 	// see the count from before them.
@@ -103,7 +104,8 @@ type Querier interface {
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
-	// A new wish replaces the one before, and its links stop working.
+	// A new wish replaces the one before, and its links stop working. Without a hash for the old
+	// address, that side counts as confirmed.
 	StartEmailChange(ctx context.Context, arg StartEmailChangeParams) error
 	StartUserDeletionGrace(ctx context.Context, id uuid.UUID) error
 	UnlinkGroupPermission(ctx context.Context, arg UnlinkGroupPermissionParams) error
