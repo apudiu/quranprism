@@ -17,6 +17,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/admin/package.json ./apps/admin/
 COPY packages/api-client/package.json ./packages/api-client/
+COPY packages/start/package.json ./packages/start/
 COPY packages/ui/package.json ./packages/ui/
 
 RUN bun install --frozen-lockfile
