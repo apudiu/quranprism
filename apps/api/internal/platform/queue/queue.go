@@ -1,40 +1,108 @@
-// Package queue owns the application's River job-queue client.
+// Package queue owns the River clients. River keeps its jobs in Postgres: InsertTx puts a
+// job into the transaction that causes it, so there is never one without the other.
 //
-// River is Postgres-backed: enqueue with `riverClient.InsertTx(ctx, tx,
-// args, nil)` and the row commits atomically with the rest of the
-// transaction. That's why we keep it instead of moving jobs onto NATS.
-//
-// The api process is **insert-only**: it builds a client without calling
-// Start() so no jobs are consumed here. The worker process imports the
-// same package, additionally registers workers, and calls Start().
+// Every process can put jobs in. serve:worker does them. The periodic ones are queued by
+// whichever started client is the elected leader, so all of them get the same list.
 package queue
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 )
 
-// Client is the concrete River client type for the pgx/v5 transaction
-// type — exported so callers don't have to repeat the generic parameter.
+// Client is River's client for our kind of transaction.
 type Client = river.Client[pgx.Tx]
 
-// NewInsertOnly builds a River client suitable for the api process: it
-// can InsertTx / Insert jobs but never starts a consumer.
-//
-// The worker process will build its own client with Workers populated and
-// invoke Start() inside cmd/worker.
+// Jobs is what one module gives to the queue, through the fx group "jobs".
+type Jobs struct {
+	Register func(*river.Workers)
+	Periodic []*river.PeriodicJob
+}
+
+// A process that is told to stop takes no new job and lets the running ones end for SoftStop.
+// Then they are cancelled, which counts as a failure: River tries them again elsewhere.
+// Together these have to stay below the grace period of Kubernetes, which is 30 seconds.
+const (
+	SoftStop   = 20 * time.Second
+	StopMargin = 5 * time.Second
+)
+
+// NewInsertOnly is the client that puts jobs in and does none.
 func NewInsertOnly(pool *pgxpool.Pool, log *slog.Logger) (*Client, error) {
-	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		// No Queues / no Workers: insert-only, Start() never called.
-		Logger: log.With("subsystem", "river"),
-	})
+	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Logger: log.With("subsystem", "river")})
 	if err != nil {
 		return nil, fmt.Errorf("queue: new client: %w", err)
 	}
 	return c, nil
+}
+
+type runningClient struct{ *Client }
+
+func newRunning(pool *pgxpool.Pool, log *slog.Logger, jobs []Jobs, queues map[string]river.QueueConfig) (runningClient, error) {
+	workers := river.NewWorkers()
+	var periodic []*river.PeriodicJob
+	for _, j := range jobs {
+		j.Register(workers)
+		periodic = append(periodic, j.Periodic...)
+	}
+	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger:          log.With("subsystem", "river"),
+		Queues:          queues,
+		Workers:         workers,
+		PeriodicJobs:    periodic,
+		SoftStopTimeout: SoftStop,
+		ErrorHandler:    failures{log},
+	})
+	if err != nil {
+		return runningClient{}, fmt.Errorf("queue: new running client: %w", err)
+	}
+	return runningClient{c}, nil
+}
+
+func (c runningClient) start(ctx context.Context) error {
+	if err := c.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("queue: start: %w", err)
+	}
+	return nil
+}
+
+// failures writes failed attempts to the log as errors. River itself calls them information.
+type failures struct{ log *slog.Logger }
+
+func (f failures) HandleError(ctx context.Context, job *rivertype.JobRow, err error) *river.ErrorHandlerResult {
+	f.log.ErrorContext(ctx, "job failed", "kind", job.Kind, "job_id", job.ID, "attempt", job.Attempt, "of", job.MaxAttempts, "err", err)
+	return nil
+}
+
+func (f failures) HandlePanic(ctx context.Context, job *rivertype.JobRow, panicked any, trace string) *river.ErrorHandlerResult {
+	f.log.ErrorContext(ctx, "job panicked", "kind", job.Kind, "job_id", job.ID, "attempt", job.Attempt, "panic", panicked, "trace", trace)
+	return nil
+}
+
+// Daily is a job for every day at this hour (UTC). It is also queued when a leader starts,
+// because a leader that was not there at that hour cannot know that it missed one. The
+// second one of a day is not taken.
+func Daily(hour int, args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(dailyAt(hour), func() (river.JobArgs, *river.InsertOpts) {
+		return args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: 24 * time.Hour}}
+	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
+}
+
+type dailyAt int
+
+func (h dailyAt) Next(now time.Time) time.Time {
+	now = now.UTC()
+	next := time.Date(now.Year(), now.Month(), now.Day(), int(h), 0, 0, 0, time.UTC)
+	if !next.After(now) {
+		next = next.AddDate(0, 0, 1)
+	}
+	return next
 }
