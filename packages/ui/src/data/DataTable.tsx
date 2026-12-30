@@ -138,13 +138,13 @@ const STICKY =
 const PLACE = {
   name: "max-md:col-start-2 max-md:row-start-1",
   // With large text there is no room beside a name: it stands under it, like a line.
-  side: "max-md:col-start-3 max-md:row-start-1 max-md:w-auto max-md:pl-3 max-md:text-end max-md:@max-[17rem]/list:col-span-2 max-md:@max-[17rem]/list:col-start-2 max-md:@max-[17rem]/list:row-start-auto max-md:@max-[17rem]/list:pl-0 max-md:@max-[17rem]/list:text-start",
+  side: "max-md:col-start-3 max-md:row-start-1 max-md:w-auto max-md:ps-3 max-md:text-end max-md:@max-[17rem]/list:col-span-2 max-md:@max-[17rem]/list:col-start-2 max-md:@max-[17rem]/list:row-start-auto max-md:@max-[17rem]/list:ps-0 max-md:@max-[17rem]/list:text-start",
   line: "max-md:col-span-2 max-md:col-start-2 max-md:w-auto max-md:text-small max-md:text-ink-2",
   hidden: "max-md:hidden",
 };
-const TICK_CELL = `max-md:col-start-1 max-md:row-span-3 max-md:row-start-1 max-md:-my-2.5 max-md:-ml-2 max-md:w-11 md:w-10 md:shrink-0 md:left-0 ${STICKY}`;
+const TICK_CELL = `max-md:col-start-1 max-md:row-span-3 max-md:row-start-1 max-md:-my-2.5 max-md:-ms-2 max-md:w-11 md:w-10 md:shrink-0 md:start-0 ${STICKY}`;
 const MENU_CELL =
-  "max-md:col-start-4 max-md:row-span-3 max-md:row-start-1 max-md:-my-2 max-md:-mr-2 max-md:w-11 md:w-12 md:shrink-0 md:px-1.5 md:py-0.75";
+  "max-md:col-start-4 max-md:row-span-3 max-md:row-start-1 max-md:-my-2 max-md:-me-2 max-md:w-11 md:w-12 md:shrink-0 md:px-1.5 md:py-0.75";
 const ROW = [
   "border-b border-line",
   "max-md:grid max-md:min-h-12 max-md:grid-cols-[auto_minmax(0,1fr)_fit-content(50%)_auto] max-md:content-center max-md:px-2 max-md:py-2.5",
@@ -171,7 +171,7 @@ function shapeOf<T>(column: Column<T>, index: number, hasTicks: boolean): Shape<
       CELL,
       PLACE[isTitle ? "name" : column.phone === "title" ? "line" : column.phone],
       isTitle
-        ? `${column.width ?? "md:w-60"} max-md:w-auto md:grow md:group-data-wide/table:double-rule ${STICKY} ${hasTicks ? "md:left-10" : "md:left-0"}`
+        ? `${column.width ?? "md:w-60"} max-md:w-auto md:grow md:group-data-wide/table:border-e md:group-data-wide/table:border-line ${STICKY} ${hasTicks ? "md:start-10" : "md:start-0"}`
         : (column.width ?? (isEnd ? "w-36" : "w-32")),
       isEnd ? `figures md:flex md:items-start md:justify-end md:text-end ${widerClass(index)}` : "",
     ].join(" "),
@@ -448,7 +448,7 @@ export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
         aria-labelledby={canScroll() ? caption : undefined}
         tabindex={canScroll() ? "0" : undefined}
         class={[
-          "relative scroll-pl-72 max-md:@container/list border-t border-line max-md:-mx-2 md:border-t-0",
+          "relative scroll-ps-72 max-md:@container/list border-t border-line max-md:-mx-2 md:border-t-0",
           // What stands in its place has a line of its own.
           { "max-md:border-t-0": hasNone() },
           isWide() !== false &&
@@ -560,7 +560,7 @@ export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
                                       ? // Uneven, as names are.
                                         ["w-40", "w-52", "w-32"][i % 3]
                                       : shape().column.align === "end"
-                                        ? "ml-auto w-16"
+                                        ? "ms-auto w-16"
                                         : "w-20"
                                   }
                                 />

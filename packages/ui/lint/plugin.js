@@ -2,6 +2,7 @@
 import { apiCalls } from "./api-calls.js";
 import { areaImports } from "./area-imports.js";
 import { formRecord } from "./form-record.js";
+import { logicalSides } from "./logical-sides.js";
 import { noBareForm } from "./no-bare-form.js";
 import { noBareNote } from "./no-bare-note.js";
 import { noLiteralText } from "./no-literal-text.js";
@@ -14,6 +15,7 @@ export default {
     "api-calls": apiCalls,
     "area-imports": areaImports,
     "form-record": formRecord,
+    "logical-sides": logicalSides,
     "no-bare-form": noBareForm,
     "no-bare-note": noBareNote,
     "no-literal-text": noLiteralText,

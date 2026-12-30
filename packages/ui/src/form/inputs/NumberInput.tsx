@@ -88,7 +88,7 @@ export function NumberInput(
     get end() {
       return (
         <Show when={props.unit}>
-          <span id={unit} class="flex shrink-0 items-center pr-3 text-small text-ink-3">
+          <span id={unit} class="flex shrink-0 items-center pe-3 text-small text-ink-3">
             {props.unit}
           </span>
         </Show>

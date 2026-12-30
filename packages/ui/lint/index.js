@@ -123,6 +123,7 @@ export default {
         "qp/no-bare-note": "error",
         "qp/form-record": "error",
         "qp/spacing-steps": "error",
+        "qp/logical-sides": "error",
       },
     },
     { files: SOURCE, rules: { "qp/ui-imports": "error", "qp/area-imports": "error" } },

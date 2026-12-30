@@ -1,5 +1,7 @@
 import { onSettled } from "solid-js";
 
+import { isMirrored } from "../direction";
+
 /** So many pixels fade. */
 export const FADE = 32;
 
@@ -17,9 +19,12 @@ export function useEdges(): (row: HTMLElement) => void {
     if (!row) return;
     const el = row;
     const look = (): void => {
+      // From right to left it counts down from zero.
+      const start = Math.abs(el.scrollLeft);
+      const end = el.scrollWidth - el.clientWidth - start;
+      const [left, right] = isMirrored(el) ? [end, start] : [start, end];
       // A part of a pixel is no tab.
-      const right = el.scrollWidth - el.clientWidth - el.scrollLeft;
-      el.toggleAttribute("data-more-left", el.scrollLeft > 1);
+      el.toggleAttribute("data-more-left", left > 1);
       el.toggleAttribute("data-more-right", right > 1);
     };
     // The row gets narrower when a phone is turned, and what is in it wider with larger text.

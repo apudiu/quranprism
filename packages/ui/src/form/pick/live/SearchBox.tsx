@@ -311,7 +311,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
           */}
           <span class="contents">
             <Show when={single()?.isPerson}>
-              <span class="flex items-center pl-3">
+              <span class="flex items-center ps-3">
                 <Avatar name={single()?.label ?? ""} size="small" />
               </span>
             </Show>
@@ -414,7 +414,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
           {/* For the mouse alone: the field opens the list itself. */}
           <Kobalte.Trigger
             aria-hidden="true"
-            class="flex shrink-0 cursor-pointer items-center pr-3 pl-1 text-ink-2"
+            class="flex shrink-0 cursor-pointer items-center pe-3 ps-1 text-ink-2"
           >
             <ChevronDown class="size-4.5" />
           </Kobalte.Trigger>
@@ -475,7 +475,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
               )}
             </Kobalte.Listbox>
             <Show when={props.isMany && props.chosen.length > 0}>
-              <div class="flex items-center justify-between gap-4 border-t border-line py-1 pr-1 pl-4">
+              <div class="flex items-center justify-between gap-4 border-t border-line py-1 pe-1 ps-4">
                 <span class="text-small text-ink-2">
                   {inputs.text.selectedOf(props.chosen.length, props.count ?? props.shown.length)}
                 </span>

@@ -321,14 +321,14 @@ export function Combobox(props: ComboboxProps): JSX.Element {
             <Show when={detail()}>
               <span
                 id={detailId}
-                class="figures flex max-w-1/2 shrink-0 items-center pr-2 text-small text-ink-2"
+                class="figures flex max-w-1/2 shrink-0 items-center pe-2 text-small text-ink-2"
               >
                 <span class="truncate">{detail()}</span>
               </span>
             </Show>
             <span
               aria-hidden="true"
-              class="pointer-events-none flex shrink-0 items-center pr-3 text-ink-2"
+              class="pointer-events-none flex shrink-0 items-center pe-3 text-ink-2"
             >
               <ChevronDown class="size-4.5" />
             </span>

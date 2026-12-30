@@ -43,6 +43,15 @@
   --scrim: rgb(0 0 0 / 0.4);
 }
 
+/* The way a line runs: what slides multiplies its way with it. */
+:root,
+[dir="ltr"] {
+  --forward: 1;
+}
+[dir="rtl"] {
+  --forward: -1;
+}
+
 /* A person's own choice (theme.ts). Without one, the device decides. */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -257,13 +266,13 @@
 
 @keyframes side-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--forward)));
   }
 }
 
 @keyframes side-out {
   to {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--forward)));
   }
 }
 

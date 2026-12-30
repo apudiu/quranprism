@@ -94,7 +94,7 @@ export function SelectSeveral(props: SeveralProps): JSX.Element {
                 ? inputs.text.selected(chosen().length)
                 : (chosen()[0]?.label ?? props.placeholder)}
             </span>
-            <span aria-hidden="true" class="flex shrink-0 items-center pr-3 text-ink-2">
+            <span aria-hidden="true" class="flex shrink-0 items-center pe-3 text-ink-2">
               <ChevronDown class="size-4.5" />
             </span>
           </div>

@@ -586,8 +586,8 @@ it("measures its figures again when it gets another width, and only then", async
 it("keeps the names beside the tick boxes in sight in a wide table", async () => {
   const t = table(people(1));
   await settle();
-  expect(t.trs()[0]!.querySelector("td")!.className).toContain("md:left-0");
-  expect(t.trs()[0]!.querySelector("th")!.className).toContain("md:left-10");
+  expect(t.trs()[0]!.querySelector("td")!.className).toContain("md:start-0");
+  expect(t.trs()[0]!.querySelector("th")!.className).toContain("md:start-10");
 });
 
 it("measures ten rows as they will be, not as high as was said of those not in sight", async () => {
