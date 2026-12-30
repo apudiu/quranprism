@@ -238,7 +238,8 @@ it.each(CASES)(
     await until(() => expect(useIt(name)).toBeNull());
     expect(box(name).textContent).not.toContain(said);
     expect(box(name).contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.matches("input, select, textarea")).toBe(true);
+    // Or the button of the list in our look, which takes the place of a <select> when there is time.
+    expect(document.activeElement!.matches("input, select, textarea, [aria-haspopup]")).toBe(true);
     if (name !== "way" && name !== "unit") expect(visible(name).value).toBe(shown);
     await wait(20);
     expect($("form").hasAttribute("data-unsaved")).toBe(false);
