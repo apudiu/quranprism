@@ -14,7 +14,7 @@ export type SeveralProps = FieldControl & {
   label: string;
   options: Choice[];
   defaultValue?: readonly string[];
-  /** While nothing is chosen: "Choose departments". */
+  /** While nothing is chosen: "Choose languages". */
   placeholder?: string;
   disabled?: boolean;
   onPick?: (values: string[]) => void;
@@ -28,7 +28,7 @@ export type SeveralProps = FieldControl & {
  *
  * FormData.getAll(name) has what was chosen.
  *
- *   <Field name="departments" label={…}>
+ *   <Field name="languages" label={…}>
  *     {(c) => <SelectSeveral {...c} label={…} options={…} defaultValue={…} />}
  *   </Field>
  */
@@ -94,7 +94,7 @@ export function SelectSeveral(props: SeveralProps): JSX.Element {
                 ? inputs.text.selected(chosen().length)
                 : (chosen()[0]?.label ?? props.placeholder)}
             </span>
-            <span aria-hidden="true" class="flex shrink-0 items-center pr-3 text-ink-2">
+            <span aria-hidden="true" class="flex shrink-0 items-center pe-3 text-ink-2">
               <ChevronDown class="size-4.5" />
             </span>
           </div>

@@ -1,8 +1,8 @@
 // What somebody has to know or do looks the same everywhere, and has an icon for whoever
 // does not see the colours: that is Note of the kit (docs/DESIGN.md, Messages).
 
-const LINE = /(?:^|\s)(?:[\w:-]+:)?border-l(?:-\d+)?(?=\s|$)/;
-const COLOUR = /(?:^|\s)(?:[\w:-]+:)?border(?:-l)?-(?:brand|attn|danger)(?=\s|$)/;
+const LINE = /(?:^|\s)(?:[\w:-]+:)?border-[ls](?:-\d+)?(?=\s|$)/;
+const COLOUR = /(?:^|\s)(?:[\w:-]+:)?border(?:-[ls])?-(?:brand|attn|danger)(?=\s|$)/;
 
 export const noBareNote = {
   meta: {

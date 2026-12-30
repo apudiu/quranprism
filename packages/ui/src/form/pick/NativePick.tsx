@@ -48,7 +48,7 @@ export function NativePick(props: PickProps): JSX.Element {
         class={
           box()
             ? "pointer-events-none absolute inset-x-0 bottom-0 h-px opacity-0"
-            : [props.class, "appearance-none truncate pr-10"]
+            : [props.class, "appearance-none truncate pe-10"]
         }
         onMouseDown={() => setInUse(true)}
         onKeyDown={() => setInUse(true)}
@@ -74,7 +74,7 @@ export function NativePick(props: PickProps): JSX.Element {
         when={box()}
         keyed
         fallback={
-          <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-ink-2">
+          <span class="pointer-events-none absolute inset-y-0 end-3 flex items-center text-ink-2">
             <ChevronDown class="size-4.5" />
           </span>
         }

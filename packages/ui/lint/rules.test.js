@@ -245,3 +245,7 @@ it.each([
   const config = `{ extends: [shared] }`;
   expect(await lint(code, { config, file: "src/x.ts" })).toEqual(["no-unused-vars"]);
 });
+
+it("every screen turns with the direction of the page", async () => {
+  expect(await problems(`<p class="ml-4 text-start" />`)).toEqual(["qp/logical-sides"]);
+});

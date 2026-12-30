@@ -4,7 +4,7 @@ import { whenIdle } from "../overlay/on-demand";
 
 /**
  * What cannot stand in a number: all but digits of any script, fractions, signs,
- * points, commas, spaces, and a currency's sign.
+ * points, commas and spaces.
  */
 const NOT_IN_A_NUMBER = /[^\p{Nd}\p{No}\p{Sc}\s.,+\-\u2212\u2013/\u2044]/gu;
 

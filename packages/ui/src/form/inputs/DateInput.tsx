@@ -1,9 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { Show, createSignal, createUniqueId, merge, omit } from "solid-js";
+import { Show, createSignal, createUniqueId, merge } from "solid-js";
 
 import { whileOpen } from "../../overlay/Dialog";
 import { useUi } from "../../provider";
-import type { DayTone } from "./Calendar";
 import { parseDate, writeDate } from "./date-text";
 import { DateBox, fillIn, type DateLimits } from "./DateBox";
 import { useInputs } from "./settings";
@@ -22,8 +21,6 @@ import type { ControlProps } from "./TypedInput";
 export function DateInput(
   props: ControlProps &
     DateLimits & {
-      /** Holidays and days off, marked in the calendar. */
-      dayTone?: DayTone;
       /**
        * A birth date: 3/4/40 is in 1940. It ends today unless `max` says
        * otherwise.
@@ -49,7 +46,7 @@ export function DateInput(
   const max = (): string | undefined => props.max ?? (props.birth ? inputs.today : undefined);
   const start = (): string | undefined => day() ?? inputs.today ?? props.max ?? props.min;
 
-  const given = merge(omit(props, "dayTone"), {
+  const given = merge(props, {
     // oxlint-disable-next-line solid/reactivity -- a ref is one for good
     ref: [(el: HTMLInputElement) => (input = el), props.ref],
   });
@@ -77,7 +74,6 @@ export function DateInput(
             start={start()}
             min={props.min}
             max={max()}
-            dayTone={props.dayTone}
             onPick={(picked) => {
               fillIn(input, writeDate(picked, ui.locale));
               setOpen(false);

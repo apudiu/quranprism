@@ -1,7 +1,7 @@
 // Where a browser keeps the choice of light or dark, and how a page shows it. Without Solid:
 // the small script at the top of each page shows it before anything is drawn.
 
-/** Light, dark, or as the device says (D208). */
+/** Light, dark, or as the device says. */
 export type Theme = "system" | "light" | "dark";
 export const THEMES: readonly Theme[] = ["system", "light", "dark"];
 

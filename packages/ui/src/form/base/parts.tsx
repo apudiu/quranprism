@@ -111,7 +111,7 @@ export function Clash(props: { id: string; name: string; label: string }): JSX.E
           <Button
             variant="quiet"
             size="small"
-            class="-ml-3"
+            class="-ms-3"
             aria-expanded={isWhole() ? "true" : "false"}
             aria-controls={props.id}
             onClick={() => setWhole((is) => !is)}
@@ -123,7 +123,7 @@ export function Clash(props: { id: string; name: string; label: string }): JSX.E
           <Button
             variant="quiet"
             size="small"
-            class="-ml-3"
+            class="-ms-3"
             aria-label={`${text.useThis}: ${props.label}`}
             onClick={() => form.useNow(props.name)}
           >
@@ -149,7 +149,7 @@ export function ClashCount(props: { class?: string }): JSX.Element {
 export function Problem(props: { id: string; children: JSX.Element }): JSX.Element {
   return (
     <p id={props.id} class="mt-1 text-small font-medium [overflow-wrap:anywhere] text-danger">
-      <CircleAlert class="mr-1.5 inline size-4 align-text-bottom" />
+      <CircleAlert class="me-1.5 inline size-4 align-text-bottom" />
       {props.children}
     </p>
   );

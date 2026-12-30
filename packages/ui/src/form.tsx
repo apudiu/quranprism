@@ -65,7 +65,7 @@ export { dropUnsaved } from "./form/unsaved";
 
 type Problems = Record<string, string | undefined>;
 
-/** What an ApiError says about a field: "monthly.amount" belongs to "monthly". */
+/** What an ApiError says about a field: "source.url" belongs to "source". */
 function fromApi(error: unknown, name: string): string | undefined {
   const { fields } = (error ?? {}) as { fields?: readonly { field: string; message: string }[] };
   if (!Array.isArray(fields)) return undefined;
@@ -80,8 +80,8 @@ function fromApi(error: unknown, name: string): string | undefined {
  * The only form in the apps; oxlint rejects a bare one.
  *
  * A browser that rebuilds a page for the Back button, or reopens a closed tab,
- * types back what was in its fields, whoever is signed in by then. One company's
- * unsaved salaries would stand in the next one's form. autocomplete="off" is
+ * types back what was in its fields, whoever is signed in by then. One
+ * person's unsaved text would stand in the next one's form. autocomplete="off" is
  * what stops that; Cache-Control does not.
  *
  * Fields are read from the form on submit, not mirrored in signals: a page can
@@ -127,7 +127,7 @@ export interface FormProps<R extends FormRecord = FormRecord> {
   /**
    * What it edits: the record itself, as it was loaded, `person.data`. While that
    * is undefined nothing can be sent. For something new it is
-   * `newRecord("contract", person.data?.id)`. If the API gives a record no id,
+   * `newRecord("reciter", translator.data?.id)`. If the API gives a record no id,
    * add one in queryFn.
    *
    * When it is another one, by its id, the form starts afresh. So it does when it
@@ -913,7 +913,7 @@ export function Field(
      * meanwhile, only that is said, and not to what.
      */
     secret?: boolean;
-    /** Its answer is a code or a number of a few letters. A phone number, a date and an amount know it themselves. */
+    /** Its answer is a code or a number of a few letters. A phone number and a date know it themselves. */
     short?: boolean;
     /** For the box around label, control and messages. */
     class?: string;

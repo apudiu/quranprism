@@ -17,7 +17,7 @@ it("a busy button keeps its words and the focus, and does nothing", async () => 
   const [busy, setBusy] = createSignal(false);
   const { $ } = show(() => (
     <Button busy={busy()} onClick={pressed}>
-      Lock pay run
+      Lock plays run
     </Button>
   ));
   const button = $<HTMLButtonElement>("button");
@@ -30,7 +30,7 @@ it("a busy button keeps its words and the focus, and does nothing", async () => 
   await until(() => expect(button.getAttribute("aria-busy")).toBe("true"));
   expect(button.disabled).toBe(false);
   expect(document.activeElement).toBe(button);
-  expect(button.textContent).toContain("Lock pay run");
+  expect(button.textContent).toContain("Lock plays run");
   expect(button.textContent).toContain("Working");
   button.click();
   expect(pressed).toHaveBeenCalledTimes(1);
@@ -52,11 +52,11 @@ it("a busy submit button does not send again", async () => {
 it("a button that leads somewhere is a link", () => {
   const { $ } = show(() => (
     <Button href="/people/new" variant="primary" icon={Download}>
-      Add employee
+      Add reciter
     </Button>
   ));
   expect($("a").getAttribute("href")).toBe("/people/new");
-  expect($("a").textContent).toBe("Add employee");
+  expect($("a").textContent).toBe("Add reciter");
   expect($("svg").getAttribute("aria-hidden")).toBe("true");
 });
 
@@ -104,9 +104,9 @@ it("a link gives way in a list on the phone like the name in it, or it lies over
 });
 
 it("a section is named by its heading", () => {
-  const { $ } = show(() => <Section title="Contract">…</Section>);
+  const { $ } = show(() => <Section title="Recordings">…</Section>);
   expect(document.getElementById($("section").getAttribute("aria-labelledby")!)?.textContent).toBe(
-    "Contract",
+    "Recordings",
   );
 });
 
@@ -125,11 +125,11 @@ it("a value that loads takes the place that was kept", async () => {
 });
 
 it("a value stays the same element when the record is read again", async () => {
-  const [person, setPerson] = createSignal<{ boss: string; rev: number }>();
+  const [person, setPerson] = createSignal<{ narrator: string; rev: number }>();
   const { $, root } = show(() => (
     <DefinitionList>
-      <Definition label="Manager">
-        {person() && <PersonName name={person()!.boss} href="/people/1" />}
+      <Definition label="Narrator">
+        {person() && <PersonName name={person()!.narrator} href="/people/1" />}
       </Definition>
       <Definition label="Version">{person()?.rev}</Definition>
       <Show when={(person()?.rev ?? 0) > 2}>
@@ -138,13 +138,13 @@ it("a value stays the same element when the record is read again", async () => {
     </DefinitionList>
   ));
   expect(root.querySelectorAll("dd [aria-hidden]")).toHaveLength(2);
-  setPerson({ boss: "Rina", rev: 1 });
+  setPerson({ narrator: "Rina", rev: 1 });
   await until(() => expect($("a").textContent).toBe("Rina"));
   const link = $("a");
   link.focus();
-  setPerson({ boss: "Rina", rev: 2 });
+  setPerson({ narrator: "Rina", rev: 2 });
   await until(() => expect(root.querySelectorAll("dd")[1]!.textContent).toBe("2"));
-  setPerson({ boss: "Karim", rev: 3 });
+  setPerson({ narrator: "Karim", rev: 3 });
   await until(() => expect(link.textContent).toBe("Karim"));
   expect($("a")).toBe(link);
   expect(document.activeElement).toBe(link);
@@ -154,22 +154,22 @@ it("a value stays the same element when the record is read again", async () => {
 it("an action keeps the focus when its label changes", async () => {
   const [count, setCount] = createSignal(1);
   const { named } = show(() => (
-    <PageHeader heading="Inbox" actions={[{ id: "approve", label: `Approve ${count()}` }]} />
+    <PageHeader heading="Inbox" actions={[{ id: "publish", label: `Publish ${count()}` }]} />
   ));
-  const action = named("button", "Approve 1");
+  const action = named("button", "Publish 1");
   action.focus();
   setCount(2);
-  await until(() => expect(action.textContent).toContain("Approve 2"));
+  await until(() => expect(action.textContent).toContain("Publish 2"));
   expect(document.activeElement).toBe(action);
 });
 
 it("a tab with an address is a link", () => {
   const items = [
     { label: "Personal", href: "/people/1" },
-    { label: "Contract", href: "/people/1/contract" },
+    { label: "Recordings", href: "/people/1/recordings" },
   ];
-  const { $ } = show(() => <TabLinks label="Employee" items={items} current="/people/1" />);
-  expect($("nav").getAttribute("aria-label")).toBe("Employee");
+  const { $ } = show(() => <TabLinks label="Reciter" items={items} current="/people/1" />);
+  expect($("nav").getAttribute("aria-label")).toBe("Reciter");
   expect($("[aria-current=page]").getAttribute("href")).toBe("/people/1");
 });
 
@@ -185,7 +185,7 @@ it("the actions of a page are the same on the phone, in another place", async ()
   const { root, named } = show(() => (
     <PageHeader
       heading="December 2026"
-      back={{ href: "/payroll/runs", label: "Pay runs" }}
+      back={{ href: "/reciters", label: "Reciters" }}
       actions={actions()}
     />
   ));
@@ -299,7 +299,7 @@ it("the way back to the top comes two screens down, and takes the keyboard along
   vi.stubGlobal("matchMedia", () => ({ matches: isStill }));
   const { $, root } = show(() => (
     <main>
-      <h1 tabindex="-1">Employees</h1>
+      <h1 tabindex="-1">Reciters</h1>
       <BackToTop label="Back to top" />
     </main>
   ));

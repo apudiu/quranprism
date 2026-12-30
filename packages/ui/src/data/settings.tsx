@@ -39,7 +39,7 @@ export interface DataText {
   /** The button on the phone: "Filters", "Filters (2)". */
   filters: (active: number) => string;
   removeFilter: (filter: string) => string;
-  /** "Department: Sales" */
+  /** "Language: French" */
   filterValue: (filter: string, value: string) => string;
   /** Closes the filters on the phone: "Show the list". */
   showList: string;

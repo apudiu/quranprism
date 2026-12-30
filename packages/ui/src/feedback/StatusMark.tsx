@@ -1,6 +1,6 @@
 // After StatusMark of Solid Bits (https://solid-bits.dev), with our colours and times, and with CSS
 // in place of the animation library. MIT with Commons Clause: free in a product, but the part itself
-// may not be sold or passed on (ADR 0025).
+// may not be sold or passed on.
 //
 // Copyright (c) 2026 David Haz
 //
@@ -38,7 +38,7 @@ function dashes(status: StepStatus, progress: number | undefined): string {
 
 /**
  * How far one step of something long has come: a ring of dashes that closes, turns or fills, and
- * ends in a tick or a cross. For steps under each other, such as an import or a pay run.
+ * ends in a tick or a cross. For steps under each other, such as the import of a translation.
  */
 export function StatusMark(props: {
   status: StepStatus;

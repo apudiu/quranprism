@@ -1,0 +1,57 @@
+# apps/web: rules for screens and packages
+
+They hold for `apps/web`, `apps/admin` and `packages/**`. **How anything looks is in `docs/DESIGN.md`; it is locked.** Read it before you build or change
+a screen. This file is about the code. oxlint enforces what it can (`packages/ui/lint`): do not switch it off, and give a reason beside each exception.
+
+TS strict · Tailwind only, with our tokens · Kobalte behind `packages/ui` · TanStack Solid Query · packages made for Solid first. An outside package gets its
+one version in the catalog of the root `package.json`, a workspace says `catalog:`, and what can be seen comes in through `packages/ui` alone.
+
+`packages/api-client` is written by Orval. `openapi.json` is committed, `src/generated/` is not: `bun run generate` after a clone, `make client` after a change of
+the API. Each operation is one function with the name of its `operationId`: `listGroups({ page: 2 }, { signal })`.
+
+## Data
+
+- **Read** with `useApiQuery` or `useApiInfiniteQuery`, the client's functions inside `queryFn`, with its `signal`. **Write** with `useApiMutation`, inside `mutationFn`.
+  A `POST` that ends in `/preview` or `/verify` saves nothing and may be read. Import the functions by name. No `fetch`, no query cache and no client of your own outside `src/lib`.
+- `invalidates` is a function and names what has to be read again before "Saved" shows, mostly nothing: after each save all answers count as old, and what is on
+  screen is read again. `permission` blocks the save without it: hide the button on `isForbidden`, not on `isBlocked`. Go on in `onSuccess`, which does not run once the
+  page is left. One hook saves one thing at a time, so rows with a button of their own are components with their own hook.
+- **No optimistic changes.** Show `isPending`, then what the API answers. Only the player's own state, which lives on the device, changes at once.
+- **Errors** are `ApiError`: `status`, `code`, `fields` (`{field, message}`, shown under the `Field` with that `name`), `retryAfter` in seconds. Show them with `<ErrorNotice>` and
+  its `codes`. Do not write "could not save" yourself: a save without an answer may have worked, and the notice says so.
+- **The session** is that of the app (`src/lib`). Nobody else calls `setAccessToken` or `restoreSession`. The token stays in memory, never in storage.
+
+## The web app
+
+- **Public pages are rendered on the server without knowing who asks**: one page for everybody, so that it can be cached. What belongs to a person, the clock, the width and
+  what is stored come in `onSettled`, and must not differ in the first drawing. Load parts with `lazy()`.
+- One `QueryClient` for each request on the server, or one visitor gets the answers of another.
+- **The player lives outside the router** and is made once. No page, sign-in, change of language or error stops it. Only `packages/player` starts sound (`PB-23`).
+- A guest can do everything that needs no account (`LSN-1`). What is kept on the device has a key that begins with `qp.web.`.
+
+## Forms
+
+- `Form`, `Field` and `SubmitButton` from `@qp/ui/form`, with `record`. `Field` takes `defaultValue`, never `value`. A search or filter outside a form has `autocomplete="off"`;
+  only signing in and up let the browser fill in.
+- A note is `Note` from `@qp/ui/feedback`, never a line by hand. Which message when: `docs/DESIGN.md` 8.
+
+## Text and direction
+
+- **Text goes through `t()`**, with keys in `*.en.ts` and the same keys in each language. The lint rule follows a constant only within its file, so an exported table of labels
+  holds keys, not words. Numbers, dates and plurals come from `createFormatters`.
+- **Languages change while the page is open.** Read words where they are shown (in JSX, a memo, a getter), do not take them once.
+- **Start and end, never left and right** (`LOC-3`): `ms-`, `pe-`, `start-`, `text-start`. `<html>` has `lang` and `dir={directionOf(locale)}`, and `UiProvider` the same `locale`, because
+  Kobalte takes the direction from there. What may run the other way stands in `<bdi>`; text in another language has its `lang`.
+- **A verse is shown as it came** (`CMP-6`): the class `verse`, `lang="ar"`, one element, not cut or changed. A translation is `meaning` with its own `lang` and `dir`, and the
+  translator's name directly under it (`CMP-7`).
+
+## Where things are
+
+- An area is `src/modules/<module>/<area>/`. It imports from itself, `~/lib` and `~/components`, never from another area.
+- What every page loads is small: routes, menu entries and their names. The texts of a page are in its own `messages.en.ts`.
+
+## Checks
+
+- `bun run typecheck`, `lint` and `test` in the workspace you touched. Lint has no warnings: a finding is an error, or the rule is off.
+- Test what a person sees and does, by role and name. A test that never failed proves nothing: break the code once.
+- Look at a screen on a phone and a desktop width, light and dark, with the keyboard, and in Persian.

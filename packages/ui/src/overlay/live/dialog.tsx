@@ -2,6 +2,7 @@ import * as Kobalte from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { Show, createEffect, createMemo, createSignal, flush, untrack } from "solid-js";
 
+import { isMirrored } from "../../direction";
 import { X } from "../../icons";
 import { useText } from "../../provider";
 import { useAskLeave } from "../AskLeave";
@@ -16,7 +17,7 @@ export const SCRIM =
 
 const BOX = "fixed flex flex-col bg-raised outline-none";
 
-/** Where the page keeps its navigation at the left; below that a sheet covers too much. */
+/** Where the page keeps its navigation at the side; below that a sheet covers too much. */
 const HAS_ROOM = "(width >= 64rem)";
 
 /** What of the page has to end where the sheet beside it begins, or it could not be reached. */
@@ -24,10 +25,11 @@ const ENDS_BEFORE = ".ends-before-sheet";
 
 /** Says how much of those the sheet covers, for the class in kit.css. */
 function sayCovered(box: HTMLElement): void {
-  const right =
-    document.querySelector(ENDS_BEFORE)?.parentElement?.getBoundingClientRect().right ?? 0;
+  const page = document.querySelector(ENDS_BEFORE)?.parentElement?.getBoundingClientRect();
+  // Between the edge the sheet stands at and the end of the page.
+  const free = !page ? Infinity : isMirrored(box) ? page.left : window.innerWidth - page.right;
   // Not where it is now: it is still coming in.
-  const covers = Math.max(0, right - (window.innerWidth - box.offsetWidth));
+  const covers = Math.max(0, box.offsetWidth - free);
   document.documentElement.style.setProperty("--covered", `${covers}px`);
 }
 
@@ -37,7 +39,7 @@ const SHAPES = {
   // Its own page would be too much, and a sheet at the side too narrow.
   wide: "inset-0 data-expanded:animate-rise-in data-closed:animate-rise-out md:inset-auto md:top-1/2 md:left-1/2 md:max-h-[calc(100dvh-4rem)] md:w-160 md:-translate-1/2 md:rounded-dialog md:border md:border-line md:shadow-dialog",
   sheet:
-    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-dialog border-t border-line shadow-dialog data-expanded:animate-up-in data-closed:animate-up-out md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-120 md:rounded-none md:border-t-0 md:border-l md:data-expanded:animate-side-in md:data-closed:animate-side-out",
+    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-dialog border-t border-line shadow-dialog data-expanded:animate-up-in data-closed:animate-up-out md:inset-y-0 md:end-0 md:start-auto md:max-h-none md:w-120 md:rounded-none md:border-t-0 md:border-s md:data-expanded:animate-side-in md:data-closed:animate-side-out",
 };
 
 /**
@@ -243,7 +245,7 @@ export function DialogBox(
               </Kobalte.Title>
               <Kobalte.CloseButton
                 aria-label={text.close}
-                class="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-sunken hover:text-ink md:size-9"
+                class="-me-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-sunken hover:text-ink md:size-9"
               >
                 <X />
               </Kobalte.CloseButton>

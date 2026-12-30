@@ -1,4 +1,4 @@
-/** The names of days and months in the language of the company. */
+/** The names of days and months in the language of the page. */
 
 const cache = new Map<string, Intl.DateTimeFormat>();
 
@@ -6,8 +6,9 @@ function format(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateT
   const key = locale + JSON.stringify(options);
   let found = cache.get(key);
   if (!found) {
-    // Counted in UTC, like the days themselves.
-    cache.set(key, (found = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })));
+    // Counted in UTC, like the days themselves, and in their calendar: Persian has another by itself.
+    const same = { ...options, timeZone: "UTC", calendar: "gregory" };
+    cache.set(key, (found = new Intl.DateTimeFormat(locale, same)));
   }
   return found;
 }

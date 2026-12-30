@@ -109,36 +109,36 @@ it("what is no date stays as it was typed, and is not sent", async () => {
 it("limits refuse a date and name the limit; they never make another one of it", async () => {
   const [limits, setLimits] = createSignal<{ min?: string; max?: string }>({ max: TODAY });
   const { input, enter, send, onSubmit } = form(() => (
-    <Field name="hired" label="Hired on">
+    <Field name="published" label="Published on">
       {(c) => <DateInput {...c} {...limits()} />}
     </Field>
   ));
-  enter("hired", "1/1/27");
-  expect(input("hired").value).toBe("1 Jan 2027");
+  enter("published", "1/1/27");
+  expect(input("published").value).toBe("1 Jan 2027");
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not after 23 Dec 2026."]);
+  expect(describedBy(input("published"))).toEqual(["Not after 23 Dec 2026."]);
   // The limit moves after the date was typed.
-  type(input("hired"), "5/12/26");
-  expect(await send()).toEqual({ hired: "2026-12-05" });
+  type(input("published"), "5/12/26");
+  expect(await send()).toEqual({ published: "2026-12-05" });
   setLimits({ max: "2026-12-01" });
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not after 1 Dec 2026."]);
+  expect(describedBy(input("published"))).toEqual(["Not after 1 Dec 2026."]);
   setLimits({ min: "2026-12-10" });
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not before 10 Dec 2026."]);
-  enter("hired", "1/1/50");
-  expect(input("hired").value).toBe("1 Jan 1950");
+  expect(describedBy(input("published"))).toEqual(["Not before 10 Dec 2026."]);
+  enter("published", "1/1/50");
+  expect(input("published").value).toBe("1 Jan 1950");
   // Dashes are no exception, and what was read shows in full.
-  enter("hired", "26-12-05");
-  expect(input("hired").value).toBe("26 Dec 2005");
+  enter("published", "26-12-05");
+  expect(input("published").value).toBe("26 Dec 2005");
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not before 10 Dec 2026."]);
-  enter("hired", "10-12-26");
-  expect(await send()).toEqual({ hired: "2026-12-10" });
+  expect(describedBy(input("published"))).toEqual(["Not before 10 Dec 2026."]);
+  enter("published", "10-12-26");
+  expect(await send()).toEqual({ published: "2026-12-10" });
 });
 
 it("a birth date is in the past, also when it is sent at once", async () => {
@@ -264,14 +264,7 @@ it("a date that loads later shows, but not over what was typed", async () => {
 it("the calendar opens on the date, moves by keyboard and fills in the field", async () => {
   const { $, input, named, send } = form(() => (
     <Field name="on" label="On">
-      {(c) => (
-        <DateInput
-          {...c}
-          defaultValue="2026-12-31"
-          max="2027-01-20"
-          dayTone={(d) => (d === "2027-01-01" ? { tone: "holiday", label: "New Year" } : undefined)}
-        />
-      )}
+      {(c) => <DateInput {...c} defaultValue="2026-12-31" max="2027-01-20" />}
     </Field>
   ));
   await settle();
@@ -287,9 +280,7 @@ it("the calendar opens on the date, moves by keyboard and fills in the field", a
   expect($("[role=columnheader]").getAttribute("aria-label")).toBe("Sunday");
 
   press(document.activeElement!, "ArrowRight");
-  expect(document.activeElement?.getAttribute("aria-label")).toBe(
-    "Friday 1 January 2027, New Year",
-  );
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Friday 1 January 2027");
   press(document.activeElement!, "PageDown");
   // Not past the last day that is allowed.
   expect(document.activeElement?.getAttribute("data-day")).toBe("2027-01-20");
@@ -556,7 +547,7 @@ it("a number takes no letters, and what is pasted stays as it was", async () => 
       <Field name="days" label="Days">
         {(c) => <NumberInput {...c} />}
       </Field>
-      <Field name="pay" label="Pay">
+      <Field name="plays" label="Plays">
         {(c) => <NumberInput {...c} step="0.01" />}
       </Field>
     </>
@@ -569,7 +560,7 @@ it("a number takes no letters, and what is pasted stays as it was", async () => 
   // Letters are refused from the start.
   expect(isTaken("days", "a")).toBe(false);
   await counts(input("days"));
-  for (const name of ["days", "pay"]) {
+  for (const name of ["days", "plays"]) {
     expect([..."1৫.,-\u2212/½ "].filter((key) => !isTaken(name, key))).toEqual([]);
     expect([..."aZé%@অ:"].filter((key) => isTaken(name, key))).toEqual([]);
     expect(isTaken(name, "12 days", "insertFromPaste")).toBe(true);
@@ -641,7 +632,7 @@ it("the arrows count up and down, on the steps and within the limits", async () 
       <Field name="more" label="More">
         {(c) => <NumberInput {...c} min="-1" />}
       </Field>
-      <Field name="pay" label="Pay">
+      <Field name="plays" label="Plays">
         {(c) => <NumberInput {...c} step="0.01" />}
       </Field>
     </>
@@ -668,8 +659,8 @@ it("the arrows count up and down, on the steps and within the limits", async () 
   ]);
   expect(["0", "-1"].map((n) => press("more", n, "ArrowDown"))).toEqual(["\u22121", "-1"]);
   expect(press("more", "-7", "ArrowUp")).toBe("\u22121");
-  expect(["1249999", "10.50"].map((n) => press("pay", n, "ArrowUp"))).toEqual(["1250000", "11"]);
-  expect(["10.50", "0"].map((n) => press("pay", n, "ArrowDown"))).toEqual(["10", "0"]);
+  expect(["1249999", "10.50"].map((n) => press("plays", n, "ArrowUp"))).toEqual(["1250000", "11"]);
+  expect(["10.50", "0"].map((n) => press("plays", n, "ArrowDown"))).toEqual(["10", "0"]);
 });
 
 it("two cells pasted into a number do not become one", async () => {
@@ -977,7 +968,7 @@ it("a name typed in full is a choice, but not when two have it", async () => {
 
 it("a name typed in full is a choice also when a longer one begins with it", async () => {
   const places = [
-    { value: "epz", label: "Dhaka EPZ" },
+    { value: "north", label: "Dhaka North" },
     { value: "dhk", label: "Dhaka" },
     { value: "old", label: "Old Dhaka" },
   ];
@@ -1402,15 +1393,17 @@ it("a disabled choice opens no list, asks for nothing and is sent as the record 
 });
 
 it("an answer read again into the same object changes the choice that is sent, not only its name", async () => {
-  const [record, setRecord] = createStore({ boss: { value: "7", label: "Rina", detail: "HR" } });
+  const [record, setRecord] = createStore({
+    narrator: { value: "7", label: "Rina", detail: "Editor" },
+  });
   const { input, send } = form(() => (
     <Field name="who" label="Who">
-      {(c) => <Combobox {...c} label="Who" choices={[]} defaultChoice={record.boss} />}
+      {(c) => <Combobox {...c} label="Who" choices={[]} defaultChoice={record.narrator} />}
     </Field>
   ));
   await settle();
   setRecord((r) => {
-    Object.assign(r.boss, { value: "8", label: "Karim", detail: "Sales" });
+    Object.assign(r.narrator, { value: "8", label: "Karim", detail: "Reader" });
   });
   await settle();
   expect(input("who").value).toBe("Karim");
@@ -1418,7 +1411,7 @@ it("an answer read again into the same object changes the choice that is sent, n
 });
 
 it("a choice from a list stays who it was when the list is read again into the same objects", async () => {
-  const [list, setList] = createStore([{ value: "7", label: "Rina", detail: "HR" }]);
+  const [list, setList] = createStore([{ value: "7", label: "Rina", detail: "Editor" }]);
   const { input, send } = form(() => (
     <Field name="who" label="Who">
       {(c) => <Combobox {...c} label="Who" choices={list} />}
@@ -1426,18 +1419,18 @@ it("a choice from a list stays who it was when the list is read again into the s
   ));
   await settle();
   typeIn(input("who"), "rina");
-  await until(() => expect(options()).toEqual(["RinaHR"]));
+  await until(() => expect(options()).toEqual(["RinaEditor"]));
   press(input("who"), "ArrowDown");
   await settle();
   press(input("who"), "Enter");
   await settle();
   setList((l) => {
-    Object.assign(l[0]!, { value: "8", label: "Karim", detail: "Sales" });
+    Object.assign(l[0]!, { value: "8", label: "Karim", detail: "Reader" });
   });
   await settle();
   expect(input("who").value).toBe("Rina");
-  expect(document.body.textContent).toContain("HR");
-  expect(document.body.textContent).not.toContain("Sales");
+  expect(document.body.textContent).toContain("Editor");
+  expect(document.body.textContent).not.toContain("Reader");
   expect(await send()).toEqual({ who: "7" });
 });
 
@@ -1663,7 +1656,7 @@ it("Escape closes the list in a dialog, and only the next one the dialog", async
   const [open, setOpen] = createSignal(true);
   show(() => (
     <InputProvider text={inputWords} today={TODAY}>
-      <Dialog open={open()} onOpenChange={setOpen} title="Manager">
+      <Dialog open={open()} onOpenChange={setOpen} title="Narrator">
         <Form record={{ id: "1" }} save={idle} onSubmit={() => false}>
           <Field name="who" label="Who">
             {(c) => <Combobox {...c} label="Who" choices={PEOPLE} />}

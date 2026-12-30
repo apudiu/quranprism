@@ -51,7 +51,7 @@ export function FormErrors(): JSX.Element {
                     <li>
                       <button
                         type="button"
-                        class="min-h-11 text-left underline underline-offset-2 md:min-h-7"
+                        class="min-h-11 text-start underline underline-offset-2 md:min-h-7"
                         onClick={() => form.focus(field().name)}
                       >
                         {field().label}

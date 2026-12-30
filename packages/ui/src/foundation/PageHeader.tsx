@@ -74,10 +74,10 @@ export function PageHeader(props: {
             <h1
               ref={(el) => props.headingRef?.(el)}
               tabindex="-1"
-              dir="auto"
               class="text-title leading-[1.4] break-words outline-none"
             >
-              {props.heading}
+              {/* Its own direction, but the edge of the page. */}
+              <bdi>{props.heading}</bdi>
             </h1>
             <Show when={props.meta}>
               {(meta) => <div class="mt-1 text-small text-ink-2">{meta()}</div>}
@@ -95,7 +95,7 @@ export function PageHeader(props: {
         </div>
         {/* Its place is kept, so that the heading does not wrap when it comes. */}
         <Show when={props.actions}>
-          <div class="-mr-2 ml-auto w-11 shrink-0 md:hidden">
+          <div class="-me-2 ms-auto w-11 shrink-0 md:hidden">
             <Show when={behindMore().length > 0}>
               <Menu label={text.more} icon={Ellipsis} iconOnly items={menuItems(behindMore())} />
             </Show>

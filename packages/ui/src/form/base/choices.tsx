@@ -75,14 +75,14 @@ export function Checkbox(props: {
       </label>
       <Show when={field.problem()}>
         {(problem) => (
-          <div class="pl-8">
+          <div class="ps-8">
             <Problem id={`${id}-problem`}>{problem()}</Problem>
           </div>
         )}
       </Show>
       <Show when={props.hint}>
         {(hint) => (
-          <Hint id={`${id}-hint`} class={field.problem() ? "mt-1 pl-8" : "-mt-2 pl-8 md:-mt-1"}>
+          <Hint id={`${id}-hint`} class={field.problem() ? "mt-1 ps-8" : "-mt-2 ps-8 md:-mt-1"}>
             {hint()}
           </Hint>
         )}
@@ -346,7 +346,7 @@ export function Switch(props: {
       </label>
       <Show when={props.hint}>
         {(hint) => (
-          <Hint id={`${id}-hint`} class="-mt-2 pr-16">
+          <Hint id={`${id}-hint`} class="-mt-2 pe-16">
             {hint()}
           </Hint>
         )}

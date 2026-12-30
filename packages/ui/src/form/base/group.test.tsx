@@ -7,14 +7,14 @@ import { describedBy, show, until } from "../../testing/render";
 
 const OPTIONS = [
   { value: "member", label: "Member", disabled: true },
-  { value: "admin", label: "Admin", hint: "Runs the workspace." },
-  { value: "hr", label: "HR manager" },
+  { value: "admin", label: "Admin", hint: "Changes everything." },
+  { value: "editor", label: "Editor" },
 ];
 const box = (value: string) => document.querySelector<HTMLInputElement>(`[value="${value}"]`)!;
 const send = () => document.querySelector("form")!.requestSubmit();
 
 function open(save: FormSave = { isPending: false, isBlocked: false }) {
-  const [record, setRecord] = createSignal({ id: "1", roles: ["member", "hr"] });
+  const [record, setRecord] = createSignal({ id: "1", roles: ["member", "editor"] });
   const sent = vi.fn((fields: FormData) => fields.getAll("role_ids").length > 99);
   show(() => (
     <Form record={record()} save={save} onSubmit={sent}>
@@ -32,18 +32,18 @@ function open(save: FormSave = { isPending: false, isBlocked: false }) {
 
 it("sends each that is ticked, also one that nobody may take away", async () => {
   const { sent, last } = open();
-  expect(["member", "admin", "hr"].map((v) => box(v).checked)).toEqual([true, false, true]);
+  expect(["member", "admin", "editor"].map((v) => box(v).checked)).toEqual([true, false, true]);
   box("admin").click();
   send();
   await until(() => expect(sent).toHaveBeenCalledTimes(1));
-  expect(last()).toEqual(["admin", "hr", "member"]);
+  expect(last()).toEqual(["admin", "editor", "member"]);
 });
 
 it("keeps what was ticked, and takes over what somebody else changed", async () => {
   const { sent, setRecord, last } = open();
   box("admin").click();
   setRecord({ id: "1", roles: ["member"] });
-  await until(() => expect(box("hr").checked).toBe(false));
+  await until(() => expect(box("editor").checked).toBe(false));
   expect(box("admin").checked).toBe(true);
   send();
   await until(() => expect(sent).toHaveBeenCalledTimes(1));

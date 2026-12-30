@@ -2,6 +2,8 @@
 // Contrast of the colours as tokens.css has them, by the WCAG formula.
 import { describe, expect, it } from "vitest";
 
+import { PALETTES, type Palette } from "./palettes/palettes";
+import others from "./palettes/palettes.css?raw";
 import css from "./tokens.css?raw";
 
 type Theme = Record<string, string>;
@@ -14,6 +16,24 @@ const darkAt = css.indexOf("@media (prefers-color-scheme: dark)");
 const chosenAt = css.indexOf("@media screen");
 const light = read(css.slice(0, darkAt));
 const dark = { ...light, ...read(css.slice(darkAt, chosenAt)) };
+
+/** What a palette changes: in the light, when the device is dark, and when a person chose it. */
+function changes(palette: Palette): Theme[] {
+  if (palette === "green") return [{}, {}, {}];
+  const rule = `:root[data-palette="${palette}"]`;
+  return ["", ':not([data-theme="light"])', '[data-theme="dark"]'].map((more) => {
+    const at = others.indexOf(`${rule}${more} {`);
+    if (at < 0) throw new Error(`no rule ${rule}${more}`);
+    return read(others.slice(at, others.indexOf("}", at)));
+  });
+}
+const themes = PALETTES.flatMap((palette): [string, Theme][] => {
+  const [inLight, inDark] = changes(palette);
+  return [
+    [`${palette}, light`, { ...light, ...inLight }],
+    [`${palette}, dark`, { ...dark, ...inDark }],
+  ];
+});
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -65,10 +85,7 @@ const pairs: [string, string, number][] = [
   ["page", "ink", TEXT],
 ];
 
-describe.each([
-  ["light", light],
-  ["dark", dark],
-])("the %s theme", (_, theme) => {
+describe.each(themes)("%s", (_, theme) => {
   it.each(pairs)("%s can be read on %s", (front, back, least) => {
     expect(contrast(theme, front, back)).toBeGreaterThanOrEqual(least);
   });
@@ -94,4 +111,22 @@ it("is as dark by choice as by the device", () => {
     css.slice(from, css.indexOf("}", from)).match(/--.*;/g) ?? [];
   expect(inside(chosenAt).length).toBeGreaterThan(20);
   expect(inside(chosenAt)).toEqual(inside(darkAt));
+});
+
+it.each(PALETTES.filter((palette) => palette !== "green"))(
+  "%s changes the same colours in the light and in the dark, chosen or not",
+  (palette) => {
+    const [inLight, inDark, chosen] = changes(palette);
+    expect(Object.keys(inLight!).length).toBeGreaterThan(10);
+    expect(Object.keys(inDark!)).toEqual(Object.keys(inLight!));
+    expect(chosen).toEqual(inDark);
+    // Only what the first palette has, and never what means something: yellow and red.
+    expect(Object.keys(inLight!).filter((name) => !(name in light))).toEqual([]);
+    expect(Object.keys(inLight!).filter((name) => /attn|danger/.test(name))).toEqual([]);
+  },
+);
+
+it("knows every palette of the style sheet", () => {
+  const named = [...others.matchAll(/data-palette="(\w+)"/g)].map(([, name]) => name);
+  expect(["green", ...new Set(named)]).toEqual([...PALETTES]);
 });

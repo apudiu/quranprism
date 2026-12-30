@@ -9,7 +9,7 @@ import { TypedInput, type ControlProps } from "./TypedInput";
 /**
  * Days, hours or a percentage, inside a Field. A decimal string all the way, and
  * never changed to fit: 1.25 days in steps of 0.5 is said to be wrong, not
- * rounded. readNumber takes it from the sent form. Money has its own input.
+ * rounded. readNumber takes it from the sent form.
  */
 export function NumberInput(
   props: ControlProps & {
@@ -88,7 +88,7 @@ export function NumberInput(
     get end() {
       return (
         <Show when={props.unit}>
-          <span id={unit} class="flex shrink-0 items-center pr-3 text-small text-ink-3">
+          <span id={unit} class="flex shrink-0 items-center pe-3 text-small text-ink-3">
             {props.unit}
           </span>
         </Show>

@@ -9,9 +9,9 @@ export type NoteTone = "info" | "success" | "attn" | "danger";
 // The one place for these lines: the rule qp/no-bare-note sends everybody here.
 /* oxlint-disable qp/no-bare-note */
 const LOOK: Record<NoteTone, { box: string; icon: Icon; ink: string }> = {
-  info: { box: "border-l-2 border-line pl-3", icon: Info, ink: "text-ink-3" },
-  success: { box: "border-l-2 border-brand pl-3", icon: CircleCheck, ink: "text-brand" },
-  attn: { box: "border-l-2 border-attn pl-3", icon: TriangleAlert, ink: "text-attn" },
+  info: { box: "border-s-2 border-line ps-3", icon: Info, ink: "text-ink-3" },
+  success: { box: "border-s-2 border-brand ps-3", icon: CircleCheck, ink: "text-brand" },
+  attn: { box: "border-s-2 border-attn ps-3", icon: TriangleAlert, ink: "text-attn" },
   danger: {
     box: "rounded-control bg-danger-soft px-4 py-3",
     icon: CircleAlert,
@@ -31,7 +31,7 @@ export function Note(props: {
   tone: NoteTone | undefined;
   /** The space around it, and the size of its text. */
   class?: JSX.ClassValue;
-  /** Its content is more than sentences, such as a row with an amount at its end. */
+  /** Its content is more than sentences, such as a row with a button at its end. */
   wide?: boolean;
   role?: "alert" | "status" | "group";
   id?: string;

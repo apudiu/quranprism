@@ -41,9 +41,7 @@ export const operations = operationsOf(DESCRIPTION);
 function wrapper(node) {
   for (let n = node; n.parent; n = n.parent) {
     const { parent } = n;
-    // Only its value: a name before the colon is no call.
-    if (parent.type !== "Property" || parent.value !== n) continue;
-    if (parent.parent.type !== "ObjectExpression" || parent.computed) continue;
+    if (parent.type !== "Property" || parent.computed) continue;
     const name = parent.key.type === "Literal" ? parent.key.value : parent.key.name;
     if (name === "queryFn" || name === "mutationFn") return name;
   }

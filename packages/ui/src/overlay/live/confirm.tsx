@@ -41,7 +41,7 @@ export function ConfirmBox(
 
   /**
    * The same one as long as the box is there. Its title may change while it is
-   * open, "Lock 3 payslips?", and what was typed or sent has to survive that.
+   * open, "Publish 3 recordings?", and what was typed or sent has to survive that.
    */
   const question = newRecord("question", String(++questions));
   const isOpen = createMemo(() => props.open);

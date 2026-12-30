@@ -22,7 +22,7 @@ import { useDataText } from "./settings";
 
 export interface Filter {
   id: string;
-  /** "Department" */
+  /** "Language" */
   label: string;
   /** What it is set to; undefined when it lets everything through. */
   value: string | undefined;
@@ -31,7 +31,7 @@ export interface Filter {
    * away: one that a link from another page has set.
    */
   options?: Option[];
-  /** The option that lets everything through: "All departments". */
+  /** The option that lets everything through: "All languages". */
   any?: string;
   /** What the value is called, while or where the options do not say it. */
   valueLabel?: string;
@@ -40,7 +40,7 @@ export interface Filter {
 }
 
 export interface FilterBarProps {
-  /** "Find employees" */
+  /** "Find reciters" */
   label: string;
   search?: {
     /** What is searched: "Name or code". */
@@ -166,7 +166,7 @@ export function FilterBar(props: FilterBarProps): JSX.Element {
                   type="button"
                   data-chip=""
                   aria-label={words.removeFilter(name(filter()))}
-                  class="flex min-h-11 max-w-full items-center gap-1.5 rounded-control border border-line bg-surface pr-2 pl-3 text-small hover:border-edge md:min-h-8"
+                  class="flex min-h-11 max-w-full items-center gap-1.5 rounded-control border border-line bg-surface pe-2 ps-3 text-small hover:border-edge md:min-h-8"
                   onClick={() => {
                     removed = index();
                     props.onFilter?.(filter().id, undefined);
@@ -250,7 +250,7 @@ function SearchBox(props: {
 
   return (
     <div class={[BARE_BOX, "min-w-0 grow max-md:basis-40 md:max-w-80 md:basis-64"]}>
-      <span class="pointer-events-none flex items-center pl-3 text-ink-3">
+      <span class="pointer-events-none flex items-center ps-3 text-ink-3">
         <Search />
       </span>
       <input

@@ -75,11 +75,11 @@ const columns: Column<Person>[] = [
   { id: "id", header: "Code", phone: "side", align: "end", cell: (row) => row().id },
 ];
 const list = {
-  label: "Employees",
+  label: "Reciters",
   columns,
   rowKey: (p: Person) => p.id,
   rowName: (p: Person) => p.name,
-  selection: { keys: new Set<string>(), onChange: nothing, actions: () => "Approve" },
+  selection: { keys: new Set<string>(), onChange: nothing, actions: () => "Publish" },
 };
 const idle = { isPending: false, isBlocked: true, error: null };
 const options = [{ value: "a", label: "A" }];
@@ -89,10 +89,10 @@ const parts: Record<string, () => JSX.Element> = {
     <>
       <PageHeader
         heading="December 2026"
-        back={{ href: "/", label: "Pay runs" }}
+        back={{ href: "/", label: "Reciters" }}
         actions={[{ label: "Lock", icon: Bell }, { label: "Delete" }]}
       />
-      <Section title="Pay">
+      <Section title="Plays">
         <DefinitionList>
           <Definition label="Net">{undefined}</Definition>
           <Definition label="Owner">
@@ -105,7 +105,7 @@ const parts: Record<string, () => JSX.Element> = {
       <DateText value="2026-12-05" />
       <TimeText value="2026-12-05T03:00:00Z" />
       <PersonName name="Rina" />
-      <TabLinks label="Employee" items={[{ label: "Pay", href: "/" }]} current="/" />
+      <TabLinks label="Reciter" items={[{ label: "Plays", href: "/" }]} current="/" />
     </>
   ),
   feedback: () => (
@@ -142,7 +142,7 @@ const parts: Record<string, () => JSX.Element> = {
       <FilterBar
         label="Find"
         search={{ label: "Name", value: "", onSearch: nothing }}
-        filters={[{ id: "a", label: "Team", any: "All", options, value: "a" }]}
+        filters={[{ id: "a", label: "Language", any: "All", options, value: "a" }]}
         onClear={nothing}
       />
       <DataTable {...list} rows={[{ id: "1", name: "Rina" }]} />
@@ -245,7 +245,7 @@ it("the server sends the names of the columns and places for eight rows", () => 
       <DataTable {...list} rows={undefined} />
     </DataProvider>
   ));
-  expect(sent).toMatch(/<caption[^>]*>Employees/);
+  expect(sent).toMatch(/<caption[^>]*>Reciters/);
   expect(sent).toContain("Code");
   expect(sent.split("<tbody")[1]!.match(/<tr/g)).toHaveLength(8);
   expect(sent).toContain('aria-busy="true"');
