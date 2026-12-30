@@ -17,6 +17,10 @@ const problems = async (code, rules = {}, file = "src/modules/catalog/Page.tsx")
 it.each([
   ["a page only the browser renders", `import { clientOnly } from "@solidjs/web"; clientOnly(f);`],
   ["what sets the token", `import { setAccessToken as s } from "@qp/api-client"; s("x");`],
+  [
+    "what says where the API is",
+    `import { configure } from "@qp/api-client"; configure({ baseUrl: "/x" });`,
+  ],
   ["what renews the session", `import { restoreSession } from "@qp/api-client"; restoreSession();`],
   ["solid-query's hooks", `import { useQuery } from "@tanstack/solid-query"; useQuery();`],
   ["the cache", `import { useQueryClient } from "@tanstack/solid-query"; useQueryClient();`],
@@ -248,4 +252,8 @@ it.each([
 
 it("every screen turns with the direction of the page", async () => {
   expect(await problems(`<p class="ml-4 text-start" />`)).toEqual(["qp/logical-sides"]);
+});
+
+it("no screen has a look of its own", async () => {
+  expect(await problems(`<p class="text-[13px] text-small" />`)).toEqual(["qp/own-look"]);
 });
