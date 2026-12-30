@@ -40,3 +40,11 @@ rule), high (data or addresses).
 | S29 | An address that is taken | Sign-up says so. Reset and sending the link again never do | The form is useless otherwise; the PRD asks for silence only on reset | low |
 | S30 | Terms, privacy and age | One box, stored as three consents with the version of the text and the time | `PRV-18`, S13 | low |
 | S31 | IP addresses | None in sessions or attempts to sign in | `PRV-16` | low |
+| S32 | Which text a recording was read from | Every upload names it and how we know. A publisher's recording without that statement is taken only for Surahs whose words are the same in every version of the text since it was recorded | Otherwise text and voice may differ and nobody would notice (`REC-15`). **It makes the demo smaller: some Surahs of a language may be missing** | middle |
+| S33 | Added words that a narrator does not read | Shown, and marked as not read | `TRA-12`, `REC-14` | low |
+| S34 | Loudness | Voices are only turned down, to −20 LUFS, never up. On an iPhone nothing is evened out and the volume of a language cannot be set, until the test of OQ-20 | A web page on an iPhone cannot set the volume of a sound (`PB-28`, `PB-17`) | middle |
+| S35 | How fast something withdrawn is gone | Within five minutes everywhere, at once in the API | Caches make the service fast on slow connections | low |
+| S36 | Blocked countries when the country is unknown | Counts as blocked, for what has a block at all | `SRC-8`: the careful side | low |
+| S37 | A text version that changes while somebody listens | The Surah goes on in the version it began with. If its files are gone, that language is left out for the rest of the Surah, with a notice | Never two versions in one Surah (`CMP-3`) | low |
+| S38 | Translation text and search engines | Pages for search engines hold the Arabic, names and numbers, no translation text; that comes with the audio | So that no cached page shows a text that is blocked, withdrawn or another version. It costs some visitors from searches | middle |
+| S39 | A Source that declines | One command deletes its texts and recordings for good, and leaves a line in the audit log | `SRC-19`, and terms of providers | low |

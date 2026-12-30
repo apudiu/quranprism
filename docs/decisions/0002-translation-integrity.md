@@ -1,7 +1,7 @@
 # ADR-0002: Bind every recording to a frozen text version
 
 Date: 2026-12-31
-Status: accepted
+Status: accepted, made more exact on 2026-12-31 after the plan of v1 was attacked
 
 ## Context
 
@@ -35,9 +35,9 @@ edition ─< reciter ─< audio_file >──────────────
 - `edition`: source, title, year, ISBN, reviser, numbering scheme.
 - `text_version`: upstream version, retrieved_at, original file kept in object storage, `sha256`. Rows are insert-only.
 - `segment`: `(text_version, surah, ayah_from, ayah_to)`, `raw`, `structured` (translation, added words, note references), `footnotes`, `spoken`, `raw_sha256`, `spoken_sha256`. An exclusion constraint prevents overlaps; the publish check proves full coverage.
-- `audio_file`: `(reciter, surah, ayah_from, ayah_to)`, `spoken_sha256`, `kind` (hosted or streamed), URL or object key, content hash, duration, loudness. Insert-only; one row is current.
+- `audio_file`: `(reciter, surah, ayah_from, ayah_to)`, `spoken_sha256`, `kind` (hosted or streamed), URL or object key, content hash, duration, loudness, and which text version was read and how we know. Insert-only; one row is current for each range **and spoken text**, so that recordings of two text versions can stand beside each other.
 
-**Matching rule.** A Surah is playable for a Reciter on a text version when every segment has a current audio file with the same range and the same `spoken_sha256`. So a new version that only renumbers footnotes keeps all audio, and one that rewords three verses needs three re-recordings.
+**Matching rule.** A Surah is playable for a Reciter on a text version when every segment has a current audio file with the same range and the same `spoken_sha256`. The version that is served is named once for each Reciter and Surah and changes only as a whole. A Reciter who does not read the translator's added words is matched by a fingerprint without them. So a new version that only renumbers footnotes keeps all audio, and one that rewords three verses needs three re-recordings.
 
 **Arabic.** Pinned Tanzil Uthmani v1.1 with all marks. Checksum is over the 6,236 Ayah lines, because the file footer contains the current year:
 `9cf746b2c7501b4497d5db95589b99feab1e641a04bf1856c55a74cba39ecbf3`.
