@@ -4,16 +4,13 @@
 # Dependency trees — installed inside the image, not copied from host
 node_modules/
 apps/*/node_modules/
-pkg/*/node_modules/
+packages/*/node_modules/
+packages/*/src/generated/
 
 # Build artifacts
 apps/api/bin/
 apps/api/tmp/
-apps/web/.output/
-apps/web/.solid/
 apps/web/dist/
-apps/admin/.output/
-apps/admin/.solid/
 apps/admin/dist/
 
 # Go module cache (irrelevant for Bun builds; api uses apps/api context anyway)
@@ -28,13 +25,11 @@ apps/api/vendor/
 .DS_Store
 
 # Local-only directories
-deploy/
+infra/
 docs/
+memory/
+tasks/
 
 # Docs and meta
 *.md
 LICENSE
-
-# Don't ship the production Dockerfiles into a dev build
-**/Dockerfile
-**/Dockerfile-dev

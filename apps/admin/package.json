@@ -1,31 +1,38 @@
 {
   "name": "@qp/admin",
+  "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
-    "start": "vite start",
-    "preview": "vite preview"
+    "dev": "bun --bun vite",
+    "build": "bun --bun vite build",
+    "start": "bun --bun dist/server/node.js",
+    "typecheck": "bun --bun tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
+    "test": "bun --bun vitest run"
   },
   "dependencies": {
-    "@modular-forms/solid": "catalog:main",
-    "@solidjs/router": "catalog:main",
-    "@solidjs/start": "catalog:main",
-    "@solidjs/vite-plugin-nitro-2": "catalog:main",
-    "@tanstack/solid-query": "catalog:main",
-    "@tanstack/solid-table": "catalog:main",
-    "@qp/http": "workspace:*",
+    "@qp/api-client": "workspace:*",
     "@qp/ui": "workspace:*",
-    "lucide-solid": "catalog:main",
-    "solid-js": "catalog:main",
-    "valibot": "catalog:main",
-    "vite": "catalog:main"
+    "@solidjs/meta": "catalog:",
+    "@solidjs/router": "catalog:",
+    "@solidjs/web": "catalog:",
+    "@tanstack/solid-query": "catalog:",
+    "solid-js": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "catalog:dev",
-    "tailwindcss": "catalog:dev"
-  },
-  "engines": {
-    "node": ">=24"
+    "@solidjs/diagnostics": "catalog:",
+    "@solidjs/testing-library": "catalog:",
+    "@solidjs/vite-plugin": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "filesystem-routing": "catalog:",
+    "jsdom": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

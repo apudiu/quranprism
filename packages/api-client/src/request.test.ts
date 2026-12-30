@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { ApiError } from "./error";
+import { configure, request, restoreSession, setAccessToken } from "./request";
+
+type Answer = [status: number, body?: unknown];
+interface Call {
+  url: string;
+  authorization: string | null;
+}
+
+let calls: Call[];
+let signedOut: number;
+
+/** Stands in for the API: answers by path, one answer after the other, the last one for good. */
+function api(answers: Record<string, Answer[]>): void {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    calls.push({ url, authorization: new Headers(init.headers).get("Authorization") });
+    const left = answers[url];
+    const next = left !== undefined && left.length > 1 ? left.shift() : left?.[0];
+    if (next === undefined) return Promise.reject(new Error(`unexpected: ${url}`));
+    const [status, body] = next;
+    const text = typeof body === "string" ? body : body === undefined ? null : JSON.stringify(body);
+    return Promise.resolve(new Response(text, { status }));
+  });
+}
+
+const problem = (status: number, code: string) => ({ title: "x", status, detail: "words", code });
+
+beforeEach(() => {
+  calls = [];
+  signedOut = 0;
+  setAccessToken(undefined);
+  configure({ baseUrl: "", onSignedOut: () => void signedOut++ });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test("answers with the body, and sends the token", async () => {
+  api({ "/v1/me": [[200, { id: "1" }]] });
+  setAccessToken("a");
+  expect(await request("/v1/me")).toEqual({ id: "1" });
+  expect(calls).toEqual([{ url: "/v1/me", authorization: "Bearer a" }]);
+});
+
+test("puts the address of the API in front", async () => {
+  api({ "https://api.example.com/v1/me": [[204]] });
+  configure({ baseUrl: "https://api.example.com" });
+  expect(await request("/v1/me")).toBeUndefined();
+});
+
+test("throws what the API says about the fields", async () => {
+  const body = { ...problem(422, "validation_failed"), errors: [{ field: "email", message: "m" }] };
+  api({ "/v1/auth/signup": [[422, body]] });
+  const error = await request("/v1/auth/signup", { method: "POST" }).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  expect(error).toMatchObject({
+    status: 422,
+    code: "validation_failed",
+    fields: [{ field: "email", message: "m" }],
+  });
+});
+
+test("an answer that is not from the API is an ApiError too", async () => {
+  api({ "/v1/me": [[502, "<html>Bad gateway</html>"]] });
+  await expect(request("/v1/me")).rejects.toMatchObject({ status: 502, code: "unknown" });
+});
+
+test("a token that ran out is renewed once for all who ask", async () => {
+  api({
+    "/v1/me": [[401, problem(401, "unauthorized")], [401], [200, "1"]],
+    "/v1/auth/refresh": [[200, { access_token: "b" }]],
+  });
+  setAccessToken("a");
+  expect(await Promise.all([request("/v1/me"), request("/v1/me")])).toEqual([1, 1]);
+  expect(calls.filter(({ url }) => url === "/v1/auth/refresh")).toHaveLength(1);
+  expect(calls.at(-1)?.authorization).toBe("Bearer b");
+  expect(signedOut).toBe(0);
+});
+
+test("a refused refresh ends the session, once", async () => {
+  api({
+    "/v1/me": [[401, problem(401, "unauthorized")]],
+    "/v1/auth/refresh": [[401, problem(401, "unauthorized")]],
+  });
+  setAccessToken("a");
+  await expect(request("/v1/me")).rejects.toMatchObject({ status: 401 });
+  expect(signedOut).toBe(1);
+});
+
+test("a refresh that fails for another reason keeps the session", async () => {
+  api({
+    "/v1/me": [[401, problem(401, "unauthorized")]],
+    "/v1/auth/refresh": [[503, problem(503, "unavailable")]],
+  });
+  setAccessToken("a");
+  await expect(request("/v1/me")).rejects.toMatchObject({ status: 503 });
+  expect(signedOut).toBe(0);
+});
+
+test.each(["/v1/auth/login", "/v1/me"])("a guest's 401 on %s asks for no refresh", async (path) => {
+  api({ [path]: [[401, problem(401, "invalid_credentials")]] });
+  await expect(request(path)).rejects.toMatchObject({ status: 401 });
+  expect(calls).toHaveLength(1);
+});
+
+test("at the start of an app nobody is signed out who was not signed in", async () => {
+  api({ "/v1/auth/refresh": [[401, problem(401, "unauthorized")]] });
+  expect(await restoreSession()).toBe(false);
+  expect(signedOut).toBe(0);
+});

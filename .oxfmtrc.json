@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "sortImports": false,
+  "sortTailwindcss": false,
+  "sortPackageJson": false,
+  "ignorePatterns": ["**/file-routes.d.ts", "**/generated/**", "apps/api/**", "docs/**", "**/*.md", "**/*.json", "**/*.{yml,yaml,toml,html}"]
+}

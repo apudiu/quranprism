@@ -1,9 +1,5 @@
 [install]
-exact = false
-production = false
-
-[install.cache]
-disable = false
+exact = true
 
 [run]
 bun = true

@@ -17,6 +17,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
 // Token lifetimes specific to the auth module. Refresh sessions use
@@ -72,16 +73,16 @@ func NewService(
 // Returns the created user — caller responds 202.
 func (s *Service) Signup(ctx context.Context, req SignupRequest) (*user.User, error) {
 	if !req.ToSAccepted {
-		return nil, fmt.Errorf("auth: tos must be accepted")
+		return nil, httperr.Invalid("tos_accepted", "the terms must be accepted")
 	}
 	if err := validateEmail(req.Email); err != nil {
 		return nil, err
 	}
-	if err := validatePassword(req.Password); err != nil {
+	if err := validatePassword("password", req.Password); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Name) == "" {
-		return nil, fmt.Errorf("auth: name required")
+		return nil, httperr.Invalid("name", "name required")
 	}
 
 	hash, err := HashPassword(req.Password)
@@ -167,11 +168,11 @@ func (s *Service) sendVerificationEmail(ctx context.Context, u *user.User) error
 // LoginResult is the bundle the handler needs to populate the response
 // and the refresh cookie.
 type LoginResult struct {
-	User              *user.User
-	Access            jwt.Issued
-	RefreshPlaintext  string
-	RefreshExpiresAt  time.Time
-	RefreshSessionID  uuid.UUID
+	User             *user.User
+	Access           jwt.Issued
+	RefreshPlaintext string
+	RefreshExpiresAt time.Time
+	RefreshSessionID uuid.UUID
 }
 
 // Login verifies the credentials, applies the lockout policy, and issues
@@ -263,10 +264,10 @@ func (s *Service) Login(ctx context.Context, email, password string, ip *netip.A
 
 // RefreshResult is the bundle the refresh handler returns.
 type RefreshResult struct {
-	Access            jwt.Issued
-	RefreshPlaintext  string
-	RefreshExpiresAt  time.Time
-	RefreshSessionID  uuid.UUID
+	Access           jwt.Issued
+	RefreshPlaintext string
+	RefreshExpiresAt time.Time
+	RefreshSessionID uuid.UUID
 }
 
 // Refresh rotates the supplied refresh token: old session is revoked, a
@@ -360,7 +361,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 // revokes every refresh session for the user (re-login required
 // everywhere).
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
-	if err := validatePassword(newPassword); err != nil {
+	if err := validatePassword("new_password", newPassword); err != nil {
 		return err
 	}
 	userID, err := s.repo.ConsumeResetToken(ctx, token)
@@ -382,7 +383,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 // logged in. The current session is preserved by passing currentSessionID;
 // pass uuid.Nil to revoke every session.
 func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, current, newPassword string, currentSessionID uuid.UUID) error {
-	if err := validatePassword(newPassword); err != nil {
+	if err := validatePassword("new_password", newPassword); err != nil {
 		return err
 	}
 	row, err := s.users.GetCredentialsByID(ctx, userID)
@@ -424,17 +425,18 @@ func normaliseEmail(s string) string {
 func validateEmail(s string) error {
 	s = strings.TrimSpace(s)
 	if s == "" || !strings.Contains(s, "@") || len(s) > 320 {
-		return fmt.Errorf("auth: invalid email")
+		return httperr.Invalid("email", "invalid email")
 	}
 	return nil
 }
 
-func validatePassword(s string) error {
+// validatePassword names the field, which is not the same in every form.
+func validatePassword(field, s string) error {
 	if len(s) < 12 {
-		return fmt.Errorf("auth: password must be at least 12 characters")
+		return httperr.Invalid(field, "password must be at least 12 characters")
 	}
 	if len(s) > 256 {
-		return fmt.Errorf("auth: password too long")
+		return httperr.Invalid(field, "password too long")
 	}
 	return nil
 }

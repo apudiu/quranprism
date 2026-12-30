@@ -7,6 +7,7 @@ import (
 	"go.uber.org/fx"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -23,6 +24,8 @@ var Module = fx.Module("acl",
 			func(h *Handler) router.Registrar { return h },
 			fx.ResultTags(`group:"routes"`),
 		),
+		// What middleware.Guard asks for permissions.
+		func(s *Service) httpmw.PermissionLister { return s },
 	),
 	fx.Invoke(runSeedOnStart),
 )

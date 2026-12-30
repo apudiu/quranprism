@@ -1,0 +1,23 @@
+{
+  "name": "@qp/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "bun --bun orval",
+    "typecheck": "bun --bun tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
+    "test": "bun --bun vitest run"
+  },
+  "devDependencies": {
+    "@qp/ui": "workspace:*",
+    "orval": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

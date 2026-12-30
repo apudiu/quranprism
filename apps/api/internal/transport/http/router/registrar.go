@@ -1,14 +1,13 @@
-// Package router holds tiny leaf types shared between domain modules and
-// the app composition root. The split exists to break the import cycle
-// "app imports modules; modules need RouteRegistrar" — neither side
-// should depend on the other directly.
+// Package router holds the contract between domain modules and the app that
+// composes them. It is a leaf, because the app imports the modules and they
+// cannot import it back.
 package router
 
-import "github.com/go-chi/chi/v5"
+import "github.com/danielgtaylor/huma/v2"
 
-// Registrar is the contract every domain module's HTTP handler
-// implements. The handler receives a router scope and mounts its
-// endpoints — usually under a versioned prefix like `r.Route("/v1/...", ...)`.
+// Registrar is what the HTTP handler of every domain module implements. It
+// registers its operations, each through a middleware.Guard, which says who may
+// call it.
 type Registrar interface {
-	RegisterRoutes(r chi.Router)
+	Register(api huma.API)
 }

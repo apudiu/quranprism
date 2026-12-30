@@ -29,12 +29,21 @@ type AppConfig struct {
 	BaseURL string `env:"APP_BASE_URL" envDefault:"http://localhost:3002"`
 }
 
+// Origins are the browser origins that may call the API: the web app, and the
+// others that CORS_ORIGINS names, such as the admin app.
+func (c Config) Origins() []string { return append([]string{c.App.BaseURL}, c.HTTP.CORSOrigins...) }
+
 // IsProduction returns true when the app is running in the production
 // environment. Drives logger format, cookie Secure flag, etc.
 func (a AppConfig) IsProduction() bool { return a.Env == "production" }
 
 type HTTPConfig struct {
 	Port int `env:"PORT" envDefault:"3000"`
+	// CORSOrigins are origins besides APP_BASE_URL, separated by commas.
+	CORSOrigins []string `env:"CORS_ORIGINS" envSeparator:","`
+	// ClientIPHeader is the header in which the proxy in front puts the address of
+	// the caller. Only for a proxy that overwrites it; see middleware.RecordClient.
+	ClientIPHeader string `env:"CLIENT_IP_HEADER"`
 }
 
 type DBConfig struct {

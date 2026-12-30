@@ -14,8 +14,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 EXPOSE 8000
 
-# --watch prd / --watch tasks: both are surfaced through symlinks (docs/prd,
-# docs/tasks) whose real sources live at repo root; mkdocs won't follow symlinks,
-# so watch the real dirs for live-reload. Run from /docs (repo root, bind-mounted)
-# where mkdocs.yml lives.
-CMD ["mkdocs", "serve", "--dev-addr", "0.0.0.0:8000", "--watch", "prd", "--watch", "tasks"]
+# tasks/ comes in through a link, which mkdocs does not follow when it watches for changes.
+CMD ["mkdocs", "serve", "--dev-addr", "0.0.0.0:8000", "--watch", "tasks"]

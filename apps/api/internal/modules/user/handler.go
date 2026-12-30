@@ -1,112 +1,103 @@
 package user
 
 import (
-	"encoding/json"
-	"log/slog"
+	"context"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
+	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/apudiu/quranprism/api/internal/platform/jwt"
-	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
-	"github.com/apudiu/quranprism/api/internal/transport/http/response"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
-// Handler owns the /v1/me surface (account self-service). The /v1/auth
-// surface lives in the auth module.
+// Handler owns /v1/me, where people manage their own account. /v1/auth
+// belongs to the auth module.
 type Handler struct {
-	svc *Service
-	jwt *jwt.Service
-	log *slog.Logger
+	svc   *Service
+	guard *httpmw.Guard
 }
 
-// NewHandler is the constructor wired into fx.
-func NewHandler(svc *Service, jwtSvc *jwt.Service, log *slog.Logger) *Handler {
-	return &Handler{svc: svc, jwt: jwtSvc, log: log.With("module", "user")}
+// NewHandler is the fx constructor.
+func NewHandler(svc *Service, guard *httpmw.Guard) *Handler {
+	return &Handler{svc: svc, guard: guard}
 }
 
-// RegisterRoutes satisfies app.RouteRegistrar. Every endpoint here sits
-// behind AuthRequired — the user is always the authenticated principal.
-func (h *Handler) RegisterRoutes(r chi.Router) {
-	r.Route("/v1/me", func(r chi.Router) {
-		r.Use(httpmw.AuthRequired(h.jwt, h.log))
-
-		r.Get("/", h.get)
-		r.Patch("/", h.update)
-		r.Delete("/", h.requestDeletion)
-		r.Post("/data-export", h.requestDataExport)
-	})
-}
-
-// Compile-time check that *Handler satisfies router.Registrar.
 var _ router.Registrar = (*Handler)(nil)
 
-func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(httpmw.MustIdentity(r.Context()).UserID)
-	if err != nil {
-		httperr.Write(w, h.log, httperr.Unauthorized())
-		return
-	}
-	me, err := h.svc.Me(r.Context(), id)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, me)
+// Register satisfies router.Registrar.
+func (h *Handler) Register(api huma.API) {
+	tags := []string{"me"}
+	huma.Register(api, h.guard.SignedIn(huma.Operation{
+		OperationID: "get-me", Method: http.MethodGet, Path: "/v1/me",
+		Summary: "The signed-in user", Tags: tags,
+	}), h.get)
+	huma.Register(api, h.guard.SignedIn(huma.Operation{
+		OperationID: "update-me", Method: http.MethodPatch, Path: "/v1/me",
+		Summary: "Change name or picture", Tags: tags,
+	}), h.update)
+	huma.Register(api, h.guard.SignedIn(huma.Operation{
+		OperationID: "delete-me", Method: http.MethodDelete, Path: "/v1/me",
+		Summary: "Ask for the account to be deleted", Tags: tags, DefaultStatus: http.StatusAccepted,
+	}), h.requestDeletion)
+	huma.Register(api, h.guard.SignedIn(huma.Operation{
+		OperationID: "request-data-export", Method: http.MethodPost, Path: "/v1/me/data-export",
+		Summary: "Ask for a copy of all own data", Tags: tags, DefaultStatus: http.StatusAccepted,
+	}), h.requestDataExport)
 }
 
-func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(httpmw.MustIdentity(r.Context()).UserID)
+type meOutput struct{ Body MeView }
+
+func (h *Handler) get(ctx context.Context, _ *struct{}) (*meOutput, error) {
+	id, err := httpmw.UserID(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, httperr.Unauthorized())
-		return
+		return nil, err
 	}
-	var req UpdateProfileRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httperr.Write(w, h.log, httperr.BadRequest("malformed body"))
-		return
-	}
-	updated, err := h.svc.UpdateProfile(r.Context(), id, req.Name, req.AvatarURL)
+	me, err := h.svc.Me(ctx, id)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	response.JSON(w, http.StatusOK, updated)
+	return &meOutput{Body: *me}, nil
 }
 
-// requestDeletion stamps deletion_requested_at, kicking off the PRV-4
-// 30-day grace window. The cron worker hard-deletes when the window
-// closes; a successful login inside the window cancels it.
-func (h *Handler) requestDeletion(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(httpmw.MustIdentity(r.Context()).UserID)
+type updateMeInput struct{ Body UpdateProfileRequest }
+
+type userOutput struct{ Body User }
+
+func (h *Handler) update(ctx context.Context, in *updateMeInput) (*userOutput, error) {
+	id, err := httpmw.UserID(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, httperr.Unauthorized())
-		return
+		return nil, err
 	}
-	if err := h.svc.StartDeletionGrace(r.Context(), id); err != nil {
-		httperr.Write(w, h.log, err)
-		return
+	updated, err := h.svc.UpdateProfile(ctx, id, in.Body.Name, in.Body.AvatarURL)
+	if err != nil {
+		return nil, err
 	}
-	response.JSON(w, http.StatusAccepted, map[string]any{
-		"status":     "deletion_requested",
-		"grace_days": 30,
-	})
+	return &userOutput{Body: *updated}, nil
 }
 
-// requestDataExport is the PRV-1 entry point. v1 just acknowledges the
-// request; the River worker job that actually builds the export archive
-// and sends the link by email lands in a later task.
-func (h *Handler) requestDataExport(w http.ResponseWriter, r *http.Request) {
-	// id is validated to keep the contract honest, even though the job
-	// isn't wired yet — the queue.Insert call lands here next.
-	if _, err := uuid.Parse(httpmw.MustIdentity(r.Context()).UserID); err != nil {
-		httperr.Write(w, h.log, httperr.Unauthorized())
-		return
+type deletionOutput struct{ Body DeletionResponse }
+
+// requestDeletion stamps deletion_requested_at, which starts the 30 days of
+// PRV-4. The cron worker deletes the row when they are over; signing in before
+// that cancels it.
+func (h *Handler) requestDeletion(ctx context.Context, _ *struct{}) (*deletionOutput, error) {
+	id, err := httpmw.UserID(ctx)
+	if err != nil {
+		return nil, err
 	}
-	response.JSON(w, http.StatusAccepted, map[string]any{
-		"status": "queued",
-	})
+	if err := h.svc.StartDeletionGrace(ctx, id); err != nil {
+		return nil, err
+	}
+	return &deletionOutput{Body: DeletionResponse{Status: "deletion_requested", GraceDays: 30}}, nil
+}
+
+type dataExportOutput struct{ Body DataExportResponse }
+
+// requestDataExport is the entry point of PRV-1. For now it only acknowledges:
+// the River job that builds the archive comes with a later task.
+func (h *Handler) requestDataExport(ctx context.Context, _ *struct{}) (*dataExportOutput, error) {
+	if _, err := httpmw.UserID(ctx); err != nil {
+		return nil, err
+	}
+	return &dataExportOutput{Body: DataExportResponse{Status: "queued"}}, nil
 }

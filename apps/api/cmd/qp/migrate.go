@@ -58,6 +58,33 @@ func newMigrateStatusCmd() *cobra.Command {
 	}
 }
 
+func newMigrateFreshCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "migrate:fresh",
+		Short: "Drop every table and apply all migrations (development only, destroys the data)",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := onlyInDevelopment(os.Getenv("APP_ENV")); err != nil {
+				return err
+			}
+			return withGoose(func(db *sql.DB) error {
+				// River's tables lie in the same schema and go too: run migrate:queue after this.
+				if _, err := db.ExecContext(cmd.Context(), "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+					return fmt.Errorf("drop schema: %w", err)
+				}
+				return goose.Up(db, "migrations")
+			})
+		},
+	}
+}
+
+// onlyInDevelopment wants it said: an environment that was forgotten may be production.
+func onlyInDevelopment(env string) error {
+	if env != "development" {
+		return fmt.Errorf("refused: APP_ENV is %q, and this destroys the data (only in \"development\")", env)
+	}
+	return nil
+}
+
 func newMigrateQueueCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate:queue",

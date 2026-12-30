@@ -9,6 +9,10 @@ nav:
   - Engineering:
       - Architecture: architecture.md
       - Database schema: database-schema.md
+      - Running it: RUNNING.md
+      - Design system: DESIGN.md
+      - Reviews: REVIEWS.md
+      - Big work: BIG-WORK.md
       - Decisions: decisions
       - Research: research
   - Legal:

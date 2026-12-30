@@ -1,219 +1,218 @@
 name: qp
 
-# Each app workspace owns its own env files (.env.dev / .env.stg /
-# .env.live). Compose is dev-only, so it hard-wires .env.dev per
-# service. The postgres service shares apps/api/.env.dev because the
-# api's DATABASE_URL encodes the same credentials — keeping them in
-# one place avoids a drift class entirely.
+# Development only. Every app owns its settings in apps/<name>/.env.dev. Set here is only
+# what follows from the ports of this machine (.env, see .env.example).
+
+x-api: &api
+  build:
+    context: ./apps/api
+    dockerfile: ../../infra/docker/api-dev.Dockerfile
+  env_file:
+    - ./apps/api/.env.dev
+  environment:
+    APP_BASE_URL: "http://localhost:${WEB_PORT:-3002}"
+    CORS_ORIGINS: "http://localhost:${ADMIN_PORT:-3001}"
+  volumes:
+    - ./apps/api:/src
+    - gomodcache:/go/pkg/mod
+    - gobuildcache:/root/.cache/go-build
 
 services:
   postgres:
-    image: postgres:18.3-alpine
-    container_name: qp-postgres
+    image: postgres:18.7-alpine
     restart: unless-stopped
+    # Shared with the API, whose DATABASE_URL names the same user and password.
     env_file:
       - ./apps/api/.env.dev
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
+      # From 18 on the image keeps its data in a folder for the version: mount the one above.
       - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qp -d qp"]
       interval: 5s
       timeout: 5s
-      retries: 5
-    # noinspection ComposeUnknownKeys
-    attach: false
+      retries: 10
 
   redis:
-    image: redis:7.4-alpine
-    container_name: qp-redis
+    image: redis:8.12-alpine
     restart: unless-stopped
-    # appendonly keeps cache + rate-limit counters across restarts during dev so
-    # we don't lose lockout windows mid-debug. Prod will run with its own policy.
+    # Keeps the counters of failed sign-ins across a restart.
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
-      retries: 5
-    # noinspection ComposeUnknownKeys
-    attach: false
+      retries: 10
 
   nats:
-    image: nats:2.10-alpine
-    container_name: qp-nats
+    image: nats:2.15-alpine
     restart: unless-stopped
-    # `-c` mounts our dev config (JetStream + WebSocket gateway enabled).
     command: ["-c", "/etc/nats/nats.conf"]
     ports:
-      - "4222:4222"   # clients
-      - "8222:8222"   # monitoring
-      - "8080:8080"   # browser WebSocket gateway
+      - "${NATS_PORT:-4222}:4222"
+      - "${NATS_MONITOR_PORT:-8222}:8222"
+      - "${NATS_WS_PORT:-8080}:8080"
     volumes:
-      - ./deploy/nats/dev.conf:/etc/nats/nats.conf:ro
+      - ./infra/nats/dev.conf:/etc/nats/nats.conf:ro
       - nats_data:/data
     healthcheck:
-      # /healthz returns 200 once the server (and JetStream, with ?js-enabled-only=true) is ready.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8222/healthz || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8222/healthz || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 5
-    # noinspection ComposeUnknownKeys
-    attach: false
+      retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.20
-    container_name: qp-mailpit
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     ports:
-      - "1025:1025"   # SMTP — what the api Mailer connects to in dev
-      - "8025:8025"   # web inbox — http://localhost:8025 to read captured mails
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8025/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8025/ || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 5
-    # noinspection ComposeUnknownKeys
-    attach: false
+      retries: 10
 
-  api:
+  # Makes the node_modules folders first, so that they belong to the user of this machine.
+  # Docker would make them as root, and the next `bun install` here would fail.
+  # The folder .bun keeps that install from taking the modules away from running containers.
+  init-deps:
+    image: alpine:3.25
+    restart: "no"
+    volumes:
+      - .:/repo
+    command:
+      - sh
+      - -c
+      - >
+        mkdir -p /repo/node_modules/.bun /repo/apps/web/node_modules /repo/apps/admin/node_modules
+        /repo/packages/api-client/node_modules /repo/packages/ui/node_modules &&
+        chown "$$(stat -c %u /repo):$$(stat -c %g /repo)"
+        /repo/node_modules /repo/node_modules/.bun /repo/apps/web/node_modules /repo/apps/admin/node_modules
+        /repo/packages/api-client/node_modules /repo/packages/ui/node_modules
+
+  # The generated client is not in git. Made once here and not by each app: two containers
+  # writing the same files is a race.
+  gen-client:
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile-dev
-    container_name: qp-api
-    restart: unless-stopped
+      context: .
+      dockerfile: infra/docker/bun-dev.Dockerfile
+    restart: "no"
+    depends_on:
+      init-deps:
+        condition: service_completed_successfully
+    working_dir: /app
+    # The user of this machine owns the result, or `make client` could not replace it.
+    command:
+      - sh
+      - -c
+      - >
+        bun run generate &&
+        chown -R "$$(stat -c %u:%g /app)" /app/packages/api-client/src/generated
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/admin/node_modules
+      - /app/packages/api-client/node_modules
+      - /app/packages/ui/node_modules
+
+  # A step of its own that has to end first. The API never migrates when it starts.
+  migrate:
+    <<: *api
+    restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
+    command: ["sh", "-c", "go run ./cmd/qp migrate:up && go run ./cmd/qp migrate:queue"]
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       nats:
         condition: service_healthy
       mailpit:
         condition: service_healthy
-    env_file:
-      - ./apps/api/.env.dev
     ports:
-      - "3000:3000"
-    volumes:
-      - ./apps/api:/src
-      - go_mod_cache:/go/pkg/mod
-      - go_build_cache:/root/.cache/go-build
+      - "${API_PORT:-3000}:3000"
     healthcheck:
-      # busybox wget (golang-alpine) hits the chi /hc route.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/hc || exit 1"]
+      # 127.0.0.1, because busybox takes localhost for ::1.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/hc || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
-      start_period: 40s   # air compiles the binary on first boot
-
-  # Pre-create the node_modules mountpoints owned by the host user (derived from
-  # the bind-mounted repo's owner) so the root daemon reuses them instead of
-  # creating root:root dirs that block host `bun install`. Idempotent + self-healing.
-  init-deps:
-    image: alpine:3.20
-    container_name: qp-init-deps
-    restart: "no"
-    volumes:
-      - .:/app
-    command:
-      - sh
-      - -c
-      - >
-        mkdir -p /app/node_modules /app/apps/web/node_modules /app/apps/admin/node_modules &&
-        chown "$$(stat -c %u /app):$$(stat -c %g /app)"
-        /app/node_modules /app/apps/web/node_modules /app/apps/admin/node_modules
+      start_period: 90s # the first start compiles
 
   web:
-    build:
+    build: &bun
       context: .
-      dockerfile: apps/web/Dockerfile-dev
-    container_name: qp-web
+      dockerfile: infra/docker/bun-dev.Dockerfile
+      args:
+        APP: web
     restart: unless-stopped
-    depends_on:
-      init-deps:
+    depends_on: &appdeps
+      gen-client:
         condition: service_completed_successfully
       api:
         condition: service_healthy
     env_file:
       - ./apps/web/.env.dev
+    environment:
+      VITE_USE_POLLING: "${VITE_USE_POLLING:-false}"
     ports:
-      - "3002:3002"
-    volumes:
+      - "${WEB_PORT:-3002}:3002"
+    volumes: &appvolumes
       - .:/app
-      # Anonymous volumes mask the bind-mounted host node_modules with the
-      # image's installed deps. Anonymous (not named) so `down` orphans them and
-      # the next `up --build` re-seeds from the rebuilt image — new deps just work.
-      # init-deps pre-creates these mountpoints so the host copies stay host-owned.
+      # These put the modules of the image over those of this machine. A container that is
+      # made again keeps the ones it had, so `make up` removes it with its volumes first.
       - /app/node_modules
       - /app/apps/web/node_modules
-    healthcheck:
-      # busybox wget (node-alpine) hits the vite dev SSR server.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3002/ || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s   # vite dev cold start
+      - /app/apps/admin/node_modules
+      - /app/packages/api-client/node_modules
+      - /app/packages/ui/node_modules
 
   admin:
     build:
-      context: .
-      dockerfile: apps/admin/Dockerfile-dev
-    container_name: qp-admin
+      <<: *bun
+      args:
+        APP: admin
     restart: unless-stopped
-    depends_on:
-      init-deps:
-        condition: service_completed_successfully
-      api:
-        condition: service_healthy
+    depends_on: *appdeps
     env_file:
       - ./apps/admin/.env.dev
+    environment:
+      VITE_USE_POLLING: "${VITE_USE_POLLING:-false}"
     ports:
-      - "3001:3001"
-    volumes:
-      - .:/app
-      # Anonymous (see web): orphaned on `down`, re-seeded on next `up --build`.
-      - /app/node_modules
-      - /app/apps/admin/node_modules
-    healthcheck:
-      # busybox wget (node-alpine) hits the vite dev SSR server.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3001/ || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s   # vite dev cold start
+      - "${ADMIN_PORT:-3001}:3001"
+    volumes: *appvolumes
 
-  # Docs site (mkdocs-material). Opt-in: `docker compose --profile docs up docs`.
-  # Renders docs/ + the PRD (via the docs/prd symlink) at http://localhost:8000.
+  # The documents as a site: `make docs`.
   docs:
-    # Custom image: the official squidfunk/mkdocs-material:9 has a broken
-    # live-reload (its serve never starts the watcher). See docs/Dockerfile-dev.
+    # An image of our own: see docs/Dockerfile-dev.
     build:
       context: ./docs
       dockerfile: Dockerfile-dev
-    container_name: qp-docs
     profiles: ["docs"]
     working_dir: /docs
     ports:
-      - "8000:8000"
+      - "${DOCS_PORT:-8000}:8000"
     volumes:
       - .:/docs
-    # noinspection ComposeUnknownKeys
-    attach: false
 
 volumes:
   postgres_data:
-    name: qp_postgres_data
   redis_data:
-    name: qp_redis_data
   nats_data:
-    name: qp_nats_data
-  go_mod_cache:
-    name: qp_go_mod_cache
-  go_build_cache:
-    name: qp_go_build_cache
+  gomodcache:
+  gobuildcache:

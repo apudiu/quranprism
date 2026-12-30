@@ -1,6 +1,12 @@
 package auth
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/apudiu/quranprism/api/internal/modules/user"
+)
 
 // SignupRequest — POST /v1/auth/signup body. ToSAccepted enforces PRV-18.
 type SignupRequest struct {
@@ -37,15 +43,28 @@ type ResetPasswordRequest struct {
 	NewPassword string `json:"new_password"`
 }
 
-// ChangePasswordRequest — POST /v1/me/change-password body.
+// ChangePasswordRequest — POST /v1/auth/change-password body.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
 }
 
-// LoginResponse — body returned by login + refresh. The refresh token
-// itself rides as an HttpOnly cookie, not in this body.
+// SignupResponse is the body of an accepted sign-up.
+type SignupResponse struct {
+	UserID           uuid.UUID `json:"user_id" format:"uuid"`
+	VerificationSent bool      `json:"verification_sent"`
+}
+
+// LoginResponse is the body of a sign-in. The refresh token is in an HttpOnly
+// cookie and not here.
 type LoginResponse struct {
+	User            user.User `json:"user"`
+	AccessToken     string    `json:"access_token"`
+	AccessExpiresAt time.Time `json:"access_expires_at"`
+}
+
+// RefreshResponse is the body of a refresh.
+type RefreshResponse struct {
 	AccessToken     string    `json:"access_token"`
 	AccessExpiresAt time.Time `json:"access_expires_at"`
 }

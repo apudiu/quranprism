@@ -1,0 +1,77 @@
+package app
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+	"testing"
+)
+
+type param struct{ Name, In string }
+
+type operation struct {
+	OperationID string                `json:"operationId"`
+	Security    []map[string][]string `json:"security"`
+	Parameters  []param               `json:"parameters"`
+}
+
+func operations(t *testing.T) map[string]map[string]operation {
+	t.Helper()
+	doc, err := OpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Paths map[string]map[string]operation `json:"paths"`
+	}
+	if err := json.Unmarshal(doc, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d.Paths
+}
+
+// An operation without a check is open to everybody. Each of them is written down
+// here, so that none is open by accident.
+func TestOnlyTheseOperationsArePublic(t *testing.T) {
+	public := []string{
+		"sign-up", "verify-email", "resend-verification", "log-in", "refresh-session", "log-out",
+		"forgot-password", "reset-password",
+	}
+	seen := 0
+	for path, methods := range operations(t) {
+		for method, op := range methods {
+			open := len(op.Security) == 0
+			if open != slices.Contains(public, op.OperationID) {
+				t.Errorf("%s %s (%s): public is %v", method, path, op.OperationID, open)
+			}
+			if open {
+				seen++
+			}
+		}
+	}
+	if seen != len(public) {
+		t.Errorf("%d public operations, want %d", seen, len(public))
+	}
+}
+
+// Huma ignores parameters in embedded types that are not exported, and says nothing.
+func TestEveryParameterIsDeclared(t *testing.T) {
+	inPath := regexp.MustCompile(`\{(\w+)\}`)
+	cookies := []string{}
+	for path, methods := range operations(t) {
+		for method, op := range methods {
+			for _, m := range inPath.FindAllStringSubmatch(path, -1) {
+				if !slices.Contains(op.Parameters, param{m[1], "path"}) {
+					t.Errorf("%s %s does not read %q", method, path, m[1])
+				}
+			}
+			if slices.Contains(op.Parameters, param{"qp_refresh", "cookie"}) {
+				cookies = append(cookies, op.OperationID)
+			}
+		}
+	}
+	slices.Sort(cookies)
+	if want := []string{"change-password", "log-out", "refresh-session"}; !slices.Equal(cookies, want) {
+		t.Errorf("the refresh cookie is read by %v, want %v", cookies, want)
+	}
+}

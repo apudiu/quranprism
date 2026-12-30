@@ -78,5 +78,8 @@ coverage/
 # Lockfile mirror (binary lockfile is the source of truth)
 yarn.lock
 
+# Settings and caches of one machine
+.claude/settings.local.json
+
 # Local development
 docker-compose.override.yml

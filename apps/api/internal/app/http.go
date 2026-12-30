@@ -9,11 +9,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/fx"
 
 	"github.com/apudiu/quranprism/api/internal/platform/config"
+	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
@@ -30,31 +33,71 @@ type routerIn struct {
 	Registrars []router.Registrar `group:"routes"`
 }
 
-// NewRouter assembles the chi router: cross-cutting middleware, the
-// always-on /hc health route, then every module's RegisterRoutes.
+// Huma builds its errors through package variables. They are replaced once, before
+// anything can register a route.
+func init() {
+	huma.NewError = httperr.Of
+	huma.NewErrorWithContext = func(_ huma.Context, status int, msg string, errs ...error) huma.StatusError {
+		return httperr.Of(status, msg, errs...)
+	}
+	// Lists are never null; see pagination.Of.
+	huma.DefaultArrayNullable = false
+}
+
+// NewRouter assembles the HTTP surface: the middleware every request passes, the
+// health check, and the operations of all modules.
 func NewRouter(in routerIn) *chi.Mux {
 	r := chi.NewRouter()
 
-	// Cross-cutting middleware. Order matters: RequestID first so every
-	// downstream log line carries it; Recoverer last so a panic in any
-	// later middleware also goes through it.
+	// The order matters: the request id first, so that every log line has it, and
+	// the recoverer inside the logger, so that a panic is logged as a 500.
 	r.Use(chimiddleware.RequestID)
+	r.Use(httpmw.RecordClient(in.Cfg.HTTP.ClientIPHeader))
 	r.Use(httpmw.Logger(in.Log))
-	r.Use(httpmw.CORS(in.Cfg.App.BaseURL))
-	r.Use(chimiddleware.Recoverer)
+	r.Use(httpmw.Recoverer(in.Log))
+	r.Use(httpmw.CORS(in.Cfg.Origins()))
 
-	// Health endpoint, kept at /hc to satisfy the existing k8s probes.
+	problem := func(status int, code, message string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			httperr.Write(w, r, in.Log, chimiddleware.GetReqID(r.Context()), httperr.New(status, code, message))
+		}
+	}
+	r.NotFound(problem(http.StatusNotFound, "not_found", "there is nothing at this address"))
+	r.MethodNotAllowed(problem(http.StatusMethodNotAllowed, "method_not_allowed", "this address does not support this method"))
+
+	// The k8s probes ask here. It is no part of the API document.
 	r.Get("/hc", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	// Every domain module's handler self-registers here.
-	for _, reg := range in.Registrars {
-		reg.RegisterRoutes(r)
+	newAPI(r, in)
+	return r
+}
+
+// newAPI puts Huma on the router and lets every module register its operations.
+func newAPI(r chi.Router, in routerIn) huma.API {
+	cfg := huma.DefaultConfig("quranprism API", "1.0.0")
+	cfg.CreateHooks = nil // they add a "$schema" to every body
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"bearer": {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
+	}
+	cfg.Transformers = append(cfg.Transformers, func(ctx huma.Context, _ string, v any) (any, error) {
+		if p, ok := v.(*httperr.Problem); ok {
+			p.Finish(ctx.Context(), in.Log.With("operation", ctx.Operation().OperationID), chimiddleware.GetReqID(ctx.Context()))
+		}
+		return v, nil
+	})
+	if in.Cfg.App.IsProduction() {
+		// The document is still in the repository; it only is not served.
+		cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "", "", ""
 	}
 
-	return r
+	api := humachi.New(r, cfg)
+	for _, reg := range in.Registrars {
+		reg.Register(api)
+	}
+	return api
 }
 
 // NewHTTPServer wires the chi router into an *http.Server and binds its

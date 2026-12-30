@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
+
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
@@ -48,19 +50,24 @@ func AuthRequired(jwtSvc *jwt.Service, log *slog.Logger) func(http.Handler) http
 			authz := r.Header.Get("Authorization")
 			const prefix = "Bearer "
 			if !strings.HasPrefix(authz, prefix) {
-				httperr.Write(w, log, httperr.Unauthorized())
+				refuse(w, r, log, httperr.Unauthorized())
 				return
 			}
 			token := strings.TrimPrefix(authz, prefix)
 			sub, err := jwtSvc.Verify(token)
 			if err != nil {
-				httperr.Write(w, log, httperr.Unauthorized())
+				refuse(w, r, log, httperr.Unauthorized())
 				return
 			}
 			ctx := context.WithValue(r.Context(), identityKey{}, Identity{UserID: sub})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// refuse ends a request with an error, in the form that every error has.
+func refuse(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
+	httperr.Write(w, r, log, chimiddleware.GetReqID(r.Context()), err)
 }
 
 // EmailVerifier is the small contract EmailVerifiedRequired needs from
@@ -78,12 +85,12 @@ func EmailVerifiedRequired(v EmailVerifier, log *slog.Logger) func(http.Handler)
 			id := MustIdentity(r.Context())
 			ok, err := v.IsEmailVerified(r.Context(), id.UserID)
 			if err != nil {
-				httperr.Write(w, log, err)
+				refuse(w, r, log, err)
 				return
 			}
 			if !ok {
 				e := httperr.New(http.StatusForbidden, "email_not_verified", "email address not verified")
-				httperr.Write(w, log, e)
+				refuse(w, r, log, e)
 				return
 			}
 			next.ServeHTTP(w, r)

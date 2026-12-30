@@ -1,0 +1,309 @@
+/*
+ * The colours, sizes and shapes of every screen. A test computes the contrast
+ * of each pair that is used together; add a colour there as well.
+ *
+ * Only exceptions have colour: failed, refused, waiting for somebody. What went as
+ * it should is plain ink.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* What people work on: white, like paper. */
+  --page: #ffffff;
+  /* Controls and bars. */
+  --surface: #ffffff;
+  /* The navigation beside it, and an entry there under the mouse. */
+  --frame: #f5f8f6;
+  --frame-hover: #e6ece9;
+  /* What floats: menus, dialogs, sheets. */
+  --raised: #ffffff;
+  --sunken: #ebf0ed;
+  /* An ordinary button under the finger. What ends in -press is the same for the others. */
+  --press: #d9e2dd;
+  /* Decoration only: too faint to show where a control is. That is edge. */
+  --line: #d3dcd7;
+  --edge: #7c8a83;
+  --ink: #15201b;
+  --ink-2: #46544d;
+  --ink-3: #5c6a63;
+  --brand: #00573f;
+  --brand-hover: #004331;
+  --brand-press: #003024;
+  --on-brand: #ffffff;
+  --brand-soft: #dceae3;
+  --brand-soft-press: #c6dcd1;
+  --attn: #874a00;
+  --attn-soft: #fbebd2;
+  --danger: #ae2a20;
+  --danger-soft: #fbe5e2;
+  --danger-solid: #b42318;
+  --danger-hover: #951b12;
+  --danger-press: #7d150d;
+  --on-danger: #ffffff;
+  --scrim: rgb(0 0 0 / 0.4);
+}
+
+/* A person's own choice (theme.ts). Without one, the device decides. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/*
+ * The dark colours stand here twice, and a test keeps them equal: light-dark()
+ * would say them once, but a browser from before 2024 would show no colour at all.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #161d19;
+    --surface: #161d19;
+    --frame: #0e1411;
+    --frame-hover: #1f2823;
+    --raised: #1f2823;
+    --sunken: #0a0f0c;
+    --press: #26322c;
+    --line: #2b362f;
+    --edge: #71807a;
+    --ink: #e8eeea;
+    --ink-2: #b4c0b9;
+    --ink-3: #94a29a;
+    --brand: #63c49e;
+    --brand-hover: #82d3b3;
+    --brand-press: #9be0c4;
+    --on-brand: #05231a;
+    --brand-soft: #143429;
+    --brand-soft-press: #1c4637;
+    --attn: #f0b45e;
+    --attn-soft: #392a10;
+    --danger: #ff9e93;
+    --danger-soft: #43211d;
+    --danger-solid: #c5382d;
+    --danger-hover: #b02e24;
+    --danger-press: #96241a;
+    --on-danger: #ffffff;
+    --scrim: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Paper stays light: printing takes the device's dark theme off by itself, but not this one. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --page: #161d19;
+    --surface: #161d19;
+    --frame: #0e1411;
+    --frame-hover: #1f2823;
+    --raised: #1f2823;
+    --sunken: #0a0f0c;
+    --press: #26322c;
+    --line: #2b362f;
+    --edge: #71807a;
+    --ink: #e8eeea;
+    --ink-2: #b4c0b9;
+    --ink-3: #94a29a;
+    --brand: #63c49e;
+    --brand-hover: #82d3b3;
+    --brand-press: #9be0c4;
+    --on-brand: #05231a;
+    --brand-soft: #143429;
+    --brand-soft-press: #1c4637;
+    --attn: #f0b45e;
+    --attn-soft: #392a10;
+    --danger: #ff9e93;
+    --danger-soft: #43211d;
+    --danger-solid: #c5382d;
+    --danger-hover: #b02e24;
+    --danger-press: #96241a;
+    --on-danger: #ffffff;
+    --scrim: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Tailwind's own colours, sizes and shadows are off: text-gray-500 is nothing. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-frame: var(--frame);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-press: var(--press);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-press: var(--brand-press);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-press: var(--brand-soft-press);
+  --color-attn: var(--attn);
+  --color-attn-soft: var(--attn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-press: var(--danger-press);
+  --color-on-danger: var(--on-danger);
+  --color-scrim: var(--scrim);
+
+  --font-*: initial;
+  --font-sans:
+    "Anek", "Anek Fallback", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* rem, so that they follow the text size a person chose in the browser. */
+  --text-*: initial;
+  --text-title: 1.625rem;
+  --text-title--line-height: 2rem;
+  --text-title--font-weight: 600;
+  --text-figure: 1.375rem;
+  --text-figure--line-height: 2rem;
+  --text-figure--font-weight: 600;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.75rem;
+  --text-heading--font-weight: 600;
+  /* 16 px: below that, a phone zooms in on a field that gets the focus. */
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-table: 0.9375rem;
+  --text-table--line-height: 1.375rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-micro: 0.8125rem;
+  --text-micro--line-height: 1.125rem;
+  --text-micro--font-weight: 500;
+
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-*: initial;
+  --radius-cell: 4px;
+  --radius-control: 6px;
+  --radius-dialog: 10px;
+
+  --shadow-*: initial;
+  --shadow-popup: 0 4px 16px rgb(0 0 0 / 0.12);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.2);
+
+  --ease-*: initial;
+  --ease-calm: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 100ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Kobalte takes a closed popup away when its animation has ended. */
+  --animate-*: initial;
+  --animate-fade-in: fade-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-fade-out: fade-out 150ms cubic-bezier(0.2, 0, 0, 1) both;
+  /* A menu, a list, a calendar: opened many times a day. */
+  --animate-pop-in: fade-in 150ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-pop-out: fade-out 100ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-rise-in: rise-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-rise-out: rise-out 150ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-up-in: up-in 250ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-up-out: up-out 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-side-in: side-in 250ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-side-out: side-out 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-spin: spin 800ms linear infinite;
+  --animate-breathe: breathe 1.8s ease-in-out infinite;
+  /* Longer than a working page needs, then shown without any script. A box that closes does not wait for it: kit.css. */
+  --animate-late: late 1ms 8s both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes rise-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes up-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes up-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes side-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes side-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A ring that begins at its top. */
+@keyframes go-round {
+  from {
+    rotate: -90deg;
+  }
+  to {
+    rotate: 270deg;
+  }
+}
+
+/* For what is moved by its transform as well. */
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}

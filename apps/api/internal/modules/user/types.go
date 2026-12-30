@@ -15,7 +15,7 @@ import (
 // fields are intentionally absent — they never leave the auth/user service
 // layer.
 type User struct {
-	ID              uuid.UUID  `json:"id"`
+	ID              uuid.UUID  `json:"id" format:"uuid"`
 	Email           string     `json:"email"`
 	Name            string     `json:"name"`
 	AvatarURL       *string    `json:"avatar_url,omitempty"`

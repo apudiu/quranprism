@@ -1,75 +1,207 @@
-// Package httperr maps domain errors onto HTTP status codes + stable
-// machine-readable codes.
+// Package httperr decides what a client is told when a request fails.
 //
-// Domain modules expose typed sentinel errors (e.g. user.ErrNotFound) and
-// the handler layer wraps them through Write — keeping HTTP concerns out
-// of the domain itself and letting the same business error map to a
-// status here when the transport is different (gRPC, queue, etc).
+// Every error body is a Problem (RFC 9457) with a code, which is what a program
+// compares. Domain modules return an *E; anything else is a 500 whose text is
+// logged and never sent, because a driver's message names tables and values.
 package httperr
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
-	"github.com/apudiu/quranprism/api/internal/transport/http/response"
+	"github.com/danielgtaylor/huma/v2"
 )
 
-// E represents a typed application error. Domain modules either return
-// an E directly or return a sentinel that handlers wrap with one.
+// StatusClientClosedRequest is nginx's 499: the caller left before the answer.
+// Only the access log sees it.
+const StatusClientClosedRequest = 499
+
+const internalDetail = "something went wrong on our side"
+
+// E is a typed application error. Domain modules export these as sentinels.
 type E struct {
-	Status  int            // HTTP status
-	Code    string         // machine-readable code, snake_case
-	Message string         // human-readable, safe for users
-	Details map[string]any // optional structured details (e.g. validation errors)
-	Cause   error          // wrapped for errors.Is/As; never serialised
+	Status  int    // HTTP status
+	Code    string // machine-readable, snake_case, stable
+	Message string // for people, safe to show
+	Field   string // the input it is about, as "body.password"; may be empty
 }
 
-func (e *E) Error() string {
-	if e.Cause != nil {
-		return e.Code + ": " + e.Cause.Error()
-	}
-	return e.Code + ": " + e.Message
-}
+func (e *E) Error() string { return e.Code + ": " + e.Message }
 
-func (e *E) Unwrap() error { return e.Cause }
-
-// New builds an E. Use the convenience constructors below when the
-// status / code pair is reused.
+// New builds an E. Use the constructors below when the pair recurs.
 func New(status int, code, message string) *E {
 	return &E{Status: status, Code: code, Message: message}
 }
 
-// Wrap attaches a non-user-facing cause to an E for logging.
-func (e *E) Wrap(cause error) *E { e.Cause = cause; return e }
-
-// WithDetails attaches structured detail fields to an E.
-func (e *E) WithDetails(d map[string]any) *E { e.Details = d; return e }
-
-// Common 4xx/5xx envelopes. Keep this list lean — most modules will use
-// these directly. Add new ones only when the same (status, code) pair
-// recurs across modules.
-func BadRequest(message string) *E   { return New(http.StatusBadRequest, "bad_request", message) }
-func Unauthorized() *E               { return New(http.StatusUnauthorized, "unauthorized", "authentication required") }
-func Forbidden() *E                  { return New(http.StatusForbidden, "forbidden", "not allowed") }
-func NotFound(what string) *E        { return New(http.StatusNotFound, "not_found", what+" not found") }
-func Conflict(message string) *E     { return New(http.StatusConflict, "conflict", message) }
-func Unprocessable(message string) *E {
-	return New(http.StatusUnprocessableEntity, "unprocessable", message)
+// Invalid is a 422 about one field of the request body.
+func Invalid(field, message string) *E {
+	return &E{
+		Status: http.StatusUnprocessableEntity, Code: "validation_failed",
+		Message: message, Field: "body." + field,
+	}
 }
-func TooManyRequests() *E { return New(http.StatusTooManyRequests, "rate_limited", "rate limit exceeded") }
-func Locked(message string) *E { return New(http.StatusLocked, "locked", message) }
-func Internal() *E              { return New(http.StatusInternalServerError, "internal", "internal server error") }
 
-// Write serialises any error onto the response. Typed *E errors keep
-// their status / code; untyped errors are logged at error level and
-// rendered as a generic 500 to avoid leaking implementation details.
-func Write(w http.ResponseWriter, log *slog.Logger, err error) {
+// Unauthorized says that the caller has to sign in.
+func Unauthorized() *E {
+	return New(http.StatusUnauthorized, "unauthorized", "authentication required")
+}
+
+// TooManyRequests says that a rate limit is used up.
+func TooManyRequests() *E {
+	return New(http.StatusTooManyRequests, "rate_limited", "rate limit exceeded")
+}
+
+// FieldProblem is one thing wrong with what was sent. It never repeats the value,
+// which can be a password.
+type FieldProblem struct {
+	Location string `json:"location" example:"body.email" doc:"Where, as a path into the request."`
+	Message  string `json:"message"`
+}
+
+// Problem is the body of every error.
+type Problem struct {
+	Title     string         `json:"title" example:"Unprocessable Entity"`
+	Status    int            `json:"status" example:"422"`
+	Detail    string         `json:"detail" doc:"What happened, for people. May be reworded."`
+	Code      string         `json:"code" example:"validation_failed" doc:"What happened, for a program to compare. Stable."`
+	Errors    []FieldProblem `json:"errors,omitempty" doc:"What was wrong with single fields."`
+	RequestID string         `json:"request_id,omitempty" doc:"On a 5xx: finds the cause in the logs."`
+
+	cause error
+}
+
+var (
+	_ huma.StatusError       = (*Problem)(nil)
+	_ huma.ContentTypeFilter = (*Problem)(nil)
+)
+
+func (p *Problem) Error() string  { return p.Detail }
+func (p *Problem) GetStatus() int { return p.Status }
+
+// Cause is what really happened. It is for the log only.
+func (p *Problem) Cause() error { return p.cause }
+
+// ContentType marks the body as a problem.
+func (p *Problem) ContentType(ct string) string {
+	if ct == "application/json" {
+		return "application/problem+json"
+	}
+	return ct
+}
+
+// From turns any error into the body that is sent.
+func From(err error) *Problem {
+	var p *Problem
+	if errors.As(err, &p) {
+		return p
+	}
 	var e *E
 	if errors.As(err, &e) {
-		response.Error(w, e.Status, e.Code, e.Message, e.Details)
+		out := problem(e.Status, e.Code, e.Message)
+		if e.Field != "" {
+			out.Errors = []FieldProblem{{Location: e.Field, Message: e.Message}}
+		}
+		return out
+	}
+	var out *Problem
+	switch {
+	case errors.Is(err, context.Canceled):
+		out = problem(StatusClientClosedRequest, "request_cancelled", "the request was cancelled")
+	case errors.Is(err, context.DeadlineExceeded):
+		out = problem(http.StatusServiceUnavailable, "service_unavailable", "the service took too long to answer; try again in a moment")
+	default:
+		out = problem(http.StatusInternalServerError, "internal", internalDetail)
+	}
+	out.cause = err
+	return out
+}
+
+// Of has the signature of huma.NewError and replaces it, so that Huma's own
+// failures, such as a body that does not fit its schema, look like ours.
+func Of(status int, msg string, errs ...error) huma.StatusError {
+	if status == http.StatusInternalServerError {
+		// A handler returned something Huma does not know. From does.
+		if len(errs) == 1 && errs[0] != nil {
+			return From(errs[0])
+		}
+		return From(errors.Join(append([]error{errors.New(msg)}, errs...)...))
+	}
+	p := problem(status, codeFor(status), msg)
+	for _, err := range errs {
+		var d huma.ErrorDetailer
+		if errors.As(err, &d) {
+			p.Errors = append(p.Errors, withoutValue(d.ErrorDetail()))
+		} else if err != nil {
+			p.cause = errors.Join(p.cause, err)
+		}
+	}
+	return p
+}
+
+// withoutValue drops what was sent. For a body that is no JSON, Huma's text quotes
+// it as well, so only the place is kept.
+func withoutValue(d *huma.ErrorDetail) FieldProblem {
+	out := FieldProblem{Location: d.Location, Message: d.Message}
+	if _, raw := d.Value.(string); raw && d.Location == "body" {
+		out.Message = "this cannot be read"
+	}
+	return out
+}
+
+func problem(status int, code, detail string) *Problem {
+	title := http.StatusText(status)
+	if status == StatusClientClosedRequest {
+		title = "Client Closed Request"
+	}
+	return &Problem{Title: title, Status: status, Code: code, Detail: detail}
+}
+
+func codeFor(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "bad_request"
+	case http.StatusNotFound:
+		return "not_found"
+	case http.StatusMethodNotAllowed:
+		return "method_not_allowed"
+	case http.StatusNotAcceptable:
+		return "not_acceptable"
+	case http.StatusRequestTimeout:
+		return "request_timeout"
+	case http.StatusRequestEntityTooLarge:
+		return "body_too_large"
+	case http.StatusUnsupportedMediaType:
+		return "unsupported_media_type"
+	case http.StatusUnprocessableEntity:
+		return "validation_failed"
+	}
+	return fmt.Sprintf("http_%d", status)
+}
+
+// Write is for middleware and the router, which run outside Huma.
+func Write(w http.ResponseWriter, r *http.Request, log *slog.Logger, requestID string, err error) {
+	p := From(err)
+	p.Finish(r.Context(), log, requestID)
+	w.Header().Set("Content-Type", p.ContentType("application/json"))
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p)
+}
+
+// Finish adds what the client needs to report a failure of ours, and logs its cause.
+func (p *Problem) Finish(ctx context.Context, log *slog.Logger, requestID string) {
+	if p.Status >= http.StatusInternalServerError {
+		p.RequestID = requestID
+	}
+	if p.cause == nil || p.Status == StatusClientClosedRequest {
 		return
 	}
-	log.Error("unhandled error", "err", err)
-	response.Error(w, http.StatusInternalServerError, "internal", "internal server error", nil)
+	level := slog.LevelWarn
+	if p.Status == http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	log.Log(ctx, level, "request failed", "status", p.Status, "request_id", requestID, "err", p.cause)
 }

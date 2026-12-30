@@ -31,9 +31,11 @@ func main() {
 		newMigrateUpCmd(),
 		newMigrateDownCmd(),
 		newMigrateStatusCmd(),
+		newMigrateFreshCmd(),
 		newMigrateQueueCmd(),
 		newSeedRunCmd(),
 		newAdminGrantCmd(),
+		newOpenAPICmd(),
 	)
 
 	if err := root.Execute(); err != nil {

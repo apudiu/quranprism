@@ -15,6 +15,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/platform/pubsub"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 )
 
 // Platform bundles every cross-cutting module the api process needs
@@ -38,6 +39,7 @@ var Domains = fx.Options(
 	auditmod.Module,
 	usermod.Module,
 	authmod.Module,
+	fx.Provide(httpmw.NewGuard),
 )
 
 // HTTPApp is the full fx graph the api process runs. cmd/api wires

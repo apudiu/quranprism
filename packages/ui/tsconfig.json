@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsxImportSource": "@solidjs/web"
+  },
+  "include": ["src", "vitest.config.ts"]
+}

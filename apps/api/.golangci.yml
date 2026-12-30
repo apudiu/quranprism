@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - misspell
+    - unconvert
+  settings:
+    depguard:
+      rules:
+        # What modules stand on does not know them.
+        platform-knows-no-module:
+          files:
+            - "**/internal/platform/**/*.go"
+            - "**/internal/transport/**/*.go"
+          deny:
+            - pkg: github.com/apudiu/quranprism/api/internal/modules
+              desc: platform and transport lie below the modules (declare the interface you need, a module fulfils it)
+            - pkg: github.com/apudiu/quranprism/api/internal/app
+              desc: app puts everything together and is imported by cmd/qp only
+        # A module is put together by app, and does not reach up into it.
+        modules-below-app:
+          files:
+            - "**/internal/modules/**/*.go"
+          deny:
+            - pkg: github.com/apudiu/quranprism/api/internal/app
+              desc: app imports the modules, never the other way round
+            - pkg: github.com/spf13/cobra
+              desc: the command line belongs into cmd/qp
+  exclusions:
+    paths:
+      - internal/db/sqlc

@@ -80,15 +80,13 @@ func TestRequirePermission_Deny(t *testing.T) {
 	}
 
 	var body struct {
-		Error struct {
-			Code string `json:"code"`
-		} `json:"error"`
+		Code string `json:"code"`
 	}
 	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body parse: %v", err)
 	}
-	if body.Error.Code != "insufficient_permissions" {
-		t.Errorf("code = %q, want insufficient_permissions", body.Error.Code)
+	if body.Code != "insufficient_permissions" {
+		t.Errorf("code = %q, want insufficient_permissions", body.Code)
 	}
 }
 

@@ -1,0 +1,51 @@
+{
+  "name": "@qp/ui",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./kit.css": "./src/kit.css",
+    "./fonts/*": "./src/fonts/*",
+    "./icons": "./src/icons.ts",
+    "./foundation": "./src/foundation/index.ts",
+    "./feedback": "./src/feedback/index.ts",
+    "./overlay": "./src/overlay/index.ts",
+    "./form": "./src/form.tsx",
+    "./form/unsaved": "./src/form/unsaved.ts",
+    "./form/inputs": "./src/form/inputs/index.ts",
+    "./calendar": "./src/calendar/index.ts",
+    "./data": "./src/data/index.ts",
+    "./lint": "./lint/index.js",
+    "./theme": "./src/theme.ts",
+    "./theme-store": "./src/theme-store.ts"
+  },
+  "scripts": {
+    "typecheck": "bun --bun tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@kobalte/core": "catalog:",
+    "@lucide/solid": "catalog:",
+    "@solid-primitives/i18n": "catalog:",
+    "virtua": "catalog:"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "catalog:",
+    "@solidjs/web": "catalog:",
+    "eslint-plugin-solid": "catalog:",
+    "jsdom": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

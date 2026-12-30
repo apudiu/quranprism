@@ -1,25 +1,21 @@
-import { A } from "@solidjs/router";
+import { Button } from "@qp/ui";
+import { Title } from "@solidjs/meta";
+import type { RouteDefinition } from "@solidjs/router";
+import { httpStatus } from "@solidjs/web";
+
+import { paths } from "~/router";
+
+// In preload, so the status is set before the first byte leaves the server.
+export const route = { preload: () => httpStatus(404) } satisfies RouteDefinition;
 
 export default function NotFound() {
   return (
-    <main class="text-center mx-auto text-gray-700 p-4">
-      <h1 class="max-6-xs text-6xl text-sky-700 font-thin uppercase my-16">Not Found</h1>
-      <p class="mt-8">
-        Visit{" "}
-        <a href="https://solidjs.com" target="_blank" class="text-sky-600 hover:underline">
-          solidjs.com
-        </a>{" "}
-        to learn how to build Solid apps.
-      </p>
-      <p class="my-4">
-        <A href="/" class="text-sky-600 hover:underline">
-          Home
-        </A>
-        {" - "}
-        <A href="/about" class="text-sky-600 hover:underline">
-          About Page
-        </A>
-      </p>
+    <main class="mx-auto max-w-2xl p-8">
+      <Title>Page not found · quranprism</Title>
+      <h1 class="text-2xl font-semibold">Page not found</h1>
+      <Button class="mt-6" href={paths()}>
+        To the start page
+      </Button>
     </main>
   );
 }

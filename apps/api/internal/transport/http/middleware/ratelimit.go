@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"time"
 
@@ -27,29 +26,16 @@ end
 return n
 `)
 
-// KeyFunc derives the bucket key from the request. Returning "" skips
-// the limit entirely (e.g. for an internal-only header). Most callers
-// use IPKeyFunc; auth handlers compose it with EmailKeyFunc.
+// KeyFunc derives the bucket key from the request. Returning "" skips the limit.
 type KeyFunc func(r *http.Request) string
 
-// IPKeyFunc keys the bucket by the client IP, honouring X-Forwarded-For
-// when present (the first hop is the client). When neither is parseable
-// it falls back to a wildcard "anon" so traffic isn't dropped silently.
+// IPKeyFunc keys the bucket by the address that RecordClient found. Requests without
+// one share a bucket, so that none goes uncounted.
 func IPKeyFunc(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// First comma-separated address is the originating client.
-		for i := 0; i < len(xff); i++ {
-			if xff[i] == ',' {
-				return xff[:i]
-			}
-		}
-		return xff
+	if ip := ClientFromContext(r.Context()).IP; ip.IsValid() {
+		return ip.String()
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return "anon"
-	}
-	return host
+	return "anon"
 }
 
 // RateLimit returns a middleware that allows `limit` requests per
@@ -80,7 +66,7 @@ func RateLimit(rdb *redis.Client, log *slog.Logger, scope string, limit int, win
 			}
 			if int(res) > limit {
 				log.Warn("rate limit exceeded", "scope", scope, "key", k, "count", res, "limit", limit)
-				httperr.Write(w, log, httperr.TooManyRequests())
+				refuse(w, r, log, httperr.TooManyRequests())
 				return
 			}
 			next.ServeHTTP(w, r)

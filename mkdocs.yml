@@ -1,8 +1,7 @@
 site_name: quranprism docs
 site_description: Product requirements and engineering documentation for quranprism.
 
-# docs/ is the site root. PRD lives in /prd (source of truth) and is surfaced
-# here through the docs/prd symlink — edit files under prd/, not docs/prd.
+# docs/ is the site root. tasks/ is surfaced through the docs/tasks symlink.
 docs_dir: docs
 
 theme:

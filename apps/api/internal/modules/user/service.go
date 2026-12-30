@@ -58,7 +58,7 @@ func (s *Service) IsEmailVerified(ctx context.Context, userIDStr string) (bool, 
 // MeView is the /v1/me payload: public profile + the names of every group
 // the user belongs to. Group names drive the front-end's admin-UI gates.
 type MeView struct {
-	*User
+	User
 	Groups []string `json:"groups"`
 }
 
@@ -72,7 +72,7 @@ func (s *Service) Me(ctx context.Context, id uuid.UUID) (*MeView, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &MeView{User: u, Groups: groups}, nil
+	return &MeView{User: *u, Groups: groups}, nil
 }
 
 // --- write paths ---------------------------------------------------

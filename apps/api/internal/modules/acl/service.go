@@ -142,13 +142,13 @@ func (s *Service) GetGroup(ctx context.Context, id uuid.UUID) (*GroupView, error
 func (s *Service) CreateGroup(ctx context.Context, actor audit.Actor, req CreateGroupRequest) (*GroupView, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		return nil, httperr.Unprocessable("name required")
+		return nil, httperr.Invalid("name", "name required")
 	}
 	if len(name) > groupNameMaxLen {
-		return nil, httperr.Unprocessable("name too long")
+		return nil, httperr.Invalid("name", "name too long")
 	}
 	if req.Description != nil && len(*req.Description) > groupDescriptionMaxLen {
-		return nil, httperr.Unprocessable("description too long")
+		return nil, httperr.Invalid("description", "description too long")
 	}
 
 	var view *GroupView
@@ -188,15 +188,15 @@ func (s *Service) UpdateGroup(ctx context.Context, actor audit.Actor, id uuid.UU
 	if req.Name != nil {
 		trimmed := strings.TrimSpace(*req.Name)
 		if trimmed == "" {
-			return nil, httperr.Unprocessable("name required")
+			return nil, httperr.Invalid("name", "name required")
 		}
 		if len(trimmed) > groupNameMaxLen {
-			return nil, httperr.Unprocessable("name too long")
+			return nil, httperr.Invalid("name", "name too long")
 		}
 		req.Name = &trimmed
 	}
 	if req.Description != nil && len(*req.Description) > groupDescriptionMaxLen {
-		return nil, httperr.Unprocessable("description too long")
+		return nil, httperr.Invalid("description", "description too long")
 	}
 
 	var view *GroupView

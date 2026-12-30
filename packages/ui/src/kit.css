@@ -1,0 +1,643 @@
+/*
+ * What an app imports after Tailwind:
+ *
+ *   @import "tailwindcss";
+ *   @import "@qp/ui/kit.css";
+ */
+@import "./tokens.css";
+@import "./fonts/fonts.css";
+
+/* A finger or the mouse is on it now. Not while it is busy or cannot be pressed. */
+@custom-variant pressed (&:active:not(:disabled, [aria-disabled="true"]));
+
+/* It shows at once: a finger is often gone again before a transition ends. */
+@layer utilities {
+  .transition-colors:active {
+    transition: none;
+  }
+}
+
+@source "./";
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    /* Always there, so that a page does not move when its data makes it longer. */
+    overflow-y: scroll;
+    -webkit-tap-highlight-color: transparent;
+    /* What sticks to the bottom must not cover the field that has the focus. */
+    scroll-padding-block: 5rem;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 400;
+    /* Only the weights the font files hold. */
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary,
+  /* A label that only names a text field is no button. */
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)),
+  /* The box as well as its words: the browser gives it an arrow of its own. */
+  input:is([type="checkbox"], [type="radio"]):not(:disabled),
+  [role^="menuitem"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  /* What opens in place looks the same everywhere: an arrow that turns, and what it opens fades in. */
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    min-height: 2.75rem;
+    list-style: none;
+    border-radius: var(--radius-control);
+    font-weight: 600;
+    color: var(--brand);
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::before {
+      content: "";
+      flex-shrink: 0;
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-inline: 0.125rem 0.25rem;
+      border: solid;
+      border-width: 1.75px 1.75px 0 0;
+      transform: rotate(45deg);
+      transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    &:hover {
+      color: var(--brand-hover);
+    }
+    @media (width >= 48rem) {
+      min-height: 2rem;
+    }
+  }
+  details[open] > summary::before {
+    transform: translateY(-0.125rem) rotate(135deg);
+  }
+  details[open] > :not(summary) {
+    animation: fade-in 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  /* 20 px, thinner than Lucide draws them: beats the attributes on the svg. */
+  .lucide {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    stroke-width: 1.75;
+  }
+}
+
+/*
+ * The name of what has to be filled in. Not read out: the control itself says that it is required.
+ * The space cannot break, so the mark never stands alone on a line.
+ */
+@utility is-required {
+  &::after {
+    content: "\a0*";
+    content: "\a0*" / "";
+    color: var(--danger);
+  }
+  &.is-read-out::after {
+    content: "\a0*";
+  }
+}
+
+/* A form of up to six fields: one below the other. */
+@utility form-short {
+  display: grid;
+  gap: 1rem;
+  max-width: 28.5rem;
+}
+
+/*
+ * A form of seven fields or more: two columns where there is room, read from left to right.
+ * What is no short field takes the whole width: a text of several lines, a list of choices,
+ * a heading, the summary of what is wrong, the buttons.
+ */
+@utility form-long {
+  display: grid;
+  gap: 1rem;
+  max-width: 44.5rem;
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5rem;
+    & > :not([data-field]),
+    & > [data-field]:has(textarea:not([rows="1"]), [type="radio"], [type="checkbox"]) {
+      grid-column: 1 / -1;
+    }
+    /* Beside another field each one fills its column, so that the edges are even. */
+    & > [data-field] {
+      --answer: none;
+    }
+  }
+}
+
+/* A control as wide as its answer: a number or a time, and a date, an amount or a code. */
+@utility short-answer {
+  @media (width >= 48rem) {
+    max-width: var(--answer, 8rem);
+  }
+}
+
+@utility medium-answer {
+  @media (width >= 48rem) {
+    max-width: var(--answer, 13rem);
+  }
+}
+
+/*
+ * For what is fixed to the bottom of the phone. An app with a bar of tabs there
+ * sets --tab-bar-height to its height, the safe area included.
+ */
+@utility above-tab-bar {
+  bottom: var(--tab-bar-height, env(safe-area-inset-bottom, 0px));
+}
+
+/* Above the first action of a page, which stands there on the phone. Away while a bar asks for something. */
+@utility back-to-top {
+  right: 1rem;
+  bottom: calc(var(--tab-bar-height, env(safe-area-inset-bottom, 0px)) + 1rem);
+  @media (width < 48rem) {
+    body:has([data-page-bar]) & {
+      bottom: calc(var(--tab-bar-height, env(safe-area-inset-bottom, 0px)) + 5rem);
+    }
+  }
+  @media (width >= 48rem) {
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+  body:has([data-save-bar], [data-selection-bar]) & {
+    display: none;
+  }
+}
+
+/*
+ * For what a sheet beside the list would cover, and somebody needs meanwhile. The sheet
+ * says how much it covers.
+ */
+@utility ends-before-sheet {
+  @media (width >= 64rem) {
+    max-width: calc(100% - var(--covered, 0px));
+  }
+}
+
+/*
+ * A row that is selected. The border of a control inside it gets darker: the
+ * usual one has too little contrast with this green.
+ */
+@utility selected-row {
+  background-color: var(--brand-soft);
+  --edge: var(--ink-2);
+}
+
+/*
+ * A phone has no mouse that would show what can be pressed: there a row that opens something ends in
+ * an arrow, and all of it can be pressed.
+ */
+@utility row-arrow {
+  @media screen and (width < 48rem) {
+    position: relative;
+    padding-inline-end: 1.75rem;
+    /* An entry that is no row of a table: as wide as one, 8 past the text. */
+    &:is(li):active {
+      background-color: var(--press);
+      box-shadow:
+        -0.5rem 0 var(--press),
+        0.5rem 0 var(--press);
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 50% 0.75rem auto auto;
+      width: 0.5rem;
+      height: 0.5rem;
+      border: solid var(--ink-3);
+      border-width: 1.75px 1.75px 0 0;
+      transform: translateY(-50%) rotate(45deg);
+    }
+  }
+}
+
+/*
+ * A table: the rows whose name is something to press. All of such a row can be pressed, and shows it
+ * under the mouse and while it is pressed, but not while something else in it is.
+ *
+ * On the phone the name lies over all of its row, and what else can be pressed there lies above it: a
+ * finger beside a mail address would otherwise hit that. A total under such rows keeps the same edge.
+ */
+@utility opening-rows {
+  & > tbody > tr:has(> th[scope="row"] :is(a, button)) {
+    cursor: pointer;
+    @media (hover: hover) {
+      &:hover:not(.selected-row) {
+        background-color: var(--sunken);
+      }
+    }
+    &:active:not(:has(> td :is(a, button, label, input, summary):active)) {
+      background-color: var(--press);
+      &.selected-row {
+        background-color: var(--brand-soft-press);
+      }
+    }
+  }
+  @media screen and (width < 48rem) {
+    & > tbody > tr:has(> th[scope="row"] :is(a, button)) {
+      @apply row-arrow;
+      & > th :is(a, button) {
+        position: static;
+        &::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          height: auto;
+          transform: none;
+        }
+      }
+      /* The menu keeps its distance from the arrow. */
+      & > td:last-child {
+        margin-inline-end: 0;
+      }
+      & > td :is(a, button, label, summary) {
+        position: relative;
+        z-index: 1;
+      }
+    }
+    &:has(> tbody > tr:first-child > th[scope="row"] :is(a, button)) > tfoot > tr {
+      padding-inline-end: 1.75rem;
+    }
+  }
+}
+
+/* The navigation beside the page. What is under the mouse there has a colour of its own. */
+@utility frame {
+  background-color: var(--frame);
+  --sunken: var(--frame-hover);
+}
+
+/* The mark in a ticked checkbox, and the dot in a radio button. */
+@utility tick {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  &::before {
+    content: "";
+    visibility: hidden;
+    width: 0.375rem;
+    height: 0.6875rem;
+    border: solid var(--on-brand);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  &[type="radio"]::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--on-brand);
+    transform: none;
+  }
+  &:checked::before {
+    visibility: visible;
+  }
+  /* Some of the rows. A group of radio buttons without an answer is indeterminate too. */
+  &[type="checkbox"]:indeterminate {
+    border-color: var(--brand);
+    background: var(--brand);
+  }
+  &[type="checkbox"]:indeterminate::before {
+    visibility: visible;
+    width: 0.625rem;
+    height: 0;
+    border-width: 0 0 2px;
+    transform: none;
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+    &::before {
+      content: none;
+    }
+  }
+}
+
+/* A grey bar with a tile under what is chosen, which slides to the next one. */
+@utility segments {
+  position: relative;
+  padding: 2px;
+  /* Seen only where the browser's own colours take the place of ours. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  anchor-scope: --chosen;
+  @supports (anchor-scope: --chosen) {
+    &:has(:checked)::before {
+      content: "";
+      position: absolute;
+      position-anchor: --chosen;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      border: 1px solid var(--edge);
+      border-radius: var(--radius-cell);
+      background: var(--raised);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+      transition: inset 200ms var(--ease-calm);
+    }
+  }
+  @media (forced-colors: active) {
+    &:has(:checked)::before {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}
+
+@utility segment {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  /* As wide as when it is chosen, or all of them would move with each choice. */
+  &::after {
+    content: attr(data-label) / "";
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+  }
+  &:has(:checked) {
+    anchor-name: --chosen;
+  }
+  /* The tile stands still where the browser cannot move it. */
+  @supports not (anchor-scope: --chosen) {
+    &:has(:checked) {
+      border-color: var(--edge);
+      background: var(--raised);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+    }
+  }
+  @media (forced-colors: active) {
+    &:has(:checked) {
+      color: HighlightText !important;
+      forced-color-adjust: none;
+    }
+  }
+  @supports not (anchor-scope: --chosen) {
+    @media (forced-colors: active) {
+      &:has(:checked) {
+        background: Highlight;
+      }
+    }
+  }
+}
+
+@utility switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 1.5rem;
+  /* As dark as text while it is off: a pale one looks as if it could not be turned on. */
+  border: 2px solid var(--ink-2);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  transition: border-color, background-color;
+  transition-duration: 100ms;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--ink-2);
+    transition: transform 100ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  &:checked {
+    border-color: var(--brand);
+    background: var(--brand);
+  }
+  &:checked::before {
+    background: var(--on-brand);
+    transform: translateX(1.25rem);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+  /* Being saved: a ring turns in the knob. */
+  &[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 5px auto auto 5px;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 2px solid var(--surface);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: turn 800ms linear infinite;
+  }
+  &[aria-busy="true"]:checked::after {
+    left: calc(5px + 1.25rem);
+    border-color: var(--brand);
+    border-top-color: transparent;
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+    &::before,
+    &[aria-busy="true"]::after {
+      content: none;
+    }
+  }
+}
+
+/* StatusMark: a pale track, the ring over it, a tick, a cross. */
+@utility status-mark {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  & > circle:first-child {
+    opacity: 0;
+    transition: opacity 200ms;
+  }
+  &[data-status="running"] > circle:first-child {
+    opacity: 0.2;
+  }
+  & > circle:nth-child(2) {
+    stroke-linecap: butt;
+    rotate: -90deg;
+    transform-origin: 12px 12px;
+    transition: stroke-dasharray 250ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  &[data-turns] > circle:nth-child(2) {
+    animation: go-round 1.1s linear infinite;
+  }
+  /* Drawn once the ring is closed. */
+  & > path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  &[data-status="done"] > path:nth-child(3),
+  &:is([data-status="failed"], [data-status="cancelled"]) > path:nth-child(4) {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transition: stroke-dashoffset 250ms cubic-bezier(0.2, 0, 0, 1) 100ms;
+  }
+}
+
+/* A day off, in every calendar. */
+@utility hatched {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px);
+  @media (forced-colors: active) {
+    color: GrayText;
+  }
+}
+
+/*
+ * Ten rows of a table. The browser lays out and draws only those near what is in
+ * sight; the others keep their height, and a screen reader still finds them. DataTable
+ * measures what their height is on this screen; the usual one is ten times 42 px.
+ */
+@utility table-rows {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--rows-height, 26.25rem);
+}
+
+/*
+ * A list on paper is a table of the browser again, whatever the width of the
+ * paper: only then does it repeat the names of the columns on every page. Not in
+ * a layer, so that it counts more than the classes of the cells.
+ */
+@media print {
+  :has(> [data-list]) {
+    overflow: visible;
+    margin-inline: 0;
+  }
+  [data-list] {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+  [data-list] > thead {
+    display: table-header-group;
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+  [data-list] > tbody,
+  /* As a footer it would stand on every page, as if it were the total of that page. */
+  [data-list] > tfoot {
+    display: table-row-group;
+    content-visibility: visible;
+  }
+  [data-list] > * > tr {
+    display: table-row;
+    break-inside: avoid;
+  }
+  [data-list] > * > tr > * {
+    display: table-cell;
+    position: static;
+    width: auto;
+    min-width: 0;
+    padding: 0.25rem 0.375rem;
+    border-bottom: 1px solid var(--line);
+    font-size: inherit;
+    line-height: inherit;
+    vertical-align: baseline;
+    /* Else a short column breaks inside its words. */
+    overflow-wrap: break-word;
+  }
+  [data-list] > * > tr > .figures {
+    text-align: end;
+    white-space: nowrap;
+  }
+  [data-list] > * > tr > .print\:hidden {
+    display: none;
+  }
+  [data-list] .truncate {
+    overflow: visible;
+    white-space: normal;
+  }
+}
+
+/* Straight columns: without it the ten digits have nine widths. */
+@utility figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 44 px to press on the phone, whatever the size of what is seen. */
+@utility touch-target {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    min-width: 100%;
+    height: 2.75rem;
+    transform: translateY(-50%);
+  }
+  @media (width >= 48rem) {
+    &::after {
+      content: none;
+    }
+  }
+}
+
+/*
+ * Kobalte takes a closed box away once nothing in it moves any more, and the page cannot be scrolled
+ * until then. "Still loading" (animate-late) waits 8 s for its turn. What stands still is not waited for.
+ */
+:is([role="dialog"], [role="alertdialog"], [role="menu"])[data-closed] * {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    /* Not none: what waits for the end of an animation would wait for ever. */
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /*
+   * A wheel that stands still looks as if the page hangs, so it gets lighter and darker instead.
+   * Not the short form: it would also undo "paused" above, and a box that closes would wait for it.
+   */
+  .animate-spin,
+  .switch[aria-busy="true"]::after,
+  .status-mark[data-turns] > circle:nth-child(2),
+  progress.animate-breathe {
+    animation-name: wait !important;
+    animation-duration: 1.8s !important;
+    animation-timing-function: ease-in-out !important;
+    animation-iteration-count: infinite !important;
+  }
+}

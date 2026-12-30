@@ -47,12 +47,12 @@ func RequirePermission(p PermissionLister, log *slog.Logger, perm string) func(h
 				if err != nil {
 					// Identity carries an opaque user id; if it's not a UUID
 					// the JWT was minted wrong. Treat as 401.
-					httperr.Write(w, log, httperr.Unauthorized())
+					refuse(w, r, log, httperr.Unauthorized())
 					return
 				}
 				perms, err = p.ListPermissionsForUser(r.Context(), uid)
 				if err != nil {
-					httperr.Write(w, log, err)
+					refuse(w, r, log, err)
 					return
 				}
 				ctx := context.WithValue(r.Context(), permsKey{}, perms)
@@ -66,7 +66,7 @@ func RequirePermission(p PermissionLister, log *slog.Logger, perm string) func(h
 				}
 			}
 
-			httperr.Write(w, log, httperr.New(
+			refuse(w, r, log, httperr.New(
 				http.StatusForbidden,
 				"insufficient_permissions",
 				"you do not have permission to perform this action",

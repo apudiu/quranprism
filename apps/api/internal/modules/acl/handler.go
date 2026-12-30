@@ -1,366 +1,248 @@
 package acl
 
 import (
-	"encoding/json"
-	"log/slog"
+	"context"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
-	"github.com/apudiu/quranprism/api/internal/platform/jwt"
-	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
-	"github.com/apudiu/quranprism/api/internal/transport/http/response"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
-// Handler owns every /v1/admin/* surface. Mounting under a single
-// r.Route prefix keeps the chi.Mount collision gotcha out of the way:
-// no other module registers /v1/admin so this handler is the sole owner.
+// Handler owns /v1/admin: groups, permissions, memberships and the list of users.
 type Handler struct {
 	svc   *Service
-	jwt   *jwt.Service
-	users httpmw.EmailVerifier
-	log   *slog.Logger
+	guard *httpmw.Guard
 }
 
-// NewHandler is the fx constructor. The EmailVerifier interface is
-// satisfied by user.Service; the user module exposes it via an fx
-// adapter so this package doesn't have to import user directly.
-func NewHandler(svc *Service, jwtSvc *jwt.Service, users httpmw.EmailVerifier, log *slog.Logger) *Handler {
-	return &Handler{
-		svc:   svc,
-		jwt:   jwtSvc,
-		users: users,
-		log:   log.With("module", "acl"),
-	}
-}
-
-// RegisterRoutes satisfies router.Registrar.
-func (h *Handler) RegisterRoutes(r chi.Router) {
-	r.Route("/v1/admin", func(r chi.Router) {
-		// Every admin route requires a verified-email authenticated user;
-		// per-route RequirePermission narrows further.
-		r.Use(httpmw.AuthRequired(h.jwt, h.log))
-		r.Use(httpmw.EmailVerifiedRequired(h.users, h.log))
-
-		// Groups
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:view")).
-			Get("/groups", h.listGroups)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:create")).
-			Post("/groups", h.createGroup)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:view")).
-			Get("/groups/{id}", h.getGroup)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:update")).
-			Patch("/groups/{id}", h.updateGroup)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:delete")).
-			Delete("/groups/{id}", h.deleteGroup)
-
-		// Group ↔ permission links
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:update")).
-			Post("/groups/{id}/permissions", h.addGroupPermission)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:update")).
-			Delete("/groups/{id}/permissions/{permission_id}", h.removeGroupPermission)
-
-		// User ↔ group memberships
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:update")).
-			Post("/users/{user_id}/groups", h.addUserToGroup)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "group:update")).
-			Delete("/users/{user_id}/groups/{group_id}", h.removeUserFromGroup)
-
-		// Permission catalog (read-only)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "permission:view")).
-			Get("/permissions", h.listPermissions)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "permission:view")).
-			Get("/permissions/{id}", h.getPermission)
-
-		// User admin (list + detail only in T-002)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "user:view")).
-			Get("/users", h.listUsers)
-		r.With(httpmw.RequirePermission(h.svc, h.log, "user:view")).
-			Get("/users/{id}", h.getUser)
-	})
+// NewHandler is the fx constructor.
+func NewHandler(svc *Service, guard *httpmw.Guard) *Handler {
+	return &Handler{svc: svc, guard: guard}
 }
 
 var _ router.Registrar = (*Handler)(nil)
 
-// Path-param + actor helpers ------------------------------------------
-
-func parseUUIDParam(r *http.Request, name string) (uuid.UUID, error) {
-	s := chi.URLParam(r, name)
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return uuid.Nil, httperr.BadRequest("invalid " + name)
+// Register satisfies router.Registrar.
+func (h *Handler) Register(api huma.API) {
+	op := func(permission, id, method, path, summary string, status int) huma.Operation {
+		return h.guard.Permission(permission, huma.Operation{
+			OperationID: id, Method: method, Path: "/v1/admin" + path,
+			Summary: summary, Tags: []string{"admin"}, DefaultStatus: status,
+		})
 	}
-	return id, nil
+	const (
+		get, post, patch, del = http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete
+		ok, created, empty    = http.StatusOK, http.StatusCreated, http.StatusNoContent
+	)
+	huma.Register(api, op("group:view", "list-groups", get, "/groups", "List groups", ok), h.listGroups)
+	huma.Register(api, op("group:create", "create-group", post, "/groups", "Create a group", created), h.createGroup)
+	huma.Register(api, op("group:view", "get-group", get, "/groups/{id}", "One group with its permissions", ok), h.getGroup)
+	huma.Register(api, op("group:update", "update-group", patch, "/groups/{id}", "Change a group", ok), h.updateGroup)
+	huma.Register(api, op("group:delete", "delete-group", del, "/groups/{id}", "Delete a group", empty), h.deleteGroup)
+
+	huma.Register(api, op("group:update", "add-group-permission", post, "/groups/{id}/permissions",
+		"Give a permission to a group", empty), h.addGroupPermission)
+	huma.Register(api, op("group:update", "remove-group-permission", del, "/groups/{id}/permissions/{permission_id}",
+		"Take a permission from a group", empty), h.removeGroupPermission)
+	huma.Register(api, op("group:update", "add-user-to-group", post, "/users/{user_id}/groups",
+		"Add a user to a group", empty), h.addUserToGroup)
+	huma.Register(api, op("group:update", "remove-user-from-group", del, "/users/{user_id}/groups/{group_id}",
+		"Remove a user from a group", empty), h.removeUserFromGroup)
+
+	huma.Register(api, op("permission:view", "list-permissions", get, "/permissions", "List permissions", ok), h.listPermissions)
+	huma.Register(api, op("permission:view", "get-permission", get, "/permissions/{id}", "One permission", ok), h.getPermission)
+	huma.Register(api, op("user:view", "list-users", get, "/users", "List users", ok), h.listUsers)
+	huma.Register(api, op("user:view", "get-user", get, "/users/{id}", "One user with their groups", ok), h.getUser)
 }
 
-func (h *Handler) actor(r *http.Request) (audit.Actor, error) {
-	uid, err := uuid.Parse(httpmw.MustIdentity(r.Context()).UserID)
+// actor is who the audit log names.
+func actor(ctx context.Context) (audit.Actor, error) {
+	id, err := httpmw.UserID(ctx)
 	if err != nil {
-		return audit.Actor{}, httperr.Unauthorized()
+		return audit.Actor{}, err
 	}
-	return audit.Actor{UserID: &uid, Kind: audit.KindUser}, nil
+	return audit.Actor{UserID: &id, Kind: audit.KindUser}, nil
+}
+
+// IDInput is exported because Huma does not look into embedded types that are not.
+type IDInput struct {
+	ID uuid.UUID `path:"id" format:"uuid"`
 }
 
 // Groups --------------------------------------------------------------
 
-func (h *Handler) listGroups(w http.ResponseWriter, r *http.Request) {
-	limit, offset, err := pagination.Parse(r)
+type listInput struct{ pagination.Query }
+
+type groupsOutput struct{ Body pagination.Page[GroupView] }
+
+func (h *Handler) listGroups(ctx context.Context, in *listInput) (*groupsOutput, error) {
+	items, total, err := h.svc.ListGroups(ctx, in.Limit, in.Offset)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	items, total, err := h.svc.ListGroups(r.Context(), limit, offset)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, Page{Items: items, Total: total, Limit: limit, Offset: offset})
+	return &groupsOutput{Body: pagination.Of(in.Query, items, total)}, nil
 }
 
-func (h *Handler) createGroup(w http.ResponseWriter, r *http.Request) {
-	actor, err := h.actor(r)
+type groupOutput struct{ Body GroupView }
+
+type createGroupInput struct{ Body CreateGroupRequest }
+
+func (h *Handler) createGroup(ctx context.Context, in *createGroupInput) (*groupOutput, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	var req CreateGroupRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httperr.Write(w, h.log, httperr.BadRequest("malformed body"))
-		return
-	}
-	view, err := h.svc.CreateGroup(r.Context(), actor, req)
+	view, err := h.svc.CreateGroup(ctx, who, in.Body)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	response.JSON(w, http.StatusCreated, view)
+	return &groupOutput{Body: *view}, nil
 }
 
-func (h *Handler) getGroup(w http.ResponseWriter, r *http.Request) {
-	id, err := parseUUIDParam(r, "id")
+func (h *Handler) getGroup(ctx context.Context, in *IDInput) (*groupOutput, error) {
+	view, err := h.svc.GetGroup(ctx, in.ID)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	view, err := h.svc.GetGroup(r.Context(), id)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, view)
+	return &groupOutput{Body: *view}, nil
 }
 
-func (h *Handler) updateGroup(w http.ResponseWriter, r *http.Request) {
-	id, err := parseUUIDParam(r, "id")
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	actor, err := h.actor(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	var req UpdateGroupRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httperr.Write(w, h.log, httperr.BadRequest("malformed body"))
-		return
-	}
-	view, err := h.svc.UpdateGroup(r.Context(), actor, id, req)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, view)
+type updateGroupInput struct {
+	IDInput
+	Body UpdateGroupRequest
 }
 
-func (h *Handler) deleteGroup(w http.ResponseWriter, r *http.Request) {
-	id, err := parseUUIDParam(r, "id")
+func (h *Handler) updateGroup(ctx context.Context, in *updateGroupInput) (*groupOutput, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	actor, err := h.actor(r)
+	view, err := h.svc.UpdateGroup(ctx, who, in.ID, in.Body)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	if err := h.svc.DeleteGroup(r.Context(), actor, id); err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.Empty(w, http.StatusNoContent)
+	return &groupOutput{Body: *view}, nil
 }
 
-// Group ↔ permission ---------------------------------------------------
-
-func (h *Handler) addGroupPermission(w http.ResponseWriter, r *http.Request) {
-	groupID, err := parseUUIDParam(r, "id")
+func (h *Handler) deleteGroup(ctx context.Context, in *IDInput) (*struct{}, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	actor, err := h.actor(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	var req AddGroupPermissionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httperr.Write(w, h.log, httperr.BadRequest("malformed body"))
-		return
-	}
-	if req.PermissionID == uuid.Nil {
-		httperr.Write(w, h.log, httperr.Unprocessable("permission_id required"))
-		return
-	}
-	if err := h.svc.AddGroupPermission(r.Context(), actor, groupID, req.PermissionID); err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.Empty(w, http.StatusNoContent)
+	return nil, h.svc.DeleteGroup(ctx, who, in.ID)
 }
 
-func (h *Handler) removeGroupPermission(w http.ResponseWriter, r *http.Request) {
-	groupID, err := parseUUIDParam(r, "id")
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	permID, err := parseUUIDParam(r, "permission_id")
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	actor, err := h.actor(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	if err := h.svc.RemoveGroupPermission(r.Context(), actor, groupID, permID); err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.Empty(w, http.StatusNoContent)
+// Permissions of a group ----------------------------------------------
+
+type addGroupPermissionInput struct {
+	IDInput
+	Body AddGroupPermissionRequest
 }
 
-// User ↔ group membership ----------------------------------------------
-
-func (h *Handler) addUserToGroup(w http.ResponseWriter, r *http.Request) {
-	userID, err := parseUUIDParam(r, "user_id")
+func (h *Handler) addGroupPermission(ctx context.Context, in *addGroupPermissionInput) (*struct{}, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	actor, err := h.actor(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	var req AddGroupMemberRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httperr.Write(w, h.log, httperr.BadRequest("malformed body"))
-		return
-	}
-	if req.GroupID == uuid.Nil {
-		httperr.Write(w, h.log, httperr.Unprocessable("group_id required"))
-		return
-	}
-	if err := h.svc.AddUserToGroup(r.Context(), actor, userID, req.GroupID); err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.Empty(w, http.StatusNoContent)
+	return nil, h.svc.AddGroupPermission(ctx, who, in.ID, in.Body.PermissionID)
 }
 
-func (h *Handler) removeUserFromGroup(w http.ResponseWriter, r *http.Request) {
-	userID, err := parseUUIDParam(r, "user_id")
+type removeGroupPermissionInput struct {
+	IDInput
+	PermissionID uuid.UUID `path:"permission_id" format:"uuid"`
+}
+
+func (h *Handler) removeGroupPermission(ctx context.Context, in *removeGroupPermissionInput) (*struct{}, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	groupID, err := parseUUIDParam(r, "group_id")
+	return nil, h.svc.RemoveGroupPermission(ctx, who, in.ID, in.PermissionID)
+}
+
+// Memberships ---------------------------------------------------------
+
+type addUserToGroupInput struct {
+	UserID uuid.UUID `path:"user_id" format:"uuid"`
+	Body   AddGroupMemberRequest
+}
+
+func (h *Handler) addUserToGroup(ctx context.Context, in *addUserToGroupInput) (*struct{}, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	actor, err := h.actor(r)
+	return nil, h.svc.AddUserToGroup(ctx, who, in.UserID, in.Body.GroupID)
+}
+
+type removeUserFromGroupInput struct {
+	UserID  uuid.UUID `path:"user_id" format:"uuid"`
+	GroupID uuid.UUID `path:"group_id" format:"uuid"`
+}
+
+func (h *Handler) removeUserFromGroup(ctx context.Context, in *removeUserFromGroupInput) (*struct{}, error) {
+	who, err := actor(ctx)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	if err := h.svc.RemoveUserFromGroup(r.Context(), actor, userID, groupID); err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.Empty(w, http.StatusNoContent)
+	return nil, h.svc.RemoveUserFromGroup(ctx, who, in.UserID, in.GroupID)
 }
 
 // Permissions ---------------------------------------------------------
 
-func (h *Handler) listPermissions(w http.ResponseWriter, r *http.Request) {
-	limit, offset, err := pagination.Parse(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	items, total, err := h.svc.ListPermissions(r.Context(), limit, offset)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, Page{Items: items, Total: total, Limit: limit, Offset: offset})
+type permissionsOutput struct {
+	Body pagination.Page[PermissionView]
 }
 
-func (h *Handler) getPermission(w http.ResponseWriter, r *http.Request) {
-	id, err := parseUUIDParam(r, "id")
+func (h *Handler) listPermissions(ctx context.Context, in *listInput) (*permissionsOutput, error) {
+	items, total, err := h.svc.ListPermissions(ctx, in.Limit, in.Offset)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	view, err := h.svc.GetPermission(r.Context(), id)
+	return &permissionsOutput{Body: pagination.Of(in.Query, items, total)}, nil
+}
+
+type permissionOutput struct{ Body PermissionView }
+
+func (h *Handler) getPermission(ctx context.Context, in *IDInput) (*permissionOutput, error) {
+	view, err := h.svc.GetPermission(ctx, in.ID)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	response.JSON(w, http.StatusOK, view)
+	return &permissionOutput{Body: *view}, nil
 }
 
 // Users ---------------------------------------------------------------
 
-func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
-	limit, offset, err := pagination.Parse(r)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	var emailLike *string
-	if s := r.URL.Query().Get("email"); s != "" {
-		emailLike = &s
-	}
-	items, total, err := h.svc.ListUsers(r.Context(), limit, offset, emailLike)
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
-	}
-	response.JSON(w, http.StatusOK, Page{Items: items, Total: total, Limit: limit, Offset: offset})
+type listUsersInput struct {
+	pagination.Query
+	Email string `query:"email" doc:"Only addresses that contain this text."`
 }
 
-func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
-	id, err := parseUUIDParam(r, "id")
-	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+type usersOutput struct{ Body pagination.Page[UserView] }
+
+func (h *Handler) listUsers(ctx context.Context, in *listUsersInput) (*usersOutput, error) {
+	var like *string
+	if in.Email != "" {
+		like = &in.Email
 	}
-	view, err := h.svc.GetUser(r.Context(), id)
+	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like)
 	if err != nil {
-		httperr.Write(w, h.log, err)
-		return
+		return nil, err
 	}
-	response.JSON(w, http.StatusOK, view)
+	return &usersOutput{Body: pagination.Of(in.Query, items, total)}, nil
+}
+
+type adminUserOutput struct{ Body UserView }
+
+func (h *Handler) getUser(ctx context.Context, in *IDInput) (*adminUserOutput, error) {
+	view, err := h.svc.GetUser(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &adminUserOutput{Body: *view}, nil
 }
