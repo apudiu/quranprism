@@ -29,23 +29,53 @@ export function setAccessToken(token: string | undefined): void {
   accessToken = token;
 }
 
+/** Read anew: it changes while something is awaited, which TypeScript does not follow. */
+const tokenNow = (): string | undefined => accessToken;
+
 function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken !== undefined) headers.set("Authorization", `Bearer ${accessToken}`);
   return fetch(settings.baseUrl + path, { ...init, headers, credentials: "include" });
 }
 
-async function refresh(): Promise<boolean> {
-  const response = await send(REFRESH, { method: "POST" });
-  if (response.ok) {
-    accessToken = ((await response.json()) as RefreshResponse).access_token;
-    return true;
+/** Whose token it is. Only the API can check a token; here it is enough to compare two. */
+function personOf(token: string): string | undefined {
+  try {
+    const payload = token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/");
+    const { sub } = JSON.parse(atob(payload)) as { sub?: unknown };
+    return typeof sub === "string" && sub !== "" ? sub : undefined;
+  } catch {
+    return undefined;
   }
-  // Only a refusal ends the session. A server that is down does not.
-  if (response.status !== 401) throw await failure(response);
+}
+
+/** A token that cannot be read belongs to nobody we know, so it is not the same person. */
+function isSamePerson(one: string, other: string): boolean {
+  const person = personOf(one);
+  return person !== undefined && person === personOf(other);
+}
+
+function endSession(): void {
   const hadSession = accessToken !== undefined;
   accessToken = undefined;
   if (hadSession) settings.onSignedOut();
+}
+
+async function refresh(): Promise<boolean> {
+  const before = accessToken;
+  const response = await send(REFRESH, { method: "POST" });
+  const renewed = response.ok ? ((await response.json()) as RefreshResponse).access_token : "";
+  // Only a refusal ends the session. A server that is down does not.
+  if (!response.ok && response.status !== 401) throw await failure(response);
+  // Somebody signed in or out here while this was on its way: that counts, not this answer.
+  if (tokenNow() !== before) return tokenNow() !== undefined;
+  // The web app and the admin app share the cookie. After a sign-in in the other one it may be
+  // that of somebody else, and nothing that this person began may go on in their name.
+  if (response.ok && (before === undefined || isSamePerson(before, renewed))) {
+    accessToken = renewed;
+    return true;
+  }
+  endSession();
   return false;
 }
 
@@ -73,9 +103,13 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const tokenSent = accessToken;
   let response = await send(path, init);
   if (response.status === 401 && tokenSent !== undefined && !WITHOUT_SESSION.includes(route)) {
-    // Somebody else may have got a new one while this request was on its way.
-    const isRenewed = accessToken !== tokenSent && accessToken !== undefined;
-    if (isRenewed || (await restoreSession())) response = await send(path, init);
+    // Another request may have brought a new token while this one was on its way. With no token the
+    // session is over: asking for one now would go on as whoever has the cookie.
+    if (accessToken === tokenSent) await restoreSession();
+    const now = tokenNow();
+    if (now !== undefined && now !== tokenSent && isSamePerson(tokenSent, now)) {
+      response = await send(path, init);
+    }
   }
   if (!response.ok) throw await failure(response);
   // 204, and 202 without a body.
