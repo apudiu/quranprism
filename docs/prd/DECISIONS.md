@@ -53,3 +53,4 @@ What the product owner decided, in one place. Every entry was confirmed by the p
 | W6 | 2026-12-31 | Nothing is decided or guessed for the product owner. Every question comes with a recommended answer | `AGENTS.md` |
 | W7 | 2026-12-31 | At most 3 agents run at the same time, builders and reviewers together | `AGENTS.md`, `docs/BIG-WORK.md` |
 | W8 | 2026-12-31 | For the building of v1, open questions are not asked. They are settled from the PRD, then the research, then what is usual in the industry, and each is written down for review. This replaces W6 for that work only | `docs/prd/SETTLED.md` |
+| W9 | 2026-12-31 | After every reset of a usage limit, big work goes on by itself, without being asked | `AGENTS.md`, `docs/BIG-WORK.md` |
