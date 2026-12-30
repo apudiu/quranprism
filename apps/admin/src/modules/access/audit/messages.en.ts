@@ -4,7 +4,6 @@ export const words = {
   who: "By",
   when: "When",
   subject: "Concerns",
-  details: "Details",
   empty: "Nothing was changed yet.",
   find: "Filter the log",
   anyAction: "All changes",
@@ -36,8 +35,7 @@ export const words = {
   },
   cli: "Command line of the server",
   system: "The system",
-  gone: "Somebody whose account is deleted",
-  user: "The user",
-  group: "The group",
+  goneUser: "Somebody whose account is deleted",
+  goneGroup: "A group that is deleted",
   nothing: "Empty",
 };

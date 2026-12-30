@@ -1,27 +1,18 @@
-import {
-  getUser,
-  listAuditLog,
-  listGroups,
-  type AuditEntry,
-  type GroupView,
-  type UserView,
-} from "@qp/api-client";
+import { listAuditLog, type AuditEntry } from "@qp/api-client";
 import { createTranslator } from "@qp/ui";
 import { DataTable, FilterBar, type Column, type Filter } from "@qp/ui/data";
 import { EmptyState } from "@qp/ui/feedback";
 import { DateText, OPENS_ROW, TimeText } from "@qp/ui/foundation";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createMemo, createSignal } from "solid-js";
+import { Show, createMemo, createSignal } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { Page } from "~/components/Page";
-import { useMay } from "~/lib/account";
-import { useApiInfiniteQuery, useApiQuery } from "~/lib/api-query";
+import { useApiInfiniteQuery } from "~/lib/api-query";
 import { t } from "~/lib/i18n";
-import { LARGEST_PAGE, allOf } from "~/lib/pages";
 
 import { Entry } from "./Entry";
-import { ACTIONS, aboutOf, actionOf, actorOf } from "./entry-words";
+import { ACTIONS, actionOf, actorOf, detailOf, subjectOf } from "./entry-words";
 import { words } from "./messages.en";
 
 const w = createTranslator(words);
@@ -34,7 +25,6 @@ type FilterId = (typeof FILTERS)[number];
 export default function AuditPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const may = useMay();
   const [open, setOpen] = createSignal<AuditEntry>();
   const [isOpen, setIsOpen] = createSignal(false);
 
@@ -75,27 +65,17 @@ export default function AuditPage() {
     };
   });
 
-  // The log has ids of what was changed. These give them their names, for who may see them.
-  const groups = useApiQuery<GroupView[]>(() => ({
-    queryKey: ["groups", "all"],
-    queryFn: ({ signal }) =>
-      allOf((offset) => listGroups({ limit: LARGEST_PAGE, offset }, { signal })),
-    enabled: may("group:view"),
-  }));
-  const nameOfGroup = (id: string): string | undefined =>
-    groups.data?.find((group) => group.id === id)?.name;
-  const person = (which: "user" | "by") =>
-    useApiQuery<UserView>(() => {
-      // oxlint-disable-next-line solid/reactivity -- as above
-      const id = set()[which] ?? "";
-      return {
-        queryKey: ["users", id],
-        queryFn: ({ signal }) => getUser(id, { signal }),
-        enabled: id !== "" && may("user:view"),
-      };
-    });
-  const user = person("user");
-  const by = person("by");
+  /** What a filter by an id is called: any entry it lets through says it. */
+  const nameIn = (
+    id: string | undefined,
+    of: "subject" | "actor",
+    otherwise: "oneUser" | "oneGroup",
+  ): string => {
+    const found = log.data?.find(
+      (entry) => entry[of === "actor" ? "actor_user_id" : "subject_id"] === id,
+    );
+    return (of === "actor" ? found?.actor_name : found?.subject_name) ?? w(otherwise);
+  };
 
   const filters = (): Filter[] => [
     {
@@ -109,15 +89,20 @@ export default function AuditPage() {
       id: "user",
       label: w("subject"),
       value: set().user,
-      valueLabel: user.data?.name ?? w("oneUser"),
+      valueLabel: nameIn(set().user, "subject", "oneUser"),
     },
     {
       id: "group",
       label: w("subject"),
       value: set().group,
-      valueLabel: nameOfGroup(set().group ?? "") ?? w("oneGroup"),
+      valueLabel: nameIn(set().group, "subject", "oneGroup"),
     },
-    { id: "by", label: w("actor"), value: set().by, valueLabel: by.data?.name ?? w("oneUser") },
+    {
+      id: "by",
+      label: w("actor"),
+      value: set().by,
+      valueLabel: nameIn(set().by, "actor", "oneUser"),
+    },
   ];
 
   const columns: Column<AuditEntry>[] = [
@@ -140,16 +125,28 @@ export default function AuditPage() {
     },
     {
       id: "about",
-      header: w("details"),
-      cell: (row) => <bdi>{aboutOf(row(), nameOfGroup)}</bdi>,
-      width: "w-64",
+      header: w("subject"),
+      cell: (row) => (
+        <>
+          <bdi>{subjectOf(row())}</bdi>
+          <Show when={detailOf(row())}>
+            {(detail) => (
+              <span class="text-ink-2">
+                {" · "}
+                <bdi>{detail()}</bdi>
+              </span>
+            )}
+          </Show>
+        </>
+      ),
+      width: "w-72",
       phone: "line",
     },
     {
       id: "who",
       header: w("who"),
       cell: (row) => <bdi>{actorOf(row())}</bdi>,
-      width: "w-64",
+      width: "w-44",
       phone: "line",
     },
     {
@@ -182,7 +179,7 @@ export default function AuditPage() {
           onClearFilters={isFiltered() ? clear : undefined}
         />
       </Lists>
-      <Entry entry={open()} open={isOpen()} onOpenChange={setIsOpen} nameOfGroup={nameOfGroup} />
+      <Entry entry={open()} open={isOpen()} onOpenChange={setIsOpen} />
     </Page>
   );
 }

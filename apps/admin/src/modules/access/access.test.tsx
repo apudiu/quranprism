@@ -11,8 +11,10 @@ import {
   find,
   main,
   menu,
+  nameOf,
   noDialog,
   openApp,
+  pick,
   press,
   rows,
   saidUnder,
@@ -85,7 +87,12 @@ beforeEach(() => {
   }
   const user = () => ({ ...dated(cy), email_verified: true });
   routes["GET /v1/admin/users"] = (req) => {
-    const email = new URL(req.url).searchParams.get("email") ?? "";
+    const asked = new URL(req.url).searchParams;
+    const email = asked.get("email") ?? "";
+    const inGroup = asked.get("group_id");
+    const isIn = (group: string | null): boolean =>
+      group === null || cy.groups.includes(groups.find((g) => g.id === group)?.name ?? "");
+    if (!isIn(inGroup)) return listOf([]);
     return listOf(cy.email.includes(email) ? [{ ...user(), groups: undefined }] : []);
   };
   routes[`GET /v1/admin/users/${CY}`] = () => Response.json(user());
@@ -269,6 +276,56 @@ describe("groups", () => {
   });
 });
 
+describe("the members of a group (ACL-4, ACL-7)", () => {
+  it("adds somebody by their address", async () => {
+    cy.groups = [];
+    takes(`POST /v1/admin/users/${CY}/groups`, () => (cy.groups.push("Editors"), empty()));
+    openApp(`/groups/${EDITORS}`);
+    await shows("Nobody is in it yet.");
+    await press("Add somebody");
+    await dialogShows("They need an account already.");
+    await press("Add");
+    expect(sent).toEqual([]);
+    await pick("Email address", "cy@");
+    await press("Add");
+    await noDialog();
+    expect(sent).toEqual([
+      { route: `POST /v1/admin/users/${CY}/groups`, body: { group_id: EDITORS } },
+    ]);
+    await until(() => expect(rows().join()).toContain("cy@example.com"));
+  });
+
+  it("asks before it takes somebody out", async () => {
+    takes(`DELETE /v1/admin/users/${CY}/groups/${EDITORS}`, () => ((cy.groups = []), empty()));
+    openApp(`/groups/${EDITORS}`);
+    await until(() => expect(rows().join()).toContain("cy@example.com"));
+    const more = [...main().querySelectorAll<HTMLElement>("tbody button, [role=row] button")];
+    await press(nameOf(more.find((b) => b.getAttribute("aria-haspopup"))!));
+    await press("Remove from the group");
+    await dialogShows("Remove Cy from “Editors”?");
+    expect(sent).toEqual([]);
+    await press("Remove from the group");
+    await shows("Nobody is in it yet.");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("shows them to nobody who may not see the users", async () => {
+    api.permissions.ann = ALL.filter((one) => one !== "user:view");
+    openApp(`/groups/${EDITORS}`);
+    await shows("May audit_log:view");
+    expect(text()).not.toContain("Who is in it");
+    expect(api.times("GET /v1/admin/users")).toBe(0);
+  });
+
+  it("lets who may only look change nothing", async () => {
+    api.permissions.ann = ["group:view", "user:view"];
+    openApp(`/groups/${EDITORS}`);
+    await until(() => expect(rows().join()).toContain("cy@example.com"));
+    expect(buttons(main())).not.toContain("Add somebody");
+    expect(main().querySelector("[aria-haspopup=menu]")).toBeNull();
+  });
+});
+
 describe("users", () => {
   it("finds one by the address, and keeps that out of the history", async () => {
     openApp("/users");
@@ -362,6 +419,7 @@ describe("the audit log (ADM-12, ADM-13)", () => {
     created_at: WHEN,
     subject_type: "group",
     subject_id: EDITORS,
+    subject_name: "Editors",
     ...more,
   });
   let asked: URLSearchParams[];
@@ -375,7 +433,8 @@ describe("the audit log (ADM-12, ADM-13)", () => {
           action: "group_membership.add",
           subject_type: "user",
           subject_id: CY,
-          changes: { group_id: EDITORS },
+          subject_name: "Cyrus",
+          changes: { group_id: EDITORS, group_name: "Editors" },
         }),
         entry(3, {
           action: "admin.grant",
@@ -383,6 +442,14 @@ describe("the audit log (ADM-12, ADM-13)", () => {
           actor_name: undefined,
           changes: { group: "Admin", permissions: ["group:view", "user:view"] },
         }),
+        entry(5, {
+          action: "group_membership.remove",
+          subject_type: "user",
+          subject_id: id(13),
+          subject_name: null,
+          changes: { group_id: SUPPORT, group_name: null },
+        }),
+        entry(6, { action: "group.delete", subject_name: null, changes: { name: "Old ones" } }),
         entry(4, { action: "reciter.create", actor_name: undefined, actor_email: undefined }),
       ]);
     };
@@ -390,9 +457,14 @@ describe("the audit log (ADM-12, ADM-13)", () => {
 
   it("says in words what was done, to what, and by whom", async () => {
     openApp("/audit-log");
-    await until(() => expect(rows().join("\n")).toMatch(/Added to a group.*Editors.*Cy/));
+    await until(() => expect(rows().join("\n")).toMatch(/Added to a group.*Cyrus · Editors.*Cy/));
     const all = rows().join("\n");
     expect(all).toMatch(/Admin rights given at the server.*Admin.*Command line of the server/);
+    // What is gone: by the name the log kept, and by none where it kept none (PRV-8).
+    expect(all).toMatch(/Group deleted.*Old ones/);
+    expect(all).toMatch(
+      /Removed from a group.*Somebody whose account is deleted · A group that is deleted/,
+    );
     // One that the app does not know yet, by somebody who is gone.
     expect(all).toMatch(/reciter\.create.*Somebody whose account is deleted/);
   });

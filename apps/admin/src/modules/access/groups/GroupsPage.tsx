@@ -51,7 +51,7 @@ export default function GroupsPage() {
     <Page
       title={t("access.groups.title")}
       width="table"
-      actions={may("group:create") ? [{ label: w("add"), icon: Plus, onSelect: add }] : []}
+      actions={may("group:create") ? [{ label: w("newGroup"), icon: Plus, onSelect: add }] : []}
     >
       <Lists>
         <DataTable
@@ -67,7 +67,7 @@ export default function GroupsPage() {
               text={w("empty")}
               action={
                 <Show when={may("group:create")}>
-                  <Button onClick={add}>{w("add")}</Button>
+                  <Button onClick={add}>{w("newGroup")}</Button>
                 </Show>
               }
             />

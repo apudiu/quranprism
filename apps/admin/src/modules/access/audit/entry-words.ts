@@ -15,22 +15,26 @@ const known = (list: Record<string, string>, name: string): string =>
 export const actionOf = (action: string): string => known(words.actions, action);
 export const keyOf = (key: string): string => known(words.keys, key);
 
-/** What it was about, as far as the log says it by name. */
-export function aboutOf(
-  entry: AuditEntry,
-  nameOfGroup: (id: string) => string | undefined,
-): string {
-  const { permission, group, group_id, name } = entry.changes ?? {};
+/** What it was done to, by the name it has now, or had when it was deleted. */
+export function subjectOf(entry: AuditEntry): string {
+  if (entry.subject_name) return entry.subject_name;
+  if (entry.subject_type === "user") return w("goneUser");
+  if (entry.subject_type !== "group") return entry.subject_type;
+  const name = entry.changes?.name;
+  return typeof name === "string" ? name : w("goneGroup");
+}
+
+/** The permission or the group that somebody or something got or lost. */
+export function detailOf({ changes = {} }: AuditEntry): string {
+  const { permission, group, group_id, group_name } = changes;
   if (typeof permission === "string") return permission;
-  if (typeof group === "string") return group;
-  if (typeof group_id === "string") return nameOfGroup(group_id) ?? "";
-  if (typeof name === "string") return name;
-  return (entry.subject_type === "group" && nameOfGroup(entry.subject_id ?? "")) || "";
+  if (group_id !== undefined) return typeof group_name === "string" ? group_name : w("goneGroup");
+  return typeof group === "string" ? group : "";
 }
 
 /** Who it was. Whoever left keeps no name here (PRV-4). */
 export function actorOf(entry: AuditEntry): string {
   if (entry.actor_kind === "cli") return w("cli");
   if (entry.actor_kind === "system") return w("system");
-  return entry.actor_name || entry.actor_email || w("gone");
+  return entry.actor_name || entry.actor_email || w("goneUser");
 }

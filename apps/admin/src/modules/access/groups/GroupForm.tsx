@@ -53,7 +53,7 @@ export function GroupForm(props: {
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
-      title={isNew ? w("add") : w("edit")}
+      title={isNew ? w("newGroup") : w("edit")}
     >
       <Form
         record={props.group ?? NEW}

@@ -5,9 +5,8 @@ import type { PageAction } from "@qp/ui/foundation";
 import { FileText, Pencil, Trash2 } from "@qp/ui/icons";
 import { Confirm, showToast } from "@qp/ui/overlay";
 import { useNavigate, useParams } from "@solidjs/router";
-import { createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 
-import { AppLink } from "~/components/AppLink";
 import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
@@ -15,6 +14,7 @@ import { useApiMutation } from "~/lib/api-mutation";
 import { useApiQuery } from "~/lib/api-query";
 
 import { GroupForm } from "./GroupForm";
+import { Members } from "./Members";
 import { Permissions } from "./Permissions";
 import { words } from "./messages.en";
 
@@ -89,14 +89,9 @@ export default function GroupPage() {
             <Section title={w("allows")}>
               <Permissions group={data()} onFailed={() => group.refetch()} />
             </Section>
-            <Section title={w("members")}>
-              <p class="max-w-prose text-ink-2">
-                {w("membersText")}{" "}
-                <AppLink href="/users" inText>
-                  {w("toUsers")}
-                </AppLink>
-              </p>
-            </Section>
+            <Show when={may("user:view")}>
+              <Members group={data()} />
+            </Show>
             <GroupForm
               open={open() === "edit"}
               onOpenChange={(is) => setOpen(is ? "edit" : undefined)}

@@ -7,7 +7,7 @@ import { For, Show } from "solid-js";
 
 import { AppLink } from "~/components/AppLink";
 
-import { actionOf, actorOf, keyOf } from "./entry-words";
+import { actionOf, actorOf, detailOf, keyOf, subjectOf } from "./entry-words";
 import { words } from "./messages.en";
 
 const w = createTranslator(words);
@@ -23,7 +23,6 @@ export function Entry(props: {
   entry: AuditEntry | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  nameOfGroup: (id: string) => string | undefined;
 }): JSX.Element {
   return (
     <Sheet
@@ -49,11 +48,7 @@ export function Entry(props: {
             <Show when={entry().subject_id}>
               {(id) => (
                 <Definition label={w("subject")}>
-                  <Subject
-                    type={entry().subject_type}
-                    id={id()}
-                    name={entry().subject_type === "group" ? props.nameOfGroup(id()) : undefined}
-                  />
+                  <Subject type={entry().subject_type} id={id()} name={subjectOf(entry())} />
                 </Definition>
               )}
             </Show>
@@ -64,11 +59,7 @@ export function Entry(props: {
                     when={change()[0] === "group_id"}
                     fallback={<bdi>{asText(change()[1])}</bdi>}
                   >
-                    <Subject
-                      type="group"
-                      id={asText(change()[1])}
-                      name={props.nameOfGroup(asText(change()[1]))}
-                    />
+                    <Subject type="group" id={asText(change()[1])} name={detailOf(entry())} />
                   </Show>
                 </Definition>
               )}
@@ -80,24 +71,19 @@ export function Entry(props: {
   );
 }
 
-/** What was changed. The id of a permission is left out where its name stands beside it. */
+/** What was changed. What is only the name or the id of the thing beside it is left out. */
 const shownOf = ({ changes = {} }: AuditEntry): [string, unknown][] =>
-  Object.entries(changes).filter(([key]) => !(key === "permission_id" && "permission" in changes));
+  Object.entries(changes).filter(
+    ([key]) => key !== "group_name" && !(key === "permission_id" && "permission" in changes),
+  );
 
-/** A link to what it was about, for who may open it. What is deleted says so there. */
-function Subject(props: { type: string; id: string; name?: string }): JSX.Element {
-  const text = (): string =>
-    props.name ??
-    (props.type === "user" ? w("user") : props.type === "group" ? w("group") : props.type);
-  const href = (): string =>
-    props.type === "user"
-      ? `/users/${props.id}`
-      : props.type === "group"
-        ? `/groups/${props.id}`
-        : "";
+/** A link to what it was about, for who may open it. */
+function Subject(props: { type: string; id: string; name: string }): JSX.Element {
+  const pages: Record<string, string> = { user: "/users/", group: "/groups/" };
+  const page = (): string | undefined => pages[props.type];
   return (
-    <AppLink href={href()} otherwise={text()}>
-      <bdi>{text()}</bdi>
+    <AppLink href={page() ? `${page()}${props.id}` : ""} otherwise={<bdi>{props.name}</bdi>}>
+      <bdi>{props.name}</bdi>
     </AppLink>
   );
 }
