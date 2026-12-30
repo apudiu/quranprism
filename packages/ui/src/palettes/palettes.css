@@ -1,0 +1,139 @@
+/*
+ * The palettes that stand beside the green one of tokens.css, for the owner to choose from.
+ * `data-palette` on the root switches them (palettes.ts); without it the page is green. Yellow
+ * and red mean the same in all of them, so they are not here.
+ *
+ * Once one is chosen: its colours go into tokens.css, and this folder goes with every import of it.
+ */
+
+/* Blue ink on white paper, and a night sky in the dark. */
+:root[data-palette="indigo"] {
+  --page: #ffffff;
+  --surface: #ffffff;
+  --frame: #f5f6fa;
+  --frame-hover: #e7e9f2;
+  --raised: #ffffff;
+  --sunken: #ebedf4;
+  --press: #dadde9;
+  --line: #d4d7e2;
+  --edge: #7d8296;
+  --ink: #171a26;
+  --ink-2: #494e61;
+  --ink-3: #5e6377;
+  --brand: #2d4a8a;
+  --brand-hover: #223a70;
+  --brand-press: #182b57;
+  --on-brand: #ffffff;
+  --brand-soft: #dfe5f4;
+  --brand-soft-press: #cad4ec;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="indigo"]:not([data-theme="light"]) {
+    --page: #161922;
+    --surface: #161922;
+    --frame: #0e1017;
+    --frame-hover: #1f2330;
+    --raised: #1f2330;
+    --sunken: #0a0c12;
+    --press: #272c3b;
+    --line: #2c3140;
+    --edge: #737a90;
+    --ink: #e9ebf2;
+    --ink-2: #b5bacb;
+    --ink-3: #969cb0;
+    --brand: #9db4f0;
+    --brand-hover: #b4c6f6;
+    --brand-press: #c9d6fa;
+    --on-brand: #0c1a3d;
+    --brand-soft: #1d2a4c;
+    --brand-soft-press: #283863;
+  }
+}
+@media screen {
+  :root[data-palette="indigo"][data-theme="dark"] {
+    --page: #161922;
+    --surface: #161922;
+    --frame: #0e1017;
+    --frame-hover: #1f2330;
+    --raised: #1f2330;
+    --sunken: #0a0c12;
+    --press: #272c3b;
+    --line: #2c3140;
+    --edge: #737a90;
+    --ink: #e9ebf2;
+    --ink-2: #b5bacb;
+    --ink-3: #969cb0;
+    --brand: #9db4f0;
+    --brand-hover: #b4c6f6;
+    --brand-press: #c9d6fa;
+    --on-brand: #0c1a3d;
+    --brand-soft: #1d2a4c;
+    --brand-soft-press: #283863;
+  }
+}
+
+/* Plum on warm white: the last light of the day, and embers in the dark. */
+:root[data-palette="plum"] {
+  --page: #fffdfb;
+  --surface: #fffdfb;
+  --frame: #f8f4f1;
+  --frame-hover: #ece5e1;
+  --raised: #ffffff;
+  --sunken: #f1ebe7;
+  --press: #e2d9d4;
+  --line: #ddd4cf;
+  --edge: #877b79;
+  --ink: #231a1e;
+  --ink-2: #55484d;
+  --ink-3: #6b5d62;
+  --brand: #6d2f5c;
+  --brand-hover: #572449;
+  --brand-press: #401934;
+  --on-brand: #ffffff;
+  --brand-soft: #f1e1ec;
+  --brand-soft-press: #e5cfdf;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="plum"]:not([data-theme="light"]) {
+    --page: #1e181b;
+    --surface: #1e181b;
+    --frame: #151012;
+    --frame-hover: #2a2226;
+    --raised: #2a2226;
+    --sunken: #0f0b0d;
+    --press: #352b30;
+    --line: #3a3035;
+    --edge: #85777f;
+    --ink: #f1eaed;
+    --ink-2: #c4b7bd;
+    --ink-3: #a5979e;
+    --brand: #cfa3c2;
+    --brand-hover: #dcb8d1;
+    --brand-press: #e8ccdf;
+    --on-brand: #35102a;
+    --brand-soft: #45213a;
+    --brand-soft-press: #582c4b;
+  }
+}
+@media screen {
+  :root[data-palette="plum"][data-theme="dark"] {
+    --page: #1e181b;
+    --surface: #1e181b;
+    --frame: #151012;
+    --frame-hover: #2a2226;
+    --raised: #2a2226;
+    --sunken: #0f0b0d;
+    --press: #352b30;
+    --line: #3a3035;
+    --edge: #85777f;
+    --ink: #f1eaed;
+    --ink-2: #c4b7bd;
+    --ink-3: #a5979e;
+    --brand: #cfa3c2;
+    --brand-hover: #dcb8d1;
+    --brand-press: #e8ccdf;
+    --on-brand: #35102a;
+    --brand-soft: #45213a;
+    --brand-soft-press: #582c4b;
+  }
+}

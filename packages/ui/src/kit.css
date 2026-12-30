@@ -5,6 +5,7 @@
  *   @import "@qp/ui/kit.css";
  */
 @import "./tokens.css";
+@import "./palettes/palettes.css";
 @import "./fonts/fonts.css";
 
 /* A finger or the mouse is on it now. Not while it is busy or cannot be pressed. */
@@ -39,6 +40,12 @@
     font-synthesis: none;
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
+  }
+
+  /* The joiners inside a Persian word have to come from the face of its letters. */
+  [lang|="fa"],
+  [lang|="ar"] {
+    font-family: "Vazirmatn", var(--font-sans);
   }
 
   :focus-visible {
@@ -595,6 +602,40 @@
     overflow: visible;
     white-space: normal;
   }
+}
+
+/*
+ * The Quran on the screen. A listener chooses how large it is (LSN-14): the app sets --reading-scale
+ * on the root, and Arabic and translation grow together.
+ */
+@utility verse {
+  direction: rtl;
+  font-family: var(--font-verse);
+  font-size: calc(1.75rem * var(--reading-scale, 1));
+  font-weight: 400;
+  /* The height of the font itself. With less, a pause mark touches the line above it. */
+  line-height: 2.5;
+  text-align: start;
+  @media (width >= 48rem) {
+    font-size: calc(2.125rem * var(--reading-scale, 1));
+  }
+}
+
+@utility meaning {
+  font-size: calc(1.125rem * var(--reading-scale, 1));
+  line-height: 1.6;
+  text-align: start;
+  max-width: 65ch;
+  /* Its own edge: English stands at the left in a Persian page too. */
+  margin-inline: 0 auto;
+  @media (width >= 48rem) {
+    font-size: calc(1.25rem * var(--reading-scale, 1));
+  }
+}
+
+/* The translator's own words, which stand in brackets. The brackets stay: colour alone says nothing. */
+@utility added-words {
+  color: var(--ink-2);
 }
 
 /* Straight columns: without it the ten digits have nine widths. */

@@ -162,8 +162,10 @@
 
   --font-*: initial;
   --font-sans:
-    "Anek", "Anek Fallback", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN", system-ui,
-    sans-serif;
+    "Anek", "Vazirmatn", "Anek Fallback", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN",
+    system-ui, sans-serif;
+  /* Only for the Arabic of the Quran. No other face stands in for it: some lack a mark. */
+  --font-verse: "Amiri Quran";
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* rem, so that they follow the text size a person chose in the browser. */
