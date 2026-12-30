@@ -76,6 +76,18 @@ moves to an ADR, to `memory/` or to `DECISIONS.md`, and the file goes when the w
 - After a power cut, before anything goes on: `git fsck`, compare each worktree with its backup, read the last steps of
   everybody who was cut off (`tools/big-work/aftercut.sh` reports, it changes nothing), start the helpers again, and only then the work.
 
+## After a usage limit
+
+The work goes on by itself after every reset, without the product owner having to say so (W9).
+
+- **When the work starts**, and again in every new session, the coordinator sets a recurring wake-up (every 30 minutes). Its text: if the work is unfinished
+  and nothing is running, read the log and go on with its next step; if something is running and healthy, do nothing. It ends when the work is finished.
+- **When the limit is near or reached**: stop the agents, commit and push the log with the exact next step and who was at what, leave the wake-up on.
+- **After the reset**: compare the worktrees with the log, wake the same agents again with one message (new ones only if they no longer answer), look whether the
+  backup loop and the guards still run, go on. No question to the owner, and no repeated work.
+- The wake-up lives in the session: it needs the session open and the computer awake. If the session was closed, "go on with `tasks/T-NNN-….md`" in a
+  new one is enough, and the first thing done there is to set the wake-up again.
+
 ## The machine is shared
 
 - Heavy runs (all integration tests, all journeys, load tests) wait in a queue with a few places (`heavy.sh`); one place is the

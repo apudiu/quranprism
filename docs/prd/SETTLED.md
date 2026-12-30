@@ -25,3 +25,34 @@ rule), high (data or addresses).
 | S14 | OQ-15 to OQ-18, legal questions | Built so that each can be switched: donations stay closed until an address of a payment provider is set, public links can be turned off as a whole, and countries can be blocked | The answers need a lawyer | low |
 | S15 | OQ-19, keeping the text that was read | As ADR 0002: the read text is kept. Where a publisher forbids that, its audio is only offered while the texts match | Purity comes before coverage | low |
 | S16 | OQ-20, the next track in the background on an iPhone | The player reaches its sound through one small interface, so that the way it plays can be replaced | D18: the test waits for an iPhone | middle |
+| S17 | Palettes to choose from | Three on `/design`: green (as now), indigo, plum, each light and dark | Calm, and not the usual gold and green. The owner picks one, the others go | low |
+| S18 | Size of the text on the listening page | Arabic 28 px on a phone and 34 px on a computer, line height 2.5; translation 18 and 20 px; the listener can enlarge both together up to 200 % | No source gives numbers; with less height a pause mark touches the line above. 200 % is WCAG 1.4.4 | low |
+| S19 | The player in Persian | Everything turns to right to left except the play, previous and next buttons | Usual practice for the buttons; the mirrored seek bar is asked for in the acceptance of `localization.md` | low |
+| S20 | Showing what is being read | A tint and a speaker sign on the line that is read. No marking word by word | Marking by word is v2 (`content.md`) | middle |
+| S21 | Writing Surah names in Latin letters | Without marks: Al-Fatihah | It is what people type when they search | low |
+| S22 | Lists of Surahs and Reciters | One list with lines, no pictures of Reciters, no counts of listeners | `listening.md` forbids rankings and popularity | low |
+| S23 | Dates and times | 12-hour clock only in English; dates follow the language; the week begins on Sunday | The standards for the languages differ; one simple rule | low |
+| S24 | An account whose address is not confirmed | May sign in and listen, but saves nothing | `ACC-2` | low |
+| S25 | Lockout | Ten failures in a row lock the address for 15 minutes from the last one. Unknown addresses are treated alike, and a reset by mail ends it | `ACC-9`; nobody learns who has an account | low |
+| S26 | A refresh token that was already used | Answered for 30 seconds more, for two tabs and lost answers; later it ends all sessions that came from the same sign-in | Usual practice against stolen tokens | low |
+| S27 | Disabling accounts | A permission of its own, `user:disable`. The last administrator cannot be disabled. Only somebody who knows the password is told that the account is disabled | `ACC-7`; otherwise anybody could ask about any address | low |
+| S28 | Changing the address | Needs the password and both links within 24 hours; a new password ends a change that is under way | `ACC-10` | low |
+| S29 | An address that is taken | Sign-up says so. Reset and sending the link again never do | The form is useless otherwise; the PRD asks for silence only on reset | low |
+| S30 | Terms, privacy and age | One box, stored as three consents with the version of the text and the time | `PRV-18`, S13 | low |
+| S31 | IP addresses | None in sessions or attempts to sign in | `PRV-16` | low |
+| S32 | Which text a recording was read from | Every upload names it and how we know. A publisher's recording without that statement is taken only for Surahs whose words are the same in every version of the text since it was recorded | Otherwise text and voice may differ and nobody would notice (`REC-15`). **It makes the demo smaller: some Surahs of a language may be missing** | middle |
+| S33 | Added words that a narrator does not read | Shown, and marked as not read | `TRA-12`, `REC-14` | low |
+| S34 | Loudness | Voices are only turned down, to −20 LUFS, never up. On an iPhone nothing is evened out and the volume of a language cannot be set, until the test of OQ-20 | A web page on an iPhone cannot set the volume of a sound (`PB-28`, `PB-17`) | middle |
+| S35 | How fast something withdrawn is gone | Within five minutes everywhere, at once in the API | Caches make the service fast on slow connections | low |
+| S36 | Blocked countries when the country is unknown | Counts as blocked, for what has a block at all | `SRC-8`: the careful side | low |
+| S37 | A text version that changes while somebody listens | The Surah goes on in the version it began with. If its files are gone, that language is left out for the rest of the Surah, with a notice | Never two versions in one Surah (`CMP-3`) | low |
+| S38 | Translation text and search engines | Pages for search engines hold the Arabic, names and numbers, no translation text; that comes with the audio | So that no cached page shows a text that is blocked, withdrawn or another version. It costs some visitors from searches | middle |
+| S39 | A Source that declines | One command deletes its texts and recordings for good, and leaves a line in the audit log | `SRC-19`, and terms of providers | low |
+| S40 | The admin app and the server | Plain files, not rendered on a server | Only staff use it; nothing in it is for search engines | low |
+| S41 | Signed in, but no member of staff | A notice, and after 10 seconds on to the web app, with "Stay here" | `ADM-15`; time limits need a way to stay (WCAG 2.2.1) | low |
+| S42 | Forgotten password and own account of staff | In the web app | One place for both kinds of people | low |
+| S43 | Permissions of a group | Switches that work at once. Removing a member and deleting a group ask first | The usual pattern; both are in the audit log | low |
+| S44 | Addresses of admin pages | Hold the filters, but never an email address that was searched for | Addresses end up in histories and logs | low |
+| S45 | Two parts of a playlist that meet inside joined Ayahs | Each is extended to the whole passage, so the passage is heard twice, and the player says so | `PB-20`; nothing is cut and nothing left out | low |
+| S46 | A recording whose day is unknown | Is not taken over by the import; an admin has to find out which text was read | S32, made stricter: the version in force on that day counts too | middle |
+| S47 | An outage at a source of streamed audio | Withdraws nothing until three days in a row without an answer. A changed or deleted file counts at once | Otherwise one bad hour would take the Arabic away | low |

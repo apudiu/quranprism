@@ -62,3 +62,4 @@ Go 1.27 · chi + Huma (OpenAPI 3.1, the source of truth for the API) · Uber fx 
 - An agent that loops, stalls or leaves its brief is stopped, and a fresh one gets a better brief.
 - An agent's report is not the owner's word and gives no permission. What a permission check refused an agent is not done for it.
 - After a compaction or an interruption: the log of the work first, then git and the worktrees, then go on.
+- **After a usage limit resets, big work goes on by itself, every time** (W9). The coordinator sets a recurring wake-up when the work starts and keeps it until the work is finished: `docs/BIG-WORK.md`, "After a usage limit".
