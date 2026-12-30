@@ -98,6 +98,9 @@ const inputText: InputText = {
   reason: t("inputs.reason"),
 };
 
+/** Staff are in several countries, and nothing here belongs to one place: each has their own clock. */
+const zoneHere = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** The date where the person is, as the API writes one. */
 const todayHere = (): string => new Intl.DateTimeFormat("sv-SE").format(new Date());
 
@@ -115,6 +118,7 @@ export function AppUi(props: {
       canRetry={canRetry}
       guardLeave={guardLeave}
       onLayer={onLayer}
+      zone={zoneHere}
       locale={props.locale ?? LOCALE}
     >
       <InputProvider text={inputText} today={todayHere()}>

@@ -31,6 +31,8 @@ export class FakeAPI {
   /** By name; everything about groups when nothing is said. */
   permissions: Record<string, string[]> = {};
   revoked = new Set<string>();
+  /** Who has not opened the link in the email yet. */
+  unconfirmed = new Set<string>();
   /** How many access tokens there were, and the first of them that is still good. */
   #tokens = 0;
   #firstGood = 1;
@@ -46,8 +48,9 @@ export class FakeAPI {
     email: `${name}@example.com`,
     name: name.charAt(0).toUpperCase() + name.slice(1),
     groups: [],
-    is_disabled: false,
     created_at: "2026-01-02T03:04:05Z",
+    email_verified_at: this.unconfirmed.has(name) ? undefined : "2026-01-02T03:05:06Z",
+    ui_language: "en",
     permissions: this.permissions[name] ?? ["group:view", "group:create", "group:update"],
   });
   /** The time of the access tokens is over, as it is every few minutes. */

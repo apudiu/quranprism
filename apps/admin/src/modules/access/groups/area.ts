@@ -5,7 +5,7 @@ import type { Area } from "~/lib/registry";
 
 const VIEW = "group:view";
 
-/** Groups, what they allow, and who is in them (ACL-3, ACL-7). */
+/** Groups, and what they allow (ACL-3, ACL-7). */
 export const groups: Area = {
   navItems: [
     {
@@ -14,10 +14,13 @@ export const groups: Area = {
       href: "/groups",
       icon: Shield,
       group: "access",
-      order: 1,
+      order: 2,
       phone: 2,
       anyOf: [VIEW],
     },
   ],
-  routes: [{ path: "/groups", component: lazy(() => import("./GroupsPage")), anyOf: [VIEW] }],
+  routes: [
+    { path: "/groups", component: lazy(() => import("./GroupsPage")), anyOf: [VIEW] },
+    { path: "/groups/:id", component: lazy(() => import("./GroupPage")), anyOf: [VIEW] },
+  ],
 };

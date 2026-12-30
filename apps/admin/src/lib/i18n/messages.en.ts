@@ -50,6 +50,9 @@ export const en = {
     text: message<{ email: string }>(
       "You are signed in as {{ email }}, and this account has nothing to manage here. If it should, ask whoever manages the groups.",
     ),
+    unconfirmed: message<{ email: string }>(
+      "Confirm your email address first. The link is in the email we sent to {{ email }}. You can ask for a new one on quranprism.",
+    ),
     leaving: "You are taken to quranprism in 10 seconds.",
     go: "Go to quranprism",
     stay: "Stay here",

@@ -360,7 +360,7 @@ it.each([
   tab = openPage({ permission: "group:create" });
   // Not known yet: nothing can be saved, but nothing is hidden either.
   await tab.shows("Editors · idle · blocked");
-  known(Response.json({ id: "ann", email: "ann@example.com", name: "Ann", permissions }));
+  known(Response.json({ ...api.person("ann"), permissions }));
   await tab.shows(shown);
   expect(await save.mutate("one")).toBe(shown === "ready");
   expect(api.times(SAVE)).toBe(shown === "ready" ? 1 : 0);

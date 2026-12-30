@@ -27,7 +27,11 @@ export function NotStaff(): JSX.Element {
   return (
     <Page title={t("notStaff.title")}>
       <NoAccess
-        text={t("notStaff.text", { email: me.data?.email ?? "" })}
+        text={
+          me.data && !me.data.email_verified_at
+            ? t("notStaff.unconfirmed", { email: me.data.email })
+            : t("notStaff.text", { email: me.data?.email ?? "" })
+        }
         detail={isStaying() ? undefined : t("notStaff.leaving")}
         action={
           <div class="flex flex-wrap gap-2">

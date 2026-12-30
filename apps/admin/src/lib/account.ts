@@ -1,4 +1,4 @@
-import { getMe, type MeView } from "@qp/api-client";
+import { getMe, type Me as MeAnswer } from "@qp/api-client";
 import { createContext, createEffect, useContext } from "solid-js";
 
 import { useApiQuery, type ApiQuery } from "~/lib/api-query";
@@ -8,12 +8,13 @@ import { useSession } from "~/lib/session";
 export const ME = ["me"];
 
 /** Who is signed in, and what they may do: "group:update" (ACL-4). */
-export type Me = Omit<MeView, "permissions"> & { permissions: string[] };
+export type Me = MeAnswer;
 
-const toMe = (me: MeView & { permissions?: string[] | null }): Me => ({
-  ...me,
-  permissions: me.permissions ?? [],
-});
+/**
+ * Before the address is confirmed the API refuses all of /v1/admin (ACC-2), whatever the groups
+ * say. So nothing is offered, and the page that is left says why.
+ */
+const toMe = (me: MeAnswer): Me => (me.email_verified_at ? me : { ...me, permissions: [] });
 
 /** What is asked once for the whole app: a read in every link that asks would be many. */
 export const SharedMe = createContext<ApiQuery<Me> | null>(null);
