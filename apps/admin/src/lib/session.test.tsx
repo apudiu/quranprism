@@ -212,6 +212,26 @@ it("starts anew when the API says that it is somebody else by now", async () => 
   expect(hidden()).toBe(true);
 });
 
+it("goes on after the access token has ended, and loads anew when the cookie is somebody else's", async () => {
+  signedInAs("ann");
+  tab = openTab(Who);
+  await tab.shows("Ann");
+  api.expire();
+  refetch();
+  await until(() => expect(api.times("POST /v1/auth/refresh")).toBe(2));
+  await tab.shows("signed-in · Ann");
+  expect(replacePage).not.toHaveBeenCalled();
+  // Bob signed in on the web app. Nothing Ann began here may be sent in his name.
+  signedInAs("bob");
+  api.expire();
+  const before = api.times("GET /v1/me");
+  refetch();
+  await until(() => expect(replacePage).toHaveBeenCalledTimes(1));
+  expect(hidden()).toBe(true);
+  // The one that was refused, and no second one with his token.
+  expect(api.times("GET /v1/me")).toBe(before + 1);
+});
+
 it("a page that comes back from the browser's memory is loaded again", async () => {
   signedInAs("ann");
   tab = openTab(Who);

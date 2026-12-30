@@ -2,7 +2,7 @@ import { staticApp } from "@qp/start/vite";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fileRoutes } from "filesystem-routing/vite";
-import { loadEnv } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 // The shared tsconfig gives app code no globals of a server on purpose. This file needs one.
@@ -13,6 +13,19 @@ const apiTarget = process.env.API_PROXY_TARGET ?? "http://localhost:3000";
 
 // Changes cross a bind mount by themselves on Linux. Elsewhere vite has to look for them.
 const usePolling = process.env.VITE_USE_POLLING === "true";
+
+/** The pages with every shared part are for development. A build that has them fails. */
+const noDesignPages: Plugin = {
+  name: "no-design-pages",
+  apply: "build",
+  generateBundle(_, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type !== "chunk") continue;
+      const page = file.moduleIds.find((id) => id.includes("/src/modules/design/"));
+      if (page) this.error(`${file.fileName} has ${page}, which belongs to no build`);
+    }
+  },
+};
 
 export default defineConfig(({ mode }) => ({
   resolve: { tsconfigPaths: true },
@@ -33,6 +46,7 @@ export default defineConfig(({ mode }) => ({
     staticApp({ file: "src/start.ts", elsewhere: [loadEnv(mode, ".").VITE_API_BASE_URL] }),
     fileRoutes({ types: true }),
     tailwindcss(),
+    noDesignPages,
   ],
   test: {
     environment: "jsdom",

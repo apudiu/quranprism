@@ -64,7 +64,9 @@ export function staticApp(options: {
         },
       ],
     },
-    closeBundle: {
+    // Not closeBundle: that comes after a build that failed too, and its error about the missing
+    // page would hide why.
+    writeBundle: {
       async handler() {
         if (this.environment.config.command !== "build") return;
         const html = readFileSync(join(root, "dist/client/index.html"), "utf8");

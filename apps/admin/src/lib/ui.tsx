@@ -98,8 +98,15 @@ const inputText: InputText = {
   reason: t("inputs.reason"),
 };
 
+/** The date where the person is, as the API writes one. */
+const todayHere = (): string => new Intl.DateTimeFormat("sv-SE").format(new Date());
+
 /** Gives the shared parts this app's words, its errors and its router. */
-export function AppUi(props: { children: JSX.Element }): JSX.Element {
+export function AppUi(props: {
+  /** Another language than the app's: it decides the direction and the figures. */
+  locale?: string;
+  children: JSX.Element;
+}): JSX.Element {
   return (
     <UiProvider
       appTheme={appTheme}
@@ -108,9 +115,11 @@ export function AppUi(props: { children: JSX.Element }): JSX.Element {
       canRetry={canRetry}
       guardLeave={guardLeave}
       onLayer={onLayer}
-      locale={LOCALE}
+      locale={props.locale ?? LOCALE}
     >
-      <InputProvider text={inputText}>{props.children}</InputProvider>
+      <InputProvider text={inputText} today={todayHere()}>
+        {props.children}
+      </InputProvider>
     </UiProvider>
   );
 }

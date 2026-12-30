@@ -1,6 +1,6 @@
 import { Skeleton } from "@qp/ui/feedback";
 import { ThemeSwitch } from "@qp/ui/foundation";
-import { ChevronDown, CircleUser, DoorOpen, LogOut } from "@qp/ui/icons";
+import { ChevronDown, CircleUser, ExternalLink, LogOut } from "@qp/ui/icons";
 import { Popover } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
 import { Show, createUniqueId } from "solid-js";
@@ -37,7 +37,7 @@ export function AccountLinks(): JSX.Element {
       <ul class="space-y-0.5">
         <li>
           {/* The account itself is kept there: the name, the password, the data. */}
-          <NavLink href={WEB_APP} icon={DoorOpen} current={undefined}>
+          <NavLink href={WEB_APP} icon={ExternalLink} current={undefined}>
             {t("shell.webApp")}
           </NavLink>
         </li>

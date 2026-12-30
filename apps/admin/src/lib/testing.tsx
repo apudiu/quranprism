@@ -24,13 +24,16 @@ export const listOf = (items: unknown[] | null, total = items?.length ?? 0, offs
 /** One of the API's ids, that a test can count with. */
 export const id = (n: number): string => `00000000-0000-4000-8000-${`${n}`.padStart(12, "0")}`;
 
-/** The id, the access token and the start of the address of somebody are their name. */
+/** The id and the start of the address of somebody are their name, and their token holds it. */
 export class FakeAPI {
   /** Whom the refresh cookie of this browser belongs to. */
   cookie: string | undefined;
   /** By name; everything about groups when nothing is said. */
   permissions: Record<string, string[]> = {};
   revoked = new Set<string>();
+  /** How many access tokens there were, and the first of them that is still good. */
+  #tokens = 0;
+  #firstGood = 1;
   /** Every request, as "GET /v1/me". */
   asked: string[] = [];
   /** Everything but signing in and out is answered from here; that too where it is named. */
@@ -47,7 +50,16 @@ export class FakeAPI {
     created_at: "2026-01-02T03:04:05Z",
     permissions: this.permissions[name] ?? ["group:view", "group:create", "group:update"],
   });
-  who = (req: Request): string => (req.headers.get("authorization") ?? "").replace("Bearer ", "");
+  /** The time of the access tokens is over, as it is every few minutes. */
+  expire(): void {
+    this.#firstGood = this.#tokens + 1;
+  }
+  who = (req: Request): string => {
+    const [, payload] = (req.headers.get("authorization") ?? "").split(".");
+    if (!payload) return "";
+    const { sub, nth } = JSON.parse(atob(payload)) as { sub: string; nth: number };
+    return nth < this.#firstGood ? "" : sub;
+  };
   times = (route: string): number => this.asked.filter((r) => r === route).length;
   fail(route: string, status: number, body: object = {}, headers?: Record<string, string>): void {
     this.routes[route] = () => Response.json(body, { status, headers });
@@ -59,8 +71,12 @@ export class FakeAPI {
     this.asked.push(route);
     const answer = this.routes[route];
     if (answer && route.includes("/v1/auth/")) return answer(req);
-    const session = (name: string): Response =>
-      Response.json({ access_token: name, user: this.person(name), access_expires_at: "" });
+    const session = (name: string): Response => {
+      // The client reads whose it is, to refuse to go on as somebody else.
+      const payload = btoa(JSON.stringify({ sub: name, nth: ++this.#tokens }));
+      const access_token = `h.${payload}.s`;
+      return Response.json({ access_token, user: this.person(name), access_expires_at: "" });
+    };
     if (route === "POST /v1/auth/login") {
       const { email } = (await req.json()) as { email: string };
       this.cookie = email.split("@")[0]!;
