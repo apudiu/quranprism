@@ -56,6 +56,7 @@ func NewRouter(in routerIn) *chi.Mux {
 	r.Use(httpmw.Logger(in.Log))
 	r.Use(httpmw.Recoverer(in.Log))
 	r.Use(httpmw.CORS(in.Cfg.Origins()))
+	r.Use(httpmw.NoNUL(in.Log))
 
 	problem := func(status int, code, message string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
