@@ -20,7 +20,7 @@
 
 **Small, read:** `DESIGN.md:475` leaves out the edition (`LSN-7`). Section 15 lacks the notices for an extended passage (`PB-20`) and a withdrawn reciter (`PB-32`). Old trade: "Permanent", "Trainee" (`clash.test.tsx:50`), "kind of leave" (`context.ts:24`), staff numbers "E-0042" (tests, `DataTable.tsx:114`, `BulkResult.tsx:25`). No other product or repository is named; the copyright lines of the two new fonts match their packages.
 
-**Faults:** 27 put in, 16 noticed, 1 changed nothing that can happen. Not noticed, client: a 429 on refresh ends the session; a refused sign-out refreshes; the repeat loses its body; the repeat loses the caller's signal; `credentials` gone. Not noticed, parts in Persian: knob of the switch, side a sheet slides in from, arrow of an open `<details>`, what a sheet beside a list covers. Also not: `verse` without `direction: rtl`, `verse` without its font.
+**Faults:** 27 put in, 15 noticed, 11 not, 1 changed nothing that can happen. Not noticed, client: a 429 on refresh ends the session; a refused sign-out refreshes; the repeat loses its body; the repeat loses the caller's signal; `credentials` gone. Not noticed, parts in Persian: knob of the switch, side a sheet slides in from, arrow of an open `<details>`, what a sheet beside a list covers. Also not: `verse` without `direction: rtl`, `verse` without its font.
 
 **Held:** no request went out with another person's token, and no write was repeated except after a 401 for the same person. In Persian, calendar keys, menu, sheet, popover, message, switch and tabs were right in WebKit (iPhone 14) and Chrome.
 
