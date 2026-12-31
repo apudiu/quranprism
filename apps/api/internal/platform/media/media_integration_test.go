@@ -316,17 +316,23 @@ func TestDamage(t *testing.T) {
 	}
 }
 
-// Numbers that no recording has are refused, though ffmpeg has nothing to say.
+// Numbers that no recording has are refused, though ffmpeg has nothing to say; and so is a
+// file that it complains about, though the numbers are good.
 func TestNumbersThatCannotBe(t *testing.T) {
 	path := mediatest.File(t, tone{}.Bytes(t))
 	for name, c := range map[string]struct {
-		peak, loudness string
-		want           bool
+		peak, loudness, says, args string
+		want                       bool
 	}{
-		"usual": {"-1.0", "-17.0", false}, "clipped": {"3.4", "-0.1", false},
-		"a peak of rubbish": {"6.1", "-17.0", true}, "louder than full scale": {"3.0", "0.1", true},
+		"usual":                  {"-1.0", "-17.0", "", "", false},
+		"clipped":                {"3.4", "-0.1", "", "", false},
+		"a peak of rubbish":      {"6.1", "-17.0", "", "", true},
+		"louder than full scale": {"3.0", "0.1", "", "", true},
+		"a warning":              {"-1.0", "-17.0", "[mp3 @ 0x5d3e] [warning] Estimating duration from bitrate", "", false},
+		"a frame is wrong":       {"-1.0", "-17.0", "[mp3float @ 0x5d3e] [error] invalid new backstep -1", "", true},
+		"a part is missing":      {"-1.0", "-17.0", "", " -t 1.9", true},
 	} {
-		script := "cat <<E >&2\n    I:         " + c.loudness + " LUFS\n    Peak:       " + c.peak + " dBFS\nE\n" + `exec ffmpeg -v error -i ` + path + ` -f f32le -`
+		script := "cat <<E >&2\n" + c.says + "\n    I:         " + c.loudness + " LUFS\n    Peak:       " + c.peak + " dBFS\nE\n" + `exec ffmpeg -v error -i ` + path + c.args + ` -f f32le -`
 		m := &Meter{ffmpeg: program(t, "PATH="+os.Getenv("PATH")+"\n"+script), limit: time.Minute}
 		_, err := m.Measure(t.Context(), path)
 		var r *Refusal

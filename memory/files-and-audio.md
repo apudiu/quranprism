@@ -16,6 +16,7 @@ metadata:
 - `Refusal.Code` is for the program, `Message` for staff. The list is at the type.
 - `Findings` do not refuse: `cover`, `tags`, `trailing_bytes`, `silence_unclear`. Staff see them, because the file is served as it is (`REC-11`). `CoverOf` gives the picture with its true type.
 - With `silence_unclear` the three silences are worth nothing: a noise lies too close below the voice. `NoiseDB` says how loud it is.
+- `damaged` finds frames that cannot be decoded, not every fault: MP3 has no sum over its sound. Of 120 files with 1 to 20 bits changed at random, 14 were refused; the rest had a short noise at most, which only a listener finds. Whole frames of rubbish were found 30 times out of 30.
 - `FullScaleSamples` proves nothing alone. A clean file close to full scale has some (1,426 in 30 seconds at -0.1 dB, where a clipped one had 361,357), and one that was turned down after it was clipped has none.
 - `AbruptEnd` is not seen when 100 ms of silence or more lie behind the cut.
 - A click of up to 30 ms alone in a silence is part of the silence.
