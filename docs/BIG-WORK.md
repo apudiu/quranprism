@@ -103,7 +103,7 @@ The work goes on by itself after every reset, without the product owner having t
 
 - **Always**: tests, builds, servers and scripts have the lowest priority for processor and disk. The scripts in `tools/big-work/` do it by themselves; whoever starts something by hand
   begins the command with `. tools/big-work/env.sh`. `python3 tools/big-work/lower.py` runs in the background as long as the work goes on, for what was started otherwise and for the containers.
-- **While the owner uses the computer**, to play or for anything that must not stutter: `date -d '+6 hours' +%s > ../.qp-work/.shared` and `touch ../.qp-work/.no-gpu`. Everything then keeps to the slow cores
+- **While the owner uses the computer**, to play or for anything that must not stutter: `date -d '+6 hours' +%s > ../.qp-work/.shared`. The graphics card may be used, unless the owner says no: `touch ../.qp-work/.no-gpu`. Everything then keeps to the slow cores
   (where all are alike it leaves eight threads alone), or to those that the owner leaves to it: `echo 8-19 > ../.qp-work/.shared-cores`. When the owner is done: remove these files, and it takes all cores again within seconds.
 - **Slowed down, not stopped.** Only when the owner says "pause" or "stop" do tests, builds and containers rest until their word. Agents get to know both.
 - Priority alone is not enough. Programs of another session or in containers are weighed against the owner's as a group, whatever their own priority says: only keeping to other cores holds them back.
