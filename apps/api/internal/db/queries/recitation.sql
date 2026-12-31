@@ -42,8 +42,8 @@ SELECT r.source_id FROM reciters r WHERE r.id = @id
 UNION SELECT e.source_id FROM reciters r JOIN editions e ON e.id = r.edition_id WHERE r.id = @id;
 
 -- name: CountWhatWasRead :one
-SELECT (SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = @reciter_id AND f.is_current)
-    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = @reciter_id AND u.state IN ('storing', 'waiting', 'measured'))::BIGINT AS files;
+SELECT ((SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = @reciter_id AND f.is_current)
+    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = @reciter_id AND u.state IN ('storing', 'waiting', 'measured')))::BIGINT AS files;
 
 -- What a change of the way of reading lets go of, in this order.
 
@@ -122,6 +122,7 @@ WHERE (sqlc.narg(reciter_id)::UUID IS NULL OR u.reciter_id = sqlc.narg(reciter_i
   AND (sqlc.narg(batch_id)::UUID IS NULL OR u.batch_id = sqlc.narg(batch_id))
   AND (sqlc.narg(surah_id)::SMALLINT IS NULL OR u.surah_id = sqlc.narg(surah_id))
   AND (sqlc.narg(state)::TEXT IS NULL OR u.state = sqlc.narg(state))
+  AND (sqlc.narg(ids)::UUID[] IS NULL OR u.id = ANY (sqlc.narg(ids)::UUID[]))
 ORDER BY u.number DESC
 LIMIT @page_limit OFFSET @page_offset;
 

@@ -54,13 +54,13 @@ func (q *Queries) CountCurrentFiles(ctx context.Context, reciterID uuid.UUID) ([
 }
 
 const countWhatWasRead = `-- name: CountWhatWasRead :one
-SELECT (SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = $1 AND f.is_current)
-    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = $1 AND u.state IN ('storing', 'waiting', 'measured'))::BIGINT AS files
+SELECT ((SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = $1 AND f.is_current)
+    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = $1 AND u.state IN ('storing', 'waiting', 'measured')))::BIGINT AS files
 `
 
-func (q *Queries) CountWhatWasRead(ctx context.Context, reciterID uuid.UUID) (int32, error) {
+func (q *Queries) CountWhatWasRead(ctx context.Context, reciterID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countWhatWasRead, reciterID)
-	var files int32
+	var files int64
 	err := row.Scan(&files)
 	return files, err
 }
@@ -713,8 +713,9 @@ WHERE ($1::UUID IS NULL OR u.reciter_id = $1)
   AND ($2::UUID IS NULL OR u.batch_id = $2)
   AND ($3::SMALLINT IS NULL OR u.surah_id = $3)
   AND ($4::TEXT IS NULL OR u.state = $4)
+  AND ($5::UUID[] IS NULL OR u.id = ANY ($5::UUID[]))
 ORDER BY u.number DESC
-LIMIT $5 OFFSET $6
+LIMIT $6 OFFSET $7
 `
 
 type ListAudioUploadsParams struct {
@@ -722,6 +723,7 @@ type ListAudioUploadsParams struct {
 	BatchID    pgtype.UUID `json:"batch_id"`
 	SurahID    *int16      `json:"surah_id"`
 	State      *string     `json:"state"`
+	Ids        []uuid.UUID `json:"ids"`
 	PageLimit  int32       `json:"page_limit"`
 	PageOffset int32       `json:"page_offset"`
 }
@@ -738,6 +740,7 @@ func (q *Queries) ListAudioUploads(ctx context.Context, arg ListAudioUploadsPara
 		arg.BatchID,
 		arg.SurahID,
 		arg.State,
+		arg.Ids,
 		arg.PageLimit,
 		arg.PageOffset,
 	)

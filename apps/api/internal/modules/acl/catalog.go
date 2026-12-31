@@ -16,6 +16,9 @@ package acl
 // reachable by any authenticated user. Only restricted operations
 // carry a perm. Ownership remains a service/data-layer concern.
 var PermissionCatalog = []Permission{
+	{Name: "audio_file:upload", Subject: "audio_file", Action: "upload", Description: "Upload the files of a Reciter"},
+	{Name: "audio_file:view", Subject: "audio_file", Action: "view", Description: "See what is there of a Reciter, and listen to it"},
+
 	{Name: "audit_log:view", Subject: "audit_log", Action: "view", Description: "Read audit log entries"},
 
 	{Name: "edition:import_text", Subject: "edition", Action: "import_text", Description: "Import the text of an Edition, answer what is unclear in it, and get the original file"},
@@ -32,6 +35,11 @@ var PermissionCatalog = []Permission{
 	{Name: "language:view", Subject: "language", Action: "view", Description: "List Languages, also disabled ones"},
 
 	{Name: "permission:view", Subject: "permission", Action: "view", Description: "List or view permission catalog entries"},
+
+	{Name: "reciter:create", Subject: "reciter", Action: "create", Description: "Add Reciters"},
+	{Name: "reciter:disable", Subject: "reciter", Action: "disable", Description: "Take Reciters out, or put them back"},
+	{Name: "reciter:update", Subject: "reciter", Action: "update", Description: "Change Reciters and what they read, write down who listened to a Surah"},
+	{Name: "reciter:view", Subject: "reciter", Action: "view", Description: "List or view Reciters, their voice confirmations and listening checks"},
 
 	{Name: "source:create", Subject: "source", Action: "create", Description: "Propose a Source"},
 	{Name: "source:purge", Subject: "source", Action: "purge", Description: "Delete the texts and recordings of a Source for good"},
