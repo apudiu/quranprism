@@ -60,3 +60,5 @@ rule), high (data or addresses).
 | S49 | Meanings of the Surah names | Drafted in five languages, each marked "not reviewed" | S4; speakers have to look at `surah-names.json` | low |
 | S50 | What happens when the Arabic text fails its check | The Quran text is closed with a message; signing in and everything else goes on | A wrong letter is worse than no text (`CON` rules) | low |
 | S51 | Changing an address that was never confirmed | Only the new address gets a link | The old one may be mistyped and proves nothing. A confirmed old address still has to agree (`ACC-10`) | low |
+| S52 | Surah names for readers of Persian (`LOC-6`) | The Arabic name and the meaning, without the Latin letters, which can still be searched for | They read the Arabic script; Latin letters beside it only disturb | low |
+| S53 | Meanings of the Surah names that exist already | Chinese, English and French follow the customary names; Persian and most of Bangla are worded for this product. The file says which | S49 stays: a speaker of each language has to look at them | low |
