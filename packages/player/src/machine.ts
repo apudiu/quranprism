@@ -630,7 +630,6 @@ function refit(d: Draft): void {
     return begin(d, (!isHeadHeard && head) || natural, 0);
   }
 
-  const before = new Set(d.queue.map(({ language }) => language));
   const isOver = ({ language, from, to }: Sound): boolean =>
     ayahsIn(from, to).every(
       (ayah) =>
@@ -638,20 +637,23 @@ function refit(d: Draft): void {
         passed.some((p) => p.language === language && p.from <= ayah && ayah <= p.to),
     );
   const left = soundsIn(voices, run.from, run.to).filter((sound) => !isOver(sound));
-  // What is being read goes on; what its language has before that is over by now. Another one whose turn would
-  // have been before it is still heard if it was there already, in whatever order it stood. One
-  // that was just switched on begins with the next passage (S61).
+  // What is being read goes on; what its language has before that is over by now. Another
+  // language whose turn would have been before it is still heard if it was there already, in
+  // whatever order it stood. One that was just switched on begins with the next passage (S61).
   const place = begun ? left.findIndex(isCurrent) : -1;
   const now = left[place];
-  const rest = now
-    ? [
-        now,
-        ...left.filter(({ language }, at) => at > place || (at < place && before.has(language))),
-      ]
-    : left;
+  const late = new Set(
+    left
+      .slice(0, Math.max(0, place))
+      .map(({ language }) => language)
+      .filter((language) => !d.languages.includes(language)),
+  );
+  const others = left.filter((sound, at) => at !== place && !late.has(sound.language));
+  const rest = now ? [now, ...others] : left;
 
   d.passage = { from: run.from, to: run.to };
   d.queue = [...passed, ...rest];
+  d.languages = voices.map(({ language }) => language).filter((language) => !late.has(language));
   const goesOn = isCurrent(rest[0]);
   if (!goesOn) {
     d.offset_ms = 0;
@@ -698,6 +700,7 @@ function begin(d: Draft, { from, to, sounds }: Run, pause_ms: number, at = 0, of
   d.target = null;
   d.passage = { from, to };
   d.queue = sounds;
+  d.languages = d.here ? voicesOf(d.setup, d.here).map(({ language }) => language) : [];
   d.at = at;
   d.offset_ms = offset_ms;
   // Whoever leaves the range by hand is done with it.

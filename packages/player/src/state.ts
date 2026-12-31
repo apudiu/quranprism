@@ -181,6 +181,11 @@ export interface State {
   queue: Sound[];
   at: number;
   /**
+   * The languages of this passage, also one of which nothing is left to hear. One that was
+   * switched on after its turn is not among them: it begins with the next passage (S61).
+   */
+  languages: string[];
+  /**
    * The Ayahs that really sounded in each language since the last jump, so that nothing is heard
    * twice or left out when the languages change. 0 is the Bismillah.
    */
@@ -214,6 +219,7 @@ export const initial = (device: { volume: number; can_set_volume: boolean }): St
   passage: null,
   queue: [],
   at: 0,
+  languages: [],
   heard: {},
   offset_ms: 0,
   target: null,

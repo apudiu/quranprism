@@ -42,6 +42,8 @@ export class Model {
   #passage: Range = { from: 0, to: 0 };
   /** Its files that are over, and those to come; the first of them is being read, or is next. */
   #done: File[] = [];
+  /** The languages of this passage. Who is switched on after their turn waits for the next. */
+  #present: string[] = [];
   #todo: File[] = [];
   #begins_ms = 0;
   /** `ar 3`: what sounded to its end since the last jump. */
@@ -117,6 +119,7 @@ export class Model {
 
   #enter(passage: Range): void {
     this.#passage = passage;
+    this.#present = this.#voices().map(languageOf);
     this.#done = [];
     this.#todo = this.#files(passage);
     this.#begins_ms = 0;
@@ -251,15 +254,20 @@ export class Model {
     const at = files.findIndex(isNow);
     this.#passage = passage;
     if (isReading && at >= 0) {
-      const were = new Set([...old.done, ...old.todo].map(({ voice }) => languageOf(voice)));
-      const missedTurn = files
+      const tooLate = files
         .slice(0, at)
-        .filter(({ voice }) => were.has(languageOf(voice)) && languageOf(voice) !== language);
-      this.#todo = [now, ...missedTurn, ...files.slice(at + 1)];
+        .map(({ voice }) => languageOf(voice))
+        .filter((of) => !this.#present.includes(of));
+      this.#present = this.#voices()
+        .map(languageOf)
+        .filter((of) => !tooLate.includes(of));
+      const others = files.filter((file) => !isNow(file));
+      this.#todo = [now, ...others.filter(({ voice }) => !tooLate.includes(languageOf(voice)))];
       return;
     }
     if (isReading) this.#breakOff(at_ms);
     this.#begins_ms = 0;
+    this.#present = this.#voices().map(languageOf);
     this.#todo = files;
     if (files.length === 0) this.#goOn();
   }

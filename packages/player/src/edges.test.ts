@@ -71,6 +71,43 @@ describe("Ayahs that were not heard are not taken for heard", () => {
     ]);
   });
 
+  it("a language that had nothing left when the passage became larger again", () => {
+    const joined: Record<string, { from: number; to: number }[]> = {
+      "bn-1": [{ from: 1, to: 4 }],
+      "bn-2": [{ from: 1, to: 3 }],
+      "fa-1": [{ from: 1, to: 2 }],
+    };
+    const with_ = (languages: string[], bangla = "bn-1") => ({
+      ...setupOf(languages, [[112, 1, 112, 4]]),
+      reciters: { "112": { en: "en-1", fa: "fa-1", bn: bangla } },
+    });
+    const room = new Room((c) =>
+      fakeAnswer({
+        surah: 112,
+        language: c.language,
+        slug: c.reciter,
+        joined: joined[c.reciter] ?? [],
+      }),
+    ).start(with_(["en"]));
+    while (room.files.at(-1) !== "en-1/112/2-2") room.output.advance(100);
+    room.send({ type: "setup", setup: with_(["bn", "en"]) });
+    expect(room.view.passage).toEqual({ from: 1, to: 4 });
+    // Only 1 and 2 again, of which English was heard.
+    room.send({ type: "setup", setup: with_(["en", "fa"]) });
+    room.output.advance(300);
+    room.send({ type: "setup", setup: with_(["bn", "en", "fa"], "bn-2") });
+    expect(room.view.passage).toEqual({ from: 1, to: 3 });
+    // Bangla was switched on after its turn (S61), also if something else is changed then.
+    room.send({
+      type: "setup",
+      setup: { ...with_(["bn", "en", "fa"], "bn-2"), pause_passage_ms: 0 },
+    });
+    expect(listen(room)).toEqual([
+      ...["en 0-0", "en 1-1", "en 2-2", "fa 1-2", "en 3-3", "fa 3-3"],
+      ...["bn-2/112/4-4", "en 4-4", "fa 4-4"],
+    ]);
+  });
+
   it("does not bring back what the listener skipped", () => {
     const setup = setupOf(["ar", "en"], [[112, 2, 112, 2]]);
     const room = new Room();
