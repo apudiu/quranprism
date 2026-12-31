@@ -12,7 +12,7 @@
     "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p src/browser && bun --bun tsc --noEmit -p bench",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
     "test": "bun --bun vitest run",
-    "test:browser": "bun test ./bench/browser.test.ts",
+    "test:browser": "bun test --max-concurrency 6 ./bench",
     "bench": "bun bench/server.ts",
     "test:long": "bun --bun vitest run --config vitest.long.config.ts"
   },

@@ -1,5 +1,6 @@
 // What a browser really plays, written down by a sound server of our own that has no loudspeaker.
 // It is apart from the one of this machine: nothing is heard, and nobody else's sound is recorded.
+import { rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,8 +54,13 @@ export async function openEars(): Promise<Ears> {
     return one;
   }
   // Nothing stays behind when a run is broken off.
-  const leave = (): void => running.forEach((one) => one.kill());
+  const leave = (): void => {
+    running.forEach((one) => one.kill());
+    rmSync(folder, { recursive: true, force: true });
+  };
   process.once("exit", leave);
+  const breakOff = (): never => process.exit(1);
+  process.once("SIGINT", breakOff).once("SIGTERM", breakOff);
   const servers = [start("pipewire")];
   const socket = join(folder, "pipewire-0");
   await until(() => Bun.spawnSync(["test", "-S", socket]).success, "pipewire");
@@ -103,6 +109,7 @@ export async function openEars(): Promise<Ears> {
       };
     },
     async close() {
+      process.off("exit", leave).off("SIGINT", breakOff).off("SIGTERM", breakOff);
       for (const server of servers.toReversed()) {
         server.kill();
         await server.exited;

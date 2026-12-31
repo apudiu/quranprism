@@ -23,8 +23,9 @@ export interface Bench {
   faults: Map<string, Fault>;
   /** A slow line: how long until a file begins to come, and how fast it does. */
   line: { wait_ms: number; bytes_per_s: number } | null;
-  /** What was asked for, in order. */
+  /** What was asked for, in order, and when. */
   asked: string[];
+  asked_at: number[];
   /** What the page wrote down, for a phone that nobody can look into. */
   lines: string[];
   close: () => Promise<void>;
@@ -65,6 +66,7 @@ export async function openBench({
   const icons = join(import.meta.dir, "../../../apps/web/public/icons");
   const faults = new Map<string, Fault>();
   const asked: string[] = [];
+  const asked_at: number[] = [];
   const lines: string[] = [];
 
   function answer(url: URL): Response {
@@ -94,6 +96,7 @@ export async function openBench({
   async function sound(request: Request, url: URL, name: string): Promise<Response> {
     const range = request.headers.get("Range");
     asked.push(name);
+    asked_at.push(performance.now());
     const [, , ayahs = ""] = name.split("/");
     const [from = 0, to = 0] = ayahs.split("-").map(Number);
     const length = Number(url.searchParams.get("ms") ?? file_ms) * (to - from + 1);
@@ -164,6 +167,7 @@ export async function openBench({
     origin: `http://127.0.0.1:${server.port}`,
     faults,
     asked,
+    asked_at,
     lines,
     line: null,
     async close() {

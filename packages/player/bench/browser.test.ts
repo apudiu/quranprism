@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { openEars, type Ears } from "./ears";
 import { KINDS, sitDown, type HeardFile, type Kind, type Listener } from "./listener";
+import type { BenchPage } from "./page";
 import { pitchOf } from "./server";
 import { makeTones, type Tones } from "./tones";
 
@@ -137,6 +138,41 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       expectWhole(heard, 700);
       expect(me.bench.asked.length).toBeLessThanOrEqual(3);
     });
+  });
+
+  describe("the next file is there when it is needed (PB-27)", () => {
+    listen(
+      "on a slow line, of which it takes nothing from the file that is heard",
+      async (me) => {
+        // A file of 48 kB comes in 2 s, and is read in 6 s.
+        me.bench.line = { wait_ms: 400, bytes_per_s: 24_000 };
+        await me.open(["ar"], [112, 2, 112, 4], [0, 0]);
+        await me.press("play");
+        await me.sees("finished", 40_000);
+        const heard = await me.heard();
+        expect(names(heard)).toEqual(arabic(112, 2, 3, 4));
+        for (const gap of gaps(heard)) expect(gap).toBeLessThan(NO_PAUSE_MS);
+        const [first = 0, , ...rest] = me.bench.asked_at;
+        const next = me.bench.asked_at[me.bench.asked.indexOf("ar/112/3-3")] ?? 0;
+        expect(rest.length).toBeGreaterThan(0);
+        expect(next - first).toBeGreaterThan(2_000);
+      },
+      { file_ms: 6_000 },
+    );
+
+    listen(
+      "and what was heard does not stay in memory",
+      async (me) => {
+        await me.open(["ar", "en"], [112, 1, 112, 4], [100, 100]);
+        await me.press("play");
+        await me.sees("finished", 40_000);
+        // The last file, one that was fetched ahead, and a silence.
+        expect(
+          await me.page.evaluate(() => (window as unknown as { kept: Set<string> }).kept.size),
+        ).toBeLessThanOrEqual(3);
+      },
+      { init: countKept },
+    );
   });
 
   describe("the hand on it (PB-5)", () => {
@@ -291,6 +327,31 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     });
 
     listen(
+      "a file that lacked its end once is fetched anew, and the rest is heard",
+      async (me) => {
+        me.bench.faults.set("ar/112/3-3", { kind: "short", times: 1 });
+        await me.open(["ar"], [112, 2, 112, 4], [0, 0]);
+        await me.press("play");
+        await me.sees("finished", 40_000);
+        const heard = await me.heard();
+        expect(names(heard)).toEqual(arabic(112, 2, 3, 3, 4));
+        expectCovered(heard.slice(1, 3));
+      },
+      { file_ms: 3_000 },
+    );
+
+    listen("a file that failed before anybody wanted it is simply tried again", async (me) => {
+      me.bench.faults.set("ar/112/2-2", { kind: "missing" });
+      await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
+      await me.page.waitForFunction(() => document.querySelector("audio")?.error);
+      me.bench.faults.clear();
+      await me.press("play");
+      await me.sees("finished");
+      expect(names(await me.heard())).toEqual(arabic(112, 2, 3));
+      expect((await me.shown()).map(({ status }) => status)).not.toContain("waiting");
+    });
+
+    listen(
       "a line that breaks in the middle of a file",
       async (me) => {
         // The first file is played while it comes, and so is the one after a jump.
@@ -400,6 +461,29 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       expect(await me.heard()).toEqual([]);
       await me.sees("finished");
       expect(names(await me.heard())).toEqual(arabic(112, 2, 3));
+    });
+
+    listen("a page that waits for another Surah stays awake", async (me) => {
+      await me.open(["ar"], [112, 4, 113, 1], [0, 0]);
+      await me.page.route("**/api/ar/114", async (route) => {
+        await Bun.sleep(3_000);
+        await route.continue();
+      });
+      await me.press("play");
+      await me.reads("ar/112/4-4");
+      const setup = [["ar"], [112, 4, 114, 1], [0, 0]] as const;
+      await me.page.evaluate(([one, two, three]) => {
+        const { send, setupOf } = (window as unknown as { bench: BenchPage }).bench;
+        send({ type: "setup", setup: setupOf([...one], [...two], [...three]) });
+        send({ type: "go", item: 0, surah: 114, ayah: 1 });
+      }, setup);
+      await Bun.sleep(1_500);
+      expect(await me.view()).toMatchObject({ status: "loading", surah: 114 });
+      expect(await me.page.locator("audio").evaluate((one: HTMLAudioElement) => one.paused)).toBe(
+        false,
+      );
+      await me.sees("finished", 20_000);
+      expect(names(await me.heard()).slice(-2)).toEqual(arabic(114, 0, 1));
     });
 
     listen("a call while the answers are on their way", async (me) => {
@@ -612,6 +696,22 @@ function takesTheVolumeBack(): void {
       setTimeout(() => (volume = 1), 5);
     },
   });
+}
+
+/** The addresses of files in memory that nobody gave back. */
+function countKept(): void {
+  const kept = new Set<string>();
+  Object.assign(window, { kept });
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = (file) => {
+    const url = createObjectURL.call(URL, file);
+    kept.add(url);
+    return url;
+  };
+  URL.revokeObjectURL = (url) => {
+    kept.delete(url);
+    revokeObjectURL.call(URL, url);
+  };
 }
 
 function rememberControls(): void {

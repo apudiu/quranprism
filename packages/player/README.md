@@ -11,6 +11,7 @@ What is heard next, and why. No DOM, no network, no clock, no framework: events 
 | `machine.ts` | `step(state, event, now)` |
 | `view.ts` | What a page shows |
 | `player.ts` | Joins the machine to an output, the API and the page |
+| `browser/` | The sound in a browser, and the lock screen (`@qp/player/browser`) |
 | `testing.ts` | A fake output with a clock set by hand, and fake answers (`@qp/player/testing`) |
 
 ## For a page
@@ -35,6 +36,40 @@ player.send({ type: "play" });                  // inside the tap
 - Which of the two bars is shown is the page's own matter: `seek_surah` and `seek_file`. After the end there is no file to seek in.
 - A jump (`go`) to an Ayah that is not in the setup does nothing.
 
+## The sound in a browser
+
+```ts
+const output = await createBrowserOutput();                    // once, before the tap
+const lock = createLockScreen({ send: player.send, words, icons }); // `words(view)` says title, artist and album
+// in `changed`: setView(view); lock.show(view);
+```
+
+- Load `@qp/player/browser` and make the output with the first sign that somebody will play, not in the tap: it takes 50 ms to find out whether the volume can be set, and a browser allows a sound only shortly after a tap. `send({ type: "play" })` itself has to run inside the tap.
+- There is one `<audio>` in the page, for good. Files, silences and the wait for answers all go through it. Nobody else may touch it or play anything beside it.
+- **What an event of the browser says is not believed.** Events come late, twice, or for the file before; each is only the moment to look at the element. What the system does (a call, headphones, another app) shows as an element that rests although it should play: `interrupted`. An element that plays although it should not is stopped.
+- The next file is fetched whole as soon as the current one no longer needs the line, and played from memory. So the files have to answer with CORS `*`, and the policy of the page needs `blob:` in `media-src` and the host of the files in `connect-src`. Without that it still plays, each file from its address, with a longer gap.
+- At the end of a file whose second half is missing, Chrome says that it played all of it. The output therefore also counts the time since it last saw the file move, and calls it `failed` if more than 250 ms are missing.
+- A file that neither moves nor comes any further for 15 s has `failed`. While it stands still, `status` is `loading`.
+- Between two files `status` is `loading` for some 20 to 200 ms. Show a sign of waiting only after half a second.
+- When the page is left (`pagehide`) the player pauses and writes the position. A page that comes back is at rest.
+
+**Gap between two files with a pause of 0** (recorded, median and range of 10 gaps, load 6 to 11 on 20 cores):
+
+| Line | Chrome, from memory | Chrome, no fetching ahead | WebKit, from memory | WebKit, no fetching ahead |
+|---|---|---|---|---|
+| this machine | 40 (30–60) ms | 40 (30–50) | 100 (80–170) | 80 (60–120) |
+| 60 ms, 500 kB/s | 40 (30–60) | 190 (180–190) | 80 (70–100) | 250 (240–270) |
+| 300 ms, 60 kB/s | 40 (30–80) | 830 (830–1,060) | 80 (70–130) | 850 (840–990) |
+| 600 ms, 12 kB/s | 40 (30–60) | 2,750 (2,700–3,770) | 100 (70–120) | 2,770 (2,740–3,770) |
+
+The cache of the browser is no way out: in Chrome it is as good, but WebKit asks for the file again (21 requests for 11 files) and waits as if nothing had been fetched. From memory each file is fetched once, unless it is not whole yet when its turn comes: then it is asked for again from its address, and what had come is lost.
+
+### The bench
+
+`bun run bench` in this folder opens a page with the real player, a made-up API and tones, also for a phone in the same network: `docs/research/iphone-test.md`.
+
+`bun run test:browser` plays it in Chrome and WebKit and **records what comes out of them**, with a sound server of its own (PipeWire) that has no loudspeaker. Each file is a tone with its own pitch, which rises from its start to its end, so the recording tells which file was heard, which part of it, when and how loud. It takes about three minutes. `MINUTES=5 bun test bench/background.test.ts` leaves a tab in the background for that long. WebKit for Linux loses up to 0.1 s at the end of a file; its events show nothing of that.
+
 ## For an output
 
 Fill `AudioOutput` (`src/output.ts`). It decides nothing.
@@ -44,7 +79,7 @@ Fill `AudioOutput` (`src/output.ts`). It decides nothing.
 - `silence` has to run and end like a file, also with the screen locked: a timer sleeps there. The player also waits between two tries with it, so that the page stays awake.
 - `play` with nothing in place comes from a tap: use it to be allowed to make sound later. After `stop` more is still to come as long as no `pause` followed: stay awake.
 - `prepare` names the file that probably comes next. It may be fetched, never heard.
-- Report `time` a few times each second (it moves the bar and writes the position), `ended` once, `failed` for a file that does not load or stalls too long, `interrupted` when the system or the browser stopped the sound or refused to begin.
+- Report `time` a few times each second (it moves the bar and writes the position), `ended` once, `failed` for a file that does not load or stalls too long, `waiting` when it stands still and may still go on, `interrupted` when the system or the browser stopped the sound or refused to begin; its number is null if nothing was in place.
 - `gain` is a number from 0 to 1, or null if `can_set_volume` is false.
 - What the lock screen shows is in the `View` (`reading`, `surah`, `passage`); its buttons are the events `play`, `pause`, `previous` and `next`.
 

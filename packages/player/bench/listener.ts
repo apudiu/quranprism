@@ -13,8 +13,10 @@ import type { HeardTone, Tones } from "./tones";
 
 export type Kind = "Chrome" | "WebKit";
 
+/** The one of Playwright, or the one of this machine. */
+export const CHROME = [chromium.executablePath(), "/usr/bin/google-chrome"].find(existsSync) ?? "";
 const isThere: Record<Kind, boolean> = {
-  Chrome: existsSync(chromium.executablePath()) || existsSync("/usr/bin/google-chrome"),
+  Chrome: CHROME !== "",
   WebKit: existsSync(webkit.executablePath()),
 };
 const missing = [
@@ -35,7 +37,7 @@ const launch = (kind: Kind, env: Record<string, string>): Promise<Browser> =>
     ? webkit.launch({ env })
     : chromium.launch({
         env,
-        ...(!existsSync(chromium.executablePath()) && { channel: "chrome" }),
+        executablePath: CHROME,
         ignoreDefaultArgs: ["--mute-audio", "--disable-back-forward-cache"],
         // As strict as a phone: each element needs a tap of its own.
         args: ["--autoplay-policy=user-gesture-required"],

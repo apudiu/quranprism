@@ -72,10 +72,12 @@ export function createLockScreen({
   function showPlace({ file_ms, reading, status }: View): void {
     const of = file_ms && reading ? `${reading.track.url} ${status}` : "";
     const now = performance.now();
-    const expected = place.at + (status === "playing" ? now - place.when : 0);
-    if (of === place.of && (!file_ms || Math.abs(file_ms.at - expected) < OFF_BY_MS)) return;
+    const isMoving = status === "playing";
+    const expected = place.at + (isMoving ? now - place.when : 0);
+    const off_by = Math.abs((file_ms?.at ?? 0) - expected);
+    if (of === place.of && off_by <= (isMoving ? OFF_BY_MS : 0)) return;
     // An iPhone takes the buttons only from who is already heard.
-    if (of !== place.of && status === "playing") offer();
+    if (of !== place.of && isMoving) offer();
     place = { of, at: file_ms?.at ?? 0, when: now };
     if (!file_ms || file_ms.length <= 0) session.setPositionState();
     else
