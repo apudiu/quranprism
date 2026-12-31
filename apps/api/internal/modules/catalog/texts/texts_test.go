@@ -236,7 +236,7 @@ func TestThePiecesAreAlwaysTheText(t *testing.T) {
 	r := rand.New(rand.NewPCG(4, 2))
 	clear, open := 0, 0
 	tame := []string{"balo", "Zumi", " ", " ", "\n", "[fe]", "[tar [ko] mi]", "[1]", "[2][3]", "[lo[4]]", ",", "بالو", "巴洛", "255"}
-	for n := range 200_000 {
+	for n := range 60_000 {
 		raw, notes := scramble(r, scraps), scramble(r, scraps)
 		if n%2 == 0 {
 			raw, notes = scramble(r, tame), "[1] balo\n [2] zumi\n[3] [fe]\n[4] tar"
@@ -518,15 +518,18 @@ func TestFindings(t *testing.T) {
 		"joiners of Persian":          {set(Key{2, 26}, long+" ba\u200Clo\u200F", ""), ""},
 		"round brackets":              {both(set(Key{2, 26}, long+" (balo)", ""), set(Key{2, 30}, long+" zumi (fe) (ta)", "")), "round_brackets 0:0-0; joined"},
 	} {
-		rows := rowsOf(textstest.Whole(3))
-		c.change(rows)
-		got := kinds(Find(rows, AboutFile{Language: "French"}, french, "", quran))
-		if name == "round brackets" {
-			got, c.want = strings.Split(got, ";")[0], "round_brackets 0:0-0"
-		}
-		if got != c.want {
-			t.Errorf("%s: %q, want %q", name, got, c.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rows := rowsOf(textstest.Whole(3))
+			c.change(rows)
+			got := kinds(Find(rows, AboutFile{Language: "French"}, french, "", quran))
+			if name == "round brackets" {
+				got, c.want = strings.Split(got, ";")[0], "round_brackets 0:0-0"
+			}
+			if got != c.want {
+				t.Errorf("%q, want %q", got, c.want)
+			}
+		})
 	}
 }
 

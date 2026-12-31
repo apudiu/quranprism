@@ -980,7 +980,8 @@ func TestPurgingASource(t *testing.T) {
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
 	show := b.Send(200, "GET", at+"/purge", nil)
 	if show["files"] != 3.0 || show["bytes"] == 0.0 || fmt.Sprint(show["tables"]) !=
-		"[map[effect:withdrawn rows:1 table:permission_records] map[effect:disabled rows:1 table:editions]]" {
+		"[map[effect:deleted rows:0 table:segments] map[effect:deleted rows:0 table:import_checks] map[effect:deleted rows:0 table:text_versions]"+
+			" map[effect:withdrawn rows:1 table:permission_records] map[effect:disabled rows:1 table:editions]]" {
 		t.Errorf("what would go: %v", show)
 	}
 	if one := b.Send(200, "GET", "/v1/admin/editions/"+e, nil); one["state"] != "published" {
