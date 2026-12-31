@@ -13,7 +13,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 ## A request
 
-chi middleware → the operation's Guard → Huma checks the input → handler (only translates) → service (the rules) → SQL.
+chi middleware → the operation's Guard → Huma checks the input → handler → service (the rules) → SQL.
 
 - **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for all that writes), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` (per address) goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/public.go`).
 - The Guard does not know whose a row is: put `user_id` into the `WHERE`, and answer 404.

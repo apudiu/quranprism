@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 )
 
 func mark(b *apptest.Browser, surah, ayah int, more fields) string {
@@ -328,6 +329,12 @@ func TestTheDatabaseKeepsPeopleApart(t *testing.T) {
 		if _, err := a.Pool.Exec(t.Context(), statement); err == nil {
 			t.Errorf("the database takes %s", what)
 		}
+	}
+	// The statement alone is bound too, not only the service around it, which would undo it.
+	stranger := uuid.MustParse(yusuf.Send(200, "GET", "/v1/me", nil)["id"].(string))
+	n, err := sqlcdb.New(a.Pool).UpdateBookmark(t.Context(), sqlcdb.UpdateBookmarkParams{ID: uuid.MustParse(hers), UserID: stranger, SetNote: true})
+	if err != nil || n != 0 {
+		t.Errorf("somebody else changed %d bookmarks, %v", n, err)
 	}
 }
 
