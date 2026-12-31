@@ -22,6 +22,7 @@ metadata:
 **Files, checks, publishing**
 
 - What changes a file, a listening check, a name or what is read calls `withdrawFallen` in its transaction. Whoever forgets it is stopped by a trigger at the end of the transaction, with an error 500.
+- The verses of disjoint letters alone (2:1 and 19 more, `is_disjoint_letters`) have no usual length. The list is compared with the text by a test.
 - An audio check holds for one fingerprint of files. New findings that appear later (the same bytes elsewhere, another pace) do not withdraw a Surah.
 
 **Hearing that it stopped**: implement `recitation.OfferListener` and register it with `recitation.ListensToOffers`. It is called in a transaction, with all that ended since the last time, again after an error, and for a reason that nobody caused (a permission that ran out) within five minutes. What came and went between two looks was never seen and is told to nobody, so whoever copies files for listeners goes by `offers_seen`. A listener that is new hears only of what ends from then on, so it needs a first sweep of its own. `catalog.Withdrawals` is taken: it only wakes this job.

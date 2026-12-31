@@ -11,7 +11,7 @@ metadata:
 - `is_read(fingerprint)` is false where a passage has only added words and the Reciter leaves them out. No file can be uploaded there, so such a passage stays missing.
 - `surah_files_sha256(reciter, version, surah)` is NULL until every passage but the Bismillah has a file. The view `listening_check_list` asks it anew each time (`holds`): use the view, not `ended_at`.
 - For a Reciter with `reads_notes`, the fingerprint covers the notes of a segment too (S87), so it equals none of the columns of `segments`: a note that changed makes their file one for other words. C5c: when it says what a new text changes for such a Reciter, look at `reciter_passages` of both versions, or at notes as well, and not only at the words.
-- A passage of only added words that is not read keeps its Surah from ever being whole, and so from being published (S88). `Offer.never_read` names the verse to staff.
+- A passage of only added words that is not read keeps its Surah from ever being whole, and so from being published (S88). The database lets no file in for one, hosted or streamed, and a file that is there all the same covers nothing. `Offer.never_read` names the verse to staff.
 
 **Changing something**
 
