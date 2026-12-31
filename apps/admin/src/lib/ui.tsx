@@ -95,6 +95,13 @@ const inputText: InputText = {
   clear: t("inputs.clear"),
   clearAll: t("inputs.clearAll"),
   clearSearch: t("inputs.clearSearch"),
+  chooseOrDrop: t("inputs.chooseOrDrop"),
+  chooseFile: t("inputs.chooseFile"),
+  fileTooLarge: (size, most) => t("inputs.fileTooLarge", { size, most }),
+  fileOfOtherKind: t("inputs.fileOfOtherKind"),
+  fileEmpty: t("inputs.fileEmpty"),
+  removeFile: t("inputs.removeFile"),
+  uploading: t("inputs.uploading"),
   reason: t("inputs.reason"),
 };
 

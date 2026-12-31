@@ -9,6 +9,7 @@ export {
   type ButtonVariant,
   type Icon,
 } from "./Button";
+export { formatBytes } from "./bytes";
 export { DateText, TimeText } from "./DateText";
 export { PageHeader, type PageAction } from "./PageHeader";
 export { OPENS_ROW, PersonName } from "./PersonName";
