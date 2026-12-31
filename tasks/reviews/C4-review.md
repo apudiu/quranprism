@@ -49,3 +49,31 @@ Lengths that follow the Arabic loosely (standard deviation of the logarithm 0.15
 | a text cut off in the middle | 0 / 0 / 0 |
 
 A program cannot see most of the last four. **But nothing shows them to a person either**: no operation gives counts or lengths for each Surah, and before `draft` only the texts of findings can be read. So A1 needs a page with the Arabic beside the text, and it should be a step that is confirmed before publishing. `identity` asks whether this is the right text and shows no text: give it some Ayahs.
+
+## Faults put in
+
+56 of my own, one at a time, against the unit tests and the integration tests of this slice. 44 were noticed. 2 change nothing that can be seen. **10 were not noticed**, the worst first:
+
+- the answer "part of the text" for round brackets is ignored and they count as added (`build.go`, `Build`): no test builds a text with that answer
+- the second piece of a text in XML takes the place of the first (`xml.go`, CDATA in two parts): words are lost
+- a note loses its last sign, or what stands before the first number is dropped (`parse.go`, `notesOf`). Nothing at all would see that later, since the fingerprint is made from the result. `Verify` could: what the notes leave over of `notes_raw` may only be blanks, brackets and the signs behind a number
+- `identity` is not asked again when another Edition has the publisher's id (`import.go`, `aboutTheVersion`)
+- answering all that are alike also overwrites what was answered one by one (`findings.go`)
+- the night stops at the first text that cannot be looked at (`watch.go`)
+- pieces that lack the last letter are taken (`checkRuns`), and `Complete` does not see that the end is missing; the database would stop both
+- a CSV reader that loses a certain combining letter at the end of a field
+
+## Seen to be right
+
+- **Bytes**: 60,000 random files (CSV of both kinds, XML; brackets of all kinds, digits of four scripts, marks of direction, both Unicode forms, quotes, line ends, a byte order mark in the middle, rows in any order) through my own writer, own `spoken` and own fingerprints: 2.0 million segments, none differed. NUL, UTF-16, Latin-1 and an open quotation mark are refused, with the line.
+- **Hostile files**: 19 MB in one text, 20,000 rows, 19 million empty lines, a zip, entities, external references, a million levels: refused within a second and without much memory, but for 7.
+- **Database**, as a user without ownership: change, delete, overlap, hole, a later segment, back to draft, TRUNCATE also through other tables, triggers off: all refused, but for 9.
+- **The night**: one change in each stored field of a segment, 17 kinds, also fitting ones of `raw`, `runs` and fingerprint together: each noticed, the version withdrawn, with an error in the log and a row in the audit log. A key too many in a run is not seen and harms nothing. `version` and `released_at` are guarded by the trigger alone.
+- **Two at once and crashes**: 8 uploads of one file made one version (some answered 503); completing and answering, publishing and refusing at once: one wins. Worker killed 24 times, 12 of them before a step had ended: nothing half there, all ended whole (the ten minutes until River takes such a job up again were skipped by hand). 10 purges during or right after a step: rows and files gone, nothing came later.
+- **Answers**: without the right 403, unknown 404, wrong count 409, after the end 409, a reason of an invisible character 422. Joined Ayahs at 1:1, 2:285-286, 4:175-176 and 114:5-6 are stored once and never over the border of a Surah.
+- **Comparison**: 300,000 pairs against my own and 50,000 divisions into passages: the same. Words moved into brackets are `spoken`, for the narrator who leaves them out.
+- **Speed**: 1.2 s from the upload to `draft` with ten versions there, publishing 0.05 s, comparison 0.07 s, `text_is_latest` 2 to 11 ms. No word of a text and no name in the logs of API and worker.
+
+## Not checked
+
+Demo mode, real S3 and R2, real files of publishers, the whole integration suite, `make drift` and lint. Whether the numbers of the table hold for real translations.
