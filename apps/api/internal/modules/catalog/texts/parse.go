@@ -159,9 +159,12 @@ func read(k Key, to int16, raw, notesRaw string) reading {
 	r := reading{raw: raw, notesRaw: notesRaw, covered: make([]bool, len(raw)), seen: map[int]bool{}}
 	notes, maybe := r.readNotes()
 	all := slices.Concat(notes, maybe)
-	label := r.readLabel(k, to, all)
-	times := r.readNumbers(k, to, notes, all)
-	r.readWordless(k, to, all)
+	label, times := 0, map[shaped]int{}
+	if r.has(isSign) {
+		label = r.readLabel(k, to, all)
+		times = r.readNumbers(k, to, notes, all)
+		r.readWordless(k, to, all)
+	}
 	r.readSigns(k, to, all)
 	r.readBrackets(label)
 
@@ -181,7 +184,19 @@ func read(k Key, to int16, raw, notesRaw string) reading {
 	return r
 }
 
+func isSign(c rune) bool { return unicode.IsNumber(c) || strings.ContainsRune(signs, c) }
+
 func isWord(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }
+
+// has says whether such a character stands anywhere that is not asked about yet.
+func (r *reading) has(is func(rune) bool) bool {
+	for i, c := range r.raw {
+		if !r.covered[i] && is(c) {
+			return true
+		}
+	}
+	return false
+}
 
 func (r *reading) cover(from, to int) {
 	for i := from; i < to; i++ {
@@ -275,6 +290,9 @@ func bare(s string) string {
 
 // readSigns reads what stands there without brackets.
 func (r *reading) readSigns(k Key, to int16, all []shaped) {
+	if !r.has(isSign) {
+		return // as almost always, and the expressions below are slow
+	}
 	for _, m := range raised.FindAllStringIndex(r.raw, -1) {
 		if slices.Contains(r.covered[m[0]:m[1]], true) {
 			continue
