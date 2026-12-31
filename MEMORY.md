@@ -18,6 +18,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [ids-compared-as-text](memory/ids-compared-as-text.md): "is this my own?"
 - [jobs-and-messages](memory/jobs-and-messages.md): a job, a timer, or something sent through NATS
 - [catalog-rules](memory/catalog-rules.md): showing, storing or playing something that has a Source
+- [recitation-rules](memory/recitation-rules.md): Reciters, their files, uploads, or what of them is complete
 - [sending-mail](memory/sending-mail.md): a new email, or a change to how they are sent
 - [files-and-audio](memory/files-and-audio.md): taking, measuring, showing or playing a file
 - [bcrypt-under-the-race-detector](memory/bcrypt-under-the-race-detector.md): Go tests that are very slow
