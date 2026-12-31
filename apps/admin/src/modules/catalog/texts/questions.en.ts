@@ -317,6 +317,7 @@ export const words = {
   countHint: message<{ count: string }>("Type the number of open questions: {{ count }}."),
   countWrong: "That is not the number of open questions.",
   togetherSave: "Answer all of them",
+  groupDone: "All questions of this kind are answered",
   togetherDone: message<{ count: string }>("{{ count }} questions answered"),
   notTogether: "These questions are answered one by one, since each can be another case.",
   changed: "There are not as many open questions as before. Look at the number again.",
