@@ -78,7 +78,7 @@ const findings: Column<TextFindingView>[] = [
     cell: (row) => (
       <span>
         <Show when={answerText(row())} fallback={<Badge tone="attn">{q("isOpen")}</Badge>}>
-          {(answer) => answer()}
+          {(answer) => <>{answer()}</>}
         </Show>
       </span>
     ),
@@ -120,12 +120,14 @@ export default function QuestionsPage() {
       back={{ href: back(), label: q("toText") }}
       meta={
         <Show when={version.data?.findings}>
-          {(all) =>
-            q("left", {
-              open: format.number(version.data?.open_findings ?? 0),
-              all: format.number(all()),
-            })
-          }
+          {(all) => (
+            <>
+              {q("left", {
+                open: format.number(version.data?.open_findings ?? 0),
+                all: format.number(all()),
+              })}
+            </>
+          )}
         </Show>
       }
       actions={actions()}

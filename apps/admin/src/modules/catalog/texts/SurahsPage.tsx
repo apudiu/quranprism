@@ -128,12 +128,14 @@ export default function SurahsPage() {
       back={{ href: `/texts/${params.id}`, label: s("toText") }}
       meta={
         <Show when={surahs.data}>
-          {(all) =>
-            s("done", {
-              done: format.number(all().filter((one) => !isOpen(one)).length),
-              all: format.number(all().length),
-            })
-          }
+          {(all) => (
+            <>
+              {s("done", {
+                done: format.number(all().filter((one) => !isOpen(one)).length),
+                all: format.number(all().length),
+              })}
+            </>
+          )}
         </Show>
       }
       actions={actions()}
@@ -145,7 +147,7 @@ export default function SurahsPage() {
               {!canCompare(data()) ? s("over") : mayCompare() ? s("intro") : s("noRight")}
             </p>
             <Show when={surahs.data?.every((one) => !isOpen(one))}>
-              <Note tone="success" class="mt-4">
+              <Note tone="success" class="my-4">
                 {s("allDone")}
               </Note>
             </Show>

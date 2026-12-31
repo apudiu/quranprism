@@ -291,6 +291,7 @@ describe("answering", () => {
     await fill("Reason", "As in the book.");
     await press("Save the answer");
     await at(BASE);
+    await shows("0 of 2 are open");
     expect(answers()[1]).toEqual({
       route: answerTo(all[1]!),
       body: { answer: "read", choices: ["note"], reason: "As in the book." },
@@ -670,6 +671,26 @@ describe("the list of the questions", () => {
     // A number of another Ayah is never answered with others (S80).
     expect(kinds!.querySelectorAll("button")).toHaveLength(1);
     expect(find("End the questions", main())).toBeUndefined();
+  });
+
+  it("shows the new answer after one was changed", async () => {
+    const one = aFinding("round_brackets", {
+      answers: ["added", "text"],
+      count: 1,
+      texts: [received(1, "Balo (fe)")],
+    });
+    Object.assign(one, { answered_at: "2026-12-01T00:00:00Z", answer: { answer: "added" } });
+    open([one], BASE);
+    await shows("The translator’s own additions");
+    await press("1:1");
+    await press("Change the answer");
+    await choose("Answer", "Part of the translation");
+    await fill("Reason", "The preface.");
+    await press("Save the answer");
+    await at(BASE);
+    // The page has the old one in memory, and puts it right.
+    await shows("Part of the translation");
+    expect(text()).not.toContain("The translator’s own additions");
   });
 
   it("ends them only when all are answered, and says that this is final", async () => {

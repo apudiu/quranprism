@@ -89,7 +89,6 @@ export default function SurahPage() {
       all.filter((it) => it.surah !== done.surah),
       done.surah,
     );
-    showToast(next ? s("saved", { surah: name(done.surah) }) : s("allDone"));
     navigate(next ? `/texts/${id}/surahs/${next.surah}` : `/texts/${id}/surahs`);
   };
 

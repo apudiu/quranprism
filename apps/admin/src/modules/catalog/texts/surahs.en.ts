@@ -60,7 +60,6 @@ export const words = {
   no: "No, something is different",
   noHint: "That ends this text for good: it is refused, also if only one letter is different.",
   save: "Save",
-  saved: message<{ surah: string }>("{{ surah }} is saved"),
   endTitle: "Refuse this text for good?",
   endText:
     "You say that this Surah is not the same as at the publisher’s. The text is refused at once, nobody can take that back, and what was compared so far is lost with it. The publisher has to be asked for a right file.",

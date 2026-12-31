@@ -16,6 +16,7 @@ Check an interface against the installed package, not from memory of Solid 1: th
 
 **State and effects**
 - Setters are staged: after `setX(1)`, `x()` is still the old value until the next microtask. A guard against a double click is a plain variable.
+- `<Show when={x()}>{(v) => t("k", { n: v() })}</Show>` reads once and stays old when `x` changes but stays true. Only JSX is live: `{(v) => <>{t("k", { n: v() })}</>}`.
 - What must happen now, such as leaving the page at sign-out, belongs in the handler and not in an effect.
 
 **Hydration**

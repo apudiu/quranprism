@@ -169,6 +169,7 @@ describe("comparing one Surah (S81)", () => {
     await press("Save");
     await at(BASE);
     await shows("Every Surah is compared");
+    await shows("3 of 3 are compared");
   });
 
   it("asks once more before it ends the text for good", async () => {
