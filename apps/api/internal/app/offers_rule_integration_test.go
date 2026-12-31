@@ -501,3 +501,263 @@ func TestWhatIsOfferedAgainstTheContract(t *testing.T) {
 		t.Errorf("too much of one kind to say anything: %v", seen)
 	}
 }
+
+// kinds is one Surah that is offered for each kind of voice. The Source of the voice is
+// another one than that of the text, and each use has a record of its own.
+func kinds(demo bool) (*world, map[string]*aVoice) {
+	w := &world{demo: demo, sources: map[uuid.UUID]string{}, disabled: map[string]bool{}, editions: map[uuid.UUID]*anEdition{}}
+	voices := map[string]*aVoice{}
+	for name, v := range map[string]*aVoice{
+		"arabic":       {kind: "hosted"},
+		"translation":  {kind: "hosted", edition: uuid.New()},
+		"commissioned": {kind: "hosted", edition: uuid.New(), commissioned: true},
+		"streamed":     {kind: "streamed", edition: uuid.New()},
+		"demo":         {kind: "hosted", edition: uuid.New(), state: "demo"},
+	} {
+		if v.id, v.source = uuid.New(), uuid.New(); v.state == "" {
+			v.state = "published"
+		}
+		w.sources[v.source] = "approved"
+		s := aSurah{reciter: v.id, surah: 112, state: "published", files: "files"}
+		if v.edition != uuid.Nil {
+			e := &anEdition{source: uuid.New(), language: "en", state: v.state}
+			w.sources[e.source], w.editions[v.edition], s.text = "approved", e, uuid.New()
+			w.texts = append(w.texts, aText{id: s.text, edition: v.edition, state: "published", released: 1, words: map[int16]string{112: "words"}})
+		}
+		for use, source := range w.everyUse(v) {
+			if name != "demo" {
+				w.records = append(w.records, record{id: uuid.New(), source: source, uses: []string{use}, from: inDays(0), until: inDays(0)}) // its first and last day
+			}
+		}
+		if name != "demo" {
+			w.confirmed = append(w.confirmed, statement{reciter: v.id})
+		}
+		if v.commissioned {
+			w.listened = append(w.listened, listening{reciter: v.id, text: s.text, surah: 112, files: "files"})
+		}
+		w.voices, w.surahs, voices[name] = append(w.voices, v), append(w.surahs, s), v
+	}
+	return w, voices
+}
+
+// Every point of the contract is broken alone, in each kind of voice, and mended again.
+func TestEachPointAloneEndsAnOffer(t *testing.T) {
+	a := apptest.Start(t)
+	const (
+		all          = "arabic translation commissioned streamed demo"
+		permitted    = "arabic translation commissioned streamed"
+		translations = "translation commissioned streamed demo"
+	)
+	reciter := func(state string) [2]string {
+		return [2]string{`UPDATE reciters SET state = '` + state + `' WHERE id = $1`, `UPDATE reciters SET state = 'WAS' WHERE id = $1`}
+	}
+	edition := func(state string) [2]string {
+		return [2]string{`UPDATE editions e SET state = '` + state + `' FROM reciters r WHERE r.edition_id = e.id AND r.id = $1`, `UPDATE editions e SET state = 'WAS' FROM reciters r WHERE r.edition_id = e.id AND r.id = $1`}
+	}
+	source := func(state string) [2]string {
+		q := `UPDATE sources s SET state = '%s' FROM reciters r WHERE r.source_id = s.id AND r.id = $1`
+		return [2]string{fmt.Sprintf(q, state), fmt.Sprintf(q, "approved")}
+	}
+	ofText := func(state string) [2]string {
+		q := `UPDATE sources s SET state = '%s' FROM reciters r JOIN editions e ON e.id = r.edition_id WHERE e.source_id = s.id AND r.id = $1`
+		return [2]string{fmt.Sprintf(q, state), fmt.Sprintf(q, "approved")}
+	}
+	text := func(state string) [2]string {
+		q := `UPDATE text_versions v SET state = '%s' FROM reciter_surahs rs WHERE rs.text_version_id = v.id AND rs.reciter_id = $1`
+		return [2]string{fmt.Sprintf(q, state), fmt.Sprintf(q, "published")}
+	}
+	permission := func(use, breaks, mends string) [2]string {
+		q := `UPDATE permission_records p SET %s FROM reciters r LEFT JOIN editions e ON e.id = r.edition_id WHERE '` + use + `' = ANY (p.uses) AND p.source_id IN (r.source_id, e.source_id) AND r.id = $1`
+		return [2]string{fmt.Sprintf(q, breaks), fmt.Sprintf(q, mends)}
+	}
+	surah := func(change, back string) [2]string {
+		q := `UPDATE reciter_surahs SET %s WHERE reciter_id = $1`
+		return [2]string{fmt.Sprintf(q, change), fmt.Sprintf(q, back)}
+	}
+	type fault struct {
+		what  string
+		sql   [2]string // breaks, and mends
+		kinds string    // for which it ends the offer
+	}
+	faults := []fault{
+		{"the Reciter is a draft", reciter("draft"), all},
+		{"the Reciter is disabled", reciter("disabled"), all},
+		{"the Edition is a draft", edition("draft"), translations},
+		{"the Edition is disabled", edition("disabled"), translations},
+		{"the Translator is disabled", [2]string{`UPDATE translators SET is_disabled = TRUE WHERE id = (SELECT edition_id FROM reciters WHERE id = $1)`,
+			`UPDATE translators SET is_disabled = FALSE WHERE id = (SELECT edition_id FROM reciters WHERE id = $1)`}, translations},
+		{"no text is named", [2]string{`UPDATE reciter_surahs SET text_version_id = NULL WHERE reciter_id = $1`,
+			`UPDATE reciter_surahs SET text_version_id = (SELECT v.id FROM text_versions v JOIN reciters r USING (edition_id) WHERE r.id = $1) WHERE reciter_id = $1`}, translations},
+		{"a text of another Edition", [2]string{`UPDATE reciter_surahs SET text_version_id = (SELECT v.id FROM text_versions v JOIN reciters r ON r.edition_id <> v.edition_id WHERE r.id = $1 LIMIT 1) WHERE reciter_id = $1`,
+			`UPDATE reciter_surahs SET text_version_id = (SELECT v.id FROM text_versions v JOIN reciters r USING (edition_id) WHERE r.id = $1) WHERE reciter_id = $1`}, translations},
+		{"the text is a draft", text("draft"), translations},
+		{"the text is withdrawn", text("withdrawn"), translations},
+		{"the text is refused", text("refused"), translations},
+		{"nobody confirmed the voice", [2]string{`UPDATE voice_confirmations SET withdrawn_at = NOW() WHERE reciter_id = $1`, `UPDATE voice_confirmations SET withdrawn_at = NULL WHERE reciter_id = $1`}, permitted},
+		{"the listening is withdrawn", [2]string{`UPDATE listening_checks SET withdrawn_at = NOW() WHERE reciter_id = $1`, `UPDATE listening_checks SET withdrawn_at = NULL WHERE reciter_id = $1`}, "commissioned"},
+		{"the listening has ended", [2]string{`UPDATE listening_checks SET ended_at = NOW() WHERE reciter_id = $1`, `UPDATE listening_checks SET ended_at = NULL WHERE reciter_id = $1`}, "commissioned"},
+		{"the listening was to other files", [2]string{`UPDATE listening_checks SET files_sha256 = 'x' WHERE reciter_id = $1`, `UPDATE listening_checks SET files_sha256 = 'files' WHERE reciter_id = $1`}, "commissioned"},
+		{"the listening was to another Surah", [2]string{`UPDATE listening_checks SET surah_id = 111 WHERE reciter_id = $1`, `UPDATE listening_checks SET surah_id = 112 WHERE reciter_id = $1`}, "commissioned"},
+		{"the Surah is a draft", surah(`state = 'draft'`, `state = 'published'`), all},
+		{"the Surah is withdrawn", surah(`state = 'withdrawn', reason = 'r'`, `state = 'published', reason = ''`), all},
+		{"the Language is disabled", [2]string{`UPDATE languages SET is_disabled = TRUE WHERE id = (SELECT language_id FROM reciters WHERE id = $1) AND tag <> 'ar'`, `UPDATE languages SET is_disabled = FALSE WHERE $1::UUID IS NOT NULL`}, ""},
+	}
+	for _, state := range []string{"proposed", "refused", "withdrawn"} {
+		faults = append(faults, fault{"the Source of the voice is " + state, source(state), all}, fault{"the Source of the text is " + state, ofText(state), translations})
+	}
+	for use, of := range map[string]string{
+		"text_display": "translation commissioned streamed", "recording": "commissioned", "audio_hosting": "arabic translation commissioned",
+		"storage": "arabic translation commissioned", "audio_streaming": "streamed",
+	} {
+		for what, sql := range map[string][2]string{
+			"is withdrawn":       {`withdrawn_at = NOW()`, `withdrawn_at = NULL`},
+			"ended yesterday":    {`valid_from = catalog_today() - 9, valid_until = catalog_today() - 1`, `valid_from = catalog_today(), valid_until = catalog_today()`},
+			"begins tomorrow":    {`valid_from = catalog_today() + 1, valid_until = NULL`, `valid_from = catalog_today(), valid_until = catalog_today()`},
+			"names somebody":     {`whole_source = FALSE`, `whole_source = TRUE`},
+			"is for another use": {`uses = '{` + map[bool]string{true: "storage", false: "audio_streaming"}[use == "audio_streaming"] + `}', update_duties = 'was'`, ``},
+		} {
+			if what == "is for another use" {
+				q := `UPDATE permission_records p SET uses = '{%s}', update_duties = '%s' FROM reciters r LEFT JOIN editions e ON e.id = r.edition_id
+					WHERE p.source_id IN (r.source_id, e.source_id) AND r.id = $1 AND (p.uses = '{%s}' AND p.update_duties = '%s')`
+				other := "recording"
+				if use == "recording" {
+					other = "text_display"
+				}
+				faults = append(faults, fault{"the permission for " + use + " " + what, [2]string{fmt.Sprintf(q, other, "was "+use, use, ""), fmt.Sprintf(q, use, "", other, "was "+use)}, of})
+				continue
+			}
+			faults = append(faults, fault{"the permission for " + use + " " + what, permission(use, sql[0], sql[1]), of})
+		}
+	}
+	for _, demo := range []bool{false, true} {
+		w, voices := kinds(demo)
+		w.put(t, a)
+		offered := func(v *aVoice) string {
+			row := a.Rows(`SELECT COALESCE((SELECT concat_ws(' ', selectable, is_demo) FROM offered_recitation WHERE reciter_id = '` + v.id.String() + `'), 'no')`)
+			return row[0][0]
+		}
+		others := func(but string) string {
+			return a.Rows(`SELECT COUNT(*) || '' FROM offered_recitation WHERE reciter_id <> '` + voices[but].id.String() + `'`)[0][0]
+		}
+		for name, v := range voices {
+			is := map[bool]string{false: "t f", true: "t t"}[name == "demo"]
+			if name == "demo" && !demo {
+				is = "no" // nothing of a demo leaves the staff pages of a public installation
+			}
+			if got := offered(v); got != is {
+				t.Fatalf("demo %v, %s: %s, want %s", demo, name, got, is)
+			}
+			if is == "no" {
+				continue
+			}
+			rest := others(name)
+			for _, f := range faults {
+				touched := strings.HasPrefix(f.what, "the Language") // shared by all translations
+				withoutTriggers(t, a, f.sql[0], v.id)
+				want := is
+				if slices.Contains(strings.Fields(f.kinds), name) {
+					want = "no"
+				} else if touched && name != "arabic" {
+					want = "f" + is[1:]
+				}
+				if got := offered(v); got != want {
+					t.Errorf("demo %v, %s, %s: %s, want %s", demo, name, f.what, got, want)
+				}
+				if got := others(name); got != rest {
+					t.Errorf("demo %v, %s, %s: %s others are offered, not %s", demo, name, f.what, got, rest)
+				}
+				withoutTriggers(t, a, strings.ReplaceAll(f.sql[1], "WAS", v.state), v.id)
+				if got := offered(v); got != is {
+					t.Fatalf("demo %v, %s, %s: mended, and %s", demo, name, f.what, got)
+				}
+			}
+		}
+		// Published content of a demo installation goes by the same rules as anywhere, and what is in the
+		// state demo is gone as soon as the installation is a public one.
+		if demo {
+			withoutTriggers(t, a, `UPDATE installation SET mode = 'public'`)
+			if got := offered(voices["demo"]); got != "no" {
+				t.Errorf("a demo in public: %s", got)
+			}
+		}
+		w.emptied(t, a)
+	}
+
+	// A text that is not the newest any more, by the words of this Surah (S15).
+	w, voices := kinds(false)
+	w.put(t, a)
+	defer w.emptied(t, a)
+	v := voices["translation"]
+	newer := uuid.New()
+	count := `SELECT COUNT(*) FROM offered_recitation WHERE reciter_id = $1`
+	withoutTriggers(t, a, `INSERT INTO text_versions (id, edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, segment_count, passed_at)
+		SELECT $1, $2, 'draft', 'k', 1, repeat('a', 64), '2026-01-01', '2', '2026-06-01', 1, 1, NOW()`, newer, v.edition)
+	if a.Count(count, v.id) != 1 {
+		t.Error("nobody asked for the newest text")
+	}
+	withoutTriggers(t, a, `UPDATE permission_records SET only_while_text_is_latest = TRUE WHERE uses = '{text_display}'`)
+	if a.Count(count, v.id) != 0 {
+		t.Error("another text is the newest, and has not even this Surah")
+	}
+	withoutTriggers(t, a, `INSERT INTO segments SELECT $1, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256
+		FROM segments s JOIN text_versions x ON x.id = s.text_version_id WHERE x.edition_id = $2 AND x.id <> $1`, newer, v.edition)
+	if a.Count(count, v.id) != 1 {
+		t.Error("the newest text has the same words here")
+	}
+}
+
+// Each column of the tables that the rule stands on. Whoever adds one has to say here
+// whether the rule asks for it, and then to look at offer_of_reciter, offer_of_surah and
+// blocked_in_on, at the second version above, and at contracts 1.
+var askedByTheRule = map[string]string{ // the ones after the bar are not asked
+	"installation":        "mode | one_row created_at",
+	"languages":           "id is_disabled | tag name_native name_english direction created_at updated_at",
+	"sources":             "id state | slug name kind url description criteria reason decided_by decided_at purge_asked_at purged_at created_at updated_at",
+	"translators":         "id is_disabled | language_id name bio created_at updated_at",
+	"editions":            "id translator_id source_id state | slug title year edition isbn reviser numbering created_at updated_at",
+	"permission_records":  "id source_id follows_id uses whole_source worldwide countries valid_from valid_until only_while_text_is_latest withdrawn_at | credit update_duties document_key document_name document_type document_bytes document_sha256 created_by created_at withdrawn_reason withdrawn_by",
+	"permission_scope":    "record_id edition_id reciter_id | source_id",
+	"country_blocks":      "source_id edition_id reciter_id country | id reason created_by created_at",
+	"text_versions":       "id edition_id state released_at passed_at created_at | file_key file_bytes file_sha256 mapping_key retrieved_on version format about rules rows_sha256 problems problem_count segment_count segments_sha256 reason decided_by decided_at checked_at created_by",
+	"segments":            "text_version_id surah_id ayah_from ayah_to spoken_sha256 spoken_without_added_sha256 | raw notes_raw runs notes spoken raw_sha256",
+	"reciters":            "id language_id source_id edition_id kind commissioned state | slug name style riwayah read_by_a_man reads_added reads_notes reads_bismillah reading_fixed_at read_since created_at updated_at",
+	"voice_confirmations": "reciter_id withdrawn_at | id commissioned confirmed_by confirmed_on document_key document_name document_type document_bytes document_sha256 take_keys created_by created_at withdrawn_reason withdrawn_by",
+	"listening_checks":    "reciter_id surah_id text_version_id files_sha256 ended_at withdrawn_at | id listened_by is_not_the_narrator listened_to_all created_by created_at withdrawn_reason withdrawn_by",
+	"reciter_surahs":      "reciter_id surah_id state text_version_id files_sha256 | audio_check_id bismillah reason decided_by decided_at",
+}
+
+func TestEveryColumnOfTheRuleWasThoughtAbout(t *testing.T) {
+	a := apptest.Start(t)
+	there := map[string][]string{}
+	for _, row := range a.Rows(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'`) {
+		there[row[0]] = append(there[row[0]], row[1])
+	}
+	for table, names := range askedByTheRule {
+		known := strings.Fields(strings.ReplaceAll(names, "|", ""))
+		for _, c := range there[table] {
+			if !slices.Contains(known, c) {
+				t.Errorf("%s.%s is new: does it say something about whether a Surah may be heard? See askedByTheRule", table, c)
+			}
+		}
+		for _, c := range known {
+			if !slices.Contains(there[table], c) {
+				t.Errorf("%s.%s is gone", table, c)
+			}
+		}
+	}
+	// And the rule reads no table that is not in the list.
+	var rule strings.Builder
+	for _, row := range a.Rows(`SELECT pg_get_viewdef('offered_recitation'::REGCLASS) UNION ALL SELECT prosrc FROM pg_proc WHERE proname = ANY ('{offer_of_reciter, offer_of_surah, uses_to_cover,
+		listening_checks_of, permissions_for, permissions_in, text_is_latest, blocked_in, blocked_in_on}')`) {
+		rule.WriteString(row[0] + "\n")
+	}
+	words := strings.FieldsFunc(rule.String(), func(c rune) bool { return c != '_' && (c < 'a' || c > 'z') && (c < '0' || c > '9') })
+	for table := range there {
+		if _, known := askedByTheRule[table]; !known && table != "offered_recitation" && slices.Contains(words, table) {
+			t.Errorf("the rule reads %s, which is not in askedByTheRule", table)
+		}
+	}
+	if len(words) < 500 {
+		t.Errorf("only %d words of the rule were found", len(words))
+	}
+}

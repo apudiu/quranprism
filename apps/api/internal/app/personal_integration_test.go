@@ -99,6 +99,7 @@ var nobody = map[string]string{
 	"permission_records.document_name":  "a file that a publisher sent",
 	"languages.name_english":            "of a language",
 	"languages.name_native":             "of a language",
+	"offer_listeners.name":              "a part of the program",
 	"groups.name":                       "of a group of staff, chosen by staff",
 	"permissions.name":                  "of a permission",
 	"sajdah_notes.not_counted_by":       "schools of law",

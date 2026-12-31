@@ -25,7 +25,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/media/mediatest"
 )
 
-var recitationPermissions = []string{"reciter:view", "reciter:create", "reciter:update", "reciter:disable", "audio_file:view", "audio_file:upload"}
+var recitationPermissions = []string{"reciter:view", "reciter:create", "reciter:update", "reciter:disable", "reciter:publish", "audio_file:view", "audio_file:upload"}
 
 // studio is staff who may do everything with recitations, a Source that is approved, and an
 // Edition of it without a text.

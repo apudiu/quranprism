@@ -1046,7 +1046,7 @@ func TestPurgingTakesTheTexts(t *testing.T) {
 	published(a, b, id)
 	at := "/v1/admin/sources/" + s
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
-	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[3:7]) !=
+	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[7:11]) !=
 		"[map[effect:deleted rows:114 table:surah_comparisons] map[effect:deleted rows:6236 table:segments] map[effect:deleted rows:2 table:import_checks] map[effect:deleted rows:3 table:text_versions]]" {
 		t.Errorf("what would go: %v", show)
 	}

@@ -106,6 +106,11 @@ func TestPermissionsOfTheAdminOperations(t *testing.T) {
 		"list-reciter-surahs": "audio_file:view", "get-reciter-surah": "audio_file:view", "list-audio-files": "audio_file:view",
 		"get-audio-file-address": "audio_file:view", "get-audio-file-cover": "audio_file:view", "list-audio-uploads": "audio_file:view",
 		"upload-audio": "audio_file:upload", "upload-audio-zip": "audio_file:upload",
+
+		"list-audio-findings": "audio_file:view", "clear-audio-finding": "reciter:update", "complete-audio-check": "reciter:update",
+		"list-reciter-offers": "audio_file:view", "get-reciter-offer": "audio_file:view", "list-ending-offers": "reciter:view",
+		"publish-reciter-surah": "reciter:publish", "withdraw-reciter-surah": "reciter:publish",
+		"publish-reciter": "reciter:publish", "show-reciter-in-demo": "reciter:publish", "withdraw-reciter": "reciter:publish",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
