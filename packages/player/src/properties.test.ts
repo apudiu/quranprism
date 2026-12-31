@@ -7,6 +7,7 @@ import { positionOf } from "./position";
 import type { AskCommand, Event, NoAnswer } from "./state";
 import { fakeAnswer } from "./testing";
 import { Model } from "./testing-model";
+import { Owed } from "./testing-owed";
 import { Room, setupOf } from "./testing-room";
 
 const FOREVER = 100 * 3_600_000;
@@ -270,6 +271,19 @@ describe("against the model that follows the PRD by hand", () => {
   const spot = fc.record({ item: fc.nat(2), ayah: fc.nat(20) });
   const act = fc.oneof(
     { weight: 5, arbitrary: voices.map((stack) => ({ do: "change" as const, stack })) },
+    // Everything is off for a moment: null is what was on before.
+    {
+      weight: 2,
+      arbitrary: fc.option(voices, { freq: 3 }).map((stack) => ({ do: "blink" as const, stack })),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        do: fc.constant("repeat" as const),
+        range: fc.option(fc.tuple(fc.nat(20), fc.nat(2)), { freq: 3 }),
+        times: fc.integer({ min: 1, max: 3 }),
+      }),
+    },
     { weight: 1, arbitrary: fc.record({ do: fc.constant("mix" as const) }) },
     { weight: 2, arbitrary: spot.map((to) => ({ do: "go" as const, ...to })) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant("next" as const) }) },
@@ -304,13 +318,13 @@ describe("against the model that follows the PRD by hand", () => {
     });
   });
 
-  it("hears the same files, whatever is switched, moved, reopened or withdrawn", async () => {
+  it("hears the same files and leaves nothing out, whatever is done", async () => {
     await fc.assert(
       fc.property(scripts, ({ surah, seed, items, stack, pause_ms, beforePlay, moments }) => {
         const api = apiOf(seed);
         const answer = (name: string) =>
           api({ type: "ask", n: 0, surah, language: name.split("-")[0] ?? "", reciter: name });
-        const withdrawn = new Set<string>();
+        const withdrawn = new Set<string>(["de-1"]);
         let now = stack;
         let volume_pct = 100;
         const setup = (): Setup => ({
@@ -338,6 +352,37 @@ describe("against the model that follows the PRD by hand", () => {
         let model = new Model(items, now, answer, withdrawn);
         const compare = (): void =>
           expect(room.files.map((file) => file.replace(`/${surah}/`, " "))).toEqual(model.heard);
+        const canBeHeard = (): string[] => now.filter((name) => !withdrawn.has(name));
+        const every = [
+          stack,
+          ...[...beforePlay, ...moments.map(({ act: what }) => what)].map((what) =>
+            what.do === "change" || what.do === "blink" ? (what.stack ?? []) : [],
+          ),
+        ].flat();
+        const files = every.flatMap((name) =>
+          answer(name).tracks.map(({ ayah_from, ayah_to }) => ({ from: ayah_from, to: ayah_to })),
+        );
+        const owed = new Owed(items, files, canBeHeard());
+        let noted = 0;
+        /** What sounded since the last time. */
+        const note = (): void => {
+          const { heard } = room.output;
+          // The last piece may still grow.
+          const open = owed.pieces.at(-1);
+          const same = heard[noted - 1];
+          if (open && same && "url" in same) open.to_ms = same.to_ms;
+          for (; noted < heard.length; noted++) {
+            const piece = heard[noted];
+            if (!piece || !("url" in piece)) continue;
+            const [voiceName = "", , place = ""] = (piece.url.split("?")[0] ?? "").split("/");
+            const [from = 0, to = 0] = place.split("-").map(Number);
+            const { from_ms, to_ms } = piece;
+            owed.pieces.push({
+              ...{ item: room.items[noted] ?? room.view.item, voice: voiceName, from, to },
+              ...{ from_ms, to_ms, length_ms: (to - from + 1) * 1_000 + from },
+            });
+          }
+        };
 
         /** How far the file is that is being read, or was before a pause. */
         const reading = (): number | null => {
@@ -356,11 +401,43 @@ describe("against the model that follows the PRD by hand", () => {
         };
         const doIt = (what: typeof act extends fc.Arbitrary<infer T> ? T : never): void => {
           const at_ms = reading();
+          note();
           switch (what.do) {
             case "change":
               now = what.stack;
               room.send({ type: "setup", setup: setup() });
+              owed.switchTo(canBeHeard());
               return model.change(now, at_ms);
+            case "blink": {
+              const after = what.stack ?? now;
+              for (const next of [["de-1"], after]) {
+                now = next;
+                room.send({ type: "setup", setup: setup() });
+                owed.switchTo(canBeHeard());
+                model.change(now, next === after ? null : at_ms);
+              }
+              return;
+            }
+            case "repeat": {
+              const { item: at, passage } = room.view;
+              const own = items[at] ?? { from: 1, to: 1 };
+              const { times } = what;
+              const from = own.from + ((what.range?.[0] ?? 0) % (own.to - own.from + 1));
+              const range = what.range && { from, to: from + what.range[1] };
+              room.send({
+                type: "repeat",
+                repeat: range ? { mode: "range", ...range, times } : { mode: "passage", times },
+              });
+              const isTaken = model.repeat({ range, times }, at_ms);
+              if (!isTaken) return;
+              owed.forgetRounds();
+              if (!range) return;
+              const isElsewhere = !passage || passage.to < from || passage.from > range.to;
+              if (isElsewhere && room.view.passage?.from !== passage?.from)
+                expect(owed.move(at, from)).toEqual([]);
+              owed.repeat(range, times);
+              return;
+            }
             case "mix":
               volume_pct = volume_pct === 100 ? 60 : 100;
               room.send({ type: "setup", setup: setup() });
@@ -370,18 +447,31 @@ describe("against the model that follows the PRD by hand", () => {
               const { from, to } = items[item] ?? { from: 1, to: 1 };
               const ayah = from + (what.ayah % (to - from + 1));
               room.send({ type: "go", item, surah, ayah });
+              expect(owed.move(item, ayah)).toEqual([]);
               return model.go(item, ayah, at_ms);
             }
-            case "next":
+            case "next": {
               if (model.isLost) return;
+              const { item: at, passage } = room.view;
               room.send({ type: "next" });
+              const { view } = room;
+              if (view.item !== at || view.passage?.from !== passage?.from)
+                expect(
+                  owed.move(
+                    view.item,
+                    Math.max(view.passage?.from ?? 1, items[view.item]?.from ?? 1),
+                  ),
+                ).toEqual([]);
               return model.next(at_ms);
+            }
             case "reopen": {
               const isPlaying = room.state.playing;
               const position = positionOf(room.state, 0);
               const place = model.leave(at_ms);
               compare();
               room = newRoom();
+              noted = 0;
+              owed.forgetRounds();
               room.send({ type: "open", setup: setup(), position });
               model = new Model(items, now, answer, withdrawn, place);
               if (isPlaying) room.send({ type: "play" });
@@ -390,6 +480,7 @@ describe("against the model that follows the PRD by hand", () => {
             case "withdraw": {
               const name = what.voice ?? now[0] ?? "";
               withdrawn.add(name);
+              owed.switchTo(canBeHeard());
               breakAll(room, name);
               model.withdraw(name, at_ms);
               // Its file fails, is tried again and asked for before it is given up.
@@ -432,6 +523,8 @@ describe("against the model that follows the PRD by hand", () => {
         }
         while (!model.isOver && !model.isLost) listen();
         while (room.output.busy_with !== null) room.output.advance(room.output.left_ms);
+        note();
+        expect(owed.missing(room.view.status === "finished")).toEqual([]);
         compare();
         expect(room.view.status).toBe(model.isOver ? "finished" : "stuck");
       }),

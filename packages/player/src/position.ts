@@ -1,6 +1,5 @@
 import type { Position } from "./contracts";
 import type { State } from "./state";
-import { reciterFor } from "./surah";
 
 /** The Ayah and the file somebody is at, in the part that is playing. */
 export function placeOf(
@@ -16,7 +15,7 @@ export function placeOf(
   ): ReturnType<typeof placeOf> => ({
     ayah,
     language,
-    reciter: reciterFor(setup, part.surah, language),
+    reciter: null,
     offset_ms: 0,
     passage_from: from,
     passage_to: to,
@@ -25,7 +24,8 @@ export function placeOf(
     const current = queue[at];
     // The Bismillah is no Ayah: who stops in it begins with the head of the Surah again.
     if (passage.from === 0) return startOf(part.from);
-    if (!current) return startOf(passage.from, passage);
+    // Nothing of it was heard yet, whatever language comes first later.
+    if (!current || (at === 0 && state.offset_ms === 0)) return startOf(passage.from, passage);
     return {
       ayah: current.from,
       language: current.language,

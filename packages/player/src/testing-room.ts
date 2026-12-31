@@ -59,7 +59,11 @@ export class Room {
     return look(this.state);
   }
 
+  /** In which item each piece of `output.heard` was heard. */
+  readonly items: number[] = [];
+
   send(event: Event): void {
+    while (this.items.length < this.output.heard.length) this.items.push(this.view.item);
     const { state, commands } = step(this.state, event, this.output.now_ms);
     this.state = state;
     const asks: AskCommand[] = [];

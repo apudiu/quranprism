@@ -21,8 +21,18 @@ export interface Range {
 export interface Place {
   item: number;
   ayah: number;
+  /** Null if nothing of the passage was heard yet. */
   file: File | null;
   at_ms: number;
+  /** The passage it was in (S70). */
+  passage: Range | null;
+  /** Somebody went there, so that what repeats may be left. */
+  isByHand?: boolean;
+}
+/** `PB-8`, `PB-29`: the passage or a range, and how many rounds there are with this one. */
+export interface Rounds {
+  range: Range | null;
+  times: number;
 }
 
 const languageOf = (voice: string): string => voice.split("-")[0] ?? "";
@@ -48,9 +58,9 @@ export class Model {
   #begins_ms = 0;
   /** `ar 3`: what sounded to its end since the last jump. */
   #sounded = new Set<string>();
-  #place: Place | null = null;
-  /** Whether the Bismillah comes before Ayah 1 when it goes on there. */
-  #withHead = true;
+  /** Where to begin as soon as there is a voice. */
+  #aim: Place | null = null;
+  #rounds: (Rounds & { left: number }) | null = null;
   /** Of which voices the Surah was got before they were withdrawn. */
   #got = new Map<string, boolean>();
 
@@ -61,7 +71,7 @@ export class Model {
     private readonly withdrawn: Set<string>,
     place: Place | null = null,
   ) {
-    if (place) this.#comeBackTo(place, true);
+    if (place) this.#beginAt(place);
     else this.#enterItem(0);
   }
 
@@ -74,7 +84,7 @@ export class Model {
   }
 
   get file(): File | undefined {
-    return this.#todo[0];
+    return this.isLost ? undefined : this.#todo[0];
   }
 
   // ------------------------------------------------------------ what the PRD says of a passage
@@ -115,9 +125,34 @@ export class Model {
     });
   }
 
+  /** The passages of the item, as they are with these voices. */
+  #passages(): Range[] {
+    const range = this.items[this.#item];
+    const found: Range[] = [];
+    if (range)
+      for (let ayah = range.from; ayah <= range.to; ayah = (found.at(-1)?.to ?? ayah) + 1)
+        found.push(this.#whole({ from: ayah, to: ayah }));
+    return found;
+  }
+
+  /** The one with this Ayah. The item is never left for it (S45): then it is the nearest. */
+  #passageAt(ayah: number): Range {
+    const all = this.#passages();
+    return all.find(({ to }) => to >= ayah) ?? all.at(-1) ?? { from: ayah, to: ayah };
+  }
+
+  /** The passages that a range takes in. */
+  #ends(range: Range): Range | null {
+    const inside = this.#passages().filter(({ from, to }) => to >= range.from && from <= range.to);
+    const [first] = inside;
+    const last = inside.at(-1);
+    return first && last ? { from: first.from, to: last.to } : null;
+  }
+
   // ------------------------------------------------------------ going from one to the next
 
   #enter(passage: Range): void {
+    this.#aim = null;
     this.#passage = passage;
     this.#present = this.#voices().map(languageOf);
     this.#done = [];
@@ -139,18 +174,41 @@ export class Model {
       this.#todo = [];
       return;
     }
-    this.#item = item;
-    if (this.#voices().length === 0) this.#lose({ item, ayah: range.from, file: null, at_ms: 0 });
-    else this.#enterFromStart(this.#whole({ from: range.from, to: range.from }));
+    if (item !== this.#item && this.#rounds?.range) this.#rounds = null;
+    this.#beginAt({ item, ayah: range.from, file: null, at_ms: 0, passage: null });
   }
 
-  #goOn(): void {
+  #following(): void {
     const range = this.items[this.#item];
     if (!range) return;
     const isHead = this.#passage.to === 0;
     const ayah = isHead ? range.from : this.#passage.to + 1;
     if (ayah > range.to) this.#enterItem(this.#item + 1);
     else this.#enter(this.#whole({ from: ayah, to: ayah }));
+  }
+
+  /** The passage was heard. It, or the range that ends with it, may have rounds left. */
+  #goOn(): void {
+    const rounds = this.#rounds;
+    const ends = rounds?.range && this.#ends(rounds.range);
+    const isRound = this.#passage.to > 0 && (!rounds?.range || this.#passage.to >= (ends?.to ?? 0));
+    if (rounds && isRound) {
+      rounds.left -= 1;
+      if (rounds.left > 0) {
+        this.#sounded.clear();
+        return this.#enter(ends ? this.#passageAt(ends.from) : this.#passage);
+      }
+      this.#rounds = null;
+    }
+    this.#following();
+  }
+
+  /** From the first Ayah of a passage: something of it was not heard. */
+  #startAgain(passage: Range): void {
+    const isHeadHeard = [...this.#sounded].some((what) => what.endsWith(" 0"));
+    this.#sounded.clear();
+    if (isHeadHeard) this.#enter(passage);
+    else this.#enterFromStart(passage);
   }
 
   /** A voice that was withdrawn is noticed when its file does not come (`PB-32`). */
@@ -164,6 +222,7 @@ export class Model {
   /** The next file is heard to its end. */
   listen(): void {
     this.notice();
+    if (!this.file) return;
     const file = this.#todo.shift();
     if (!file) return;
     this.#note(file, this.#begins_ms, Number.POSITIVE_INFINITY);
@@ -199,17 +258,39 @@ export class Model {
     this.#fit(at_ms !== null, at_ms ?? 0);
   }
 
+  /** False if there is nothing that could repeat. */
+  repeat({ range, times }: Rounds, at_ms: number | null): boolean {
+    if (range && this.isLost) return false;
+    const ends = range && this.#ends(range);
+    if (range && !ends) return false;
+    this.#rounds = { range, times, left: times };
+    if (ends && (this.#passage.to < ends.from || this.#passage.from > ends.to)) {
+      this.#breakOff(at_ms ?? 0);
+      this.#sounded.clear();
+      this.#enter(this.#passageAt(ends.from));
+    }
+    return true;
+  }
+
+  /** Somebody goes to another place: a passage counts anew there, and a range may be left (S58). */
+  #arriveByHand(passage: Range): void {
+    if (!this.#rounds) return;
+    const { range, times } = this.#rounds;
+    const ends = range && this.#ends(range);
+    if (!range) this.#rounds.left = times;
+    else if (!ends || passage.to < ends.from || passage.from > ends.to) this.#rounds = null;
+  }
+
   #fit(isReading: boolean, at_ms = 0): void {
     const now = this.file;
     if (!now) return;
     const old = { passage: this.#passage, done: this.#done, todo: this.#todo };
+    // No voice is left: the place stays as it is, with what was heard of the passage.
     if (this.#voices().length === 0) {
       this.#breakOff(at_ms);
-      const { ayah, file } =
-        now.from === 0 ? { ayah: 1, file: null } : { ayah: now.from, file: now };
-      // Who stopped in the Bismillah begins with it again.
-      const lost = { item: this.#item, ayah, file, at_ms: Math.max(at_ms, this.#begins_ms) };
-      return this.#lose(lost, now.from === 0);
+      this.#begins_ms = Math.max(at_ms, this.#begins_ms);
+      this.isLost = true;
+      return;
     }
     const isHead = old.passage.to === 0;
     // Nothing of the passage was heard yet: then it is simply the one of the new voices.
@@ -231,11 +312,7 @@ export class Model {
     const before = { from: passage.from, to: now.from - 1 };
     if (hasGrown && !every(before, (ayah) => wasHeard(language, ayah))) {
       this.#breakOff(at_ms);
-      const isHeadHeard = [...this.#sounded].some((what) => what.endsWith(" 0"));
-      this.#sounded.clear();
-      if (isHeadHeard) this.#enter(fresh);
-      else this.#enterFromStart(fresh);
-      return;
+      return this.#startAgain(fresh);
     }
 
     // S61: nothing twice, nothing left out.
@@ -272,19 +349,20 @@ export class Model {
     if (files.length === 0) this.#goOn();
   }
 
-  // The place is kept while no language is left, and nothing is written over it.
-  #lose(place: Place, withHead = true): void {
-    this.isLost = true;
-    this.#withHead = withHead;
-    this.#place = place;
-    this.#todo = [];
-  }
-
+  /** There is a voice again (S70). */
   #comeBack(): void {
-    const place = this.#place;
-    if (!place || this.#voices().length === 0) return;
+    if (this.#voices().length === 0) return;
     this.isLost = false;
-    this.#comeBackTo(place, this.#withHead);
+    if (this.#aim) return this.#beginAt(this.#aim);
+    const [now] = this.#todo;
+    const { from, to } = this.#passage;
+    const passage = this.#passageAt(from);
+    const isSame = passage.from === from && passage.to === to;
+    const hasFile = this.#files(passage).some(
+      (file) => file.voice === now?.voice && file.from === now.from,
+    );
+    if (to === 0 || (isSame && hasFile)) this.#fit(this.#begins_ms > 0, this.#begins_ms);
+    else this.#startAgain(passage);
   }
 
   /** "Play" while nothing can be played: the voices are asked for once more. */
@@ -294,34 +372,30 @@ export class Model {
     this.#comeBack();
   }
 
-  /** `PB-12`. */
-  #comeBackTo(place: Place, withHead: boolean): void {
+  /** `PB-12`, S70: in the middle only if it is the very same passage and file. */
+  #beginAt(place: Place): void {
     this.#sounded.clear();
     this.#item = place.item;
-    if (this.#voices().length === 0) return this.#lose(place, withHead);
-    const range = this.items[place.item];
-    if (!range) return;
-    let passage = this.#whole({ from: place.ayah, to: place.ayah });
-    // Joined Ayahs that brought this one in are gone: the nearest one of the item.
-    const isOfItem = passage.to >= range.from && passage.from <= range.to;
-    if (!isOfItem) {
-      const other = this.items.findIndex((one) => isIn(one, place.ayah));
-      if (other >= 0) return this.#comeBackTo({ ...place, item: other }, withHead);
-      const ayah = place.ayah < range.from ? range.from : range.to;
-      passage = this.#whole({ from: ayah, to: ayah });
+    this.isLost = this.#voices().length === 0;
+    this.#aim = place;
+    this.#todo = [];
+    this.#done = [];
+    if (this.isLost) return;
+    const { file, at_ms } = place;
+    const passage = this.#passageAt(place.passage?.from ?? place.ayah);
+    if (file && passage.from === place.passage?.from && passage.to === place.passage.to) {
+      const files = this.#files(passage);
+      const at = files.findIndex((one) => one.voice === file.voice && one.from === file.from);
+      if (at >= 0) {
+        this.#enter(passage);
+        this.#done = files.slice(0, at);
+        this.#todo = files.slice(at);
+        this.#begins_ms = at_ms;
+        return;
+      }
     }
-    const files = this.#files(passage);
-    const { file } = place;
-    const at = files.findIndex(
-      (one) => isOfItem && one.voice === file?.voice && isIn(one, place.ayah),
-    );
-    if (at > 0 || (at === 0 && place.at_ms > 0)) {
-      this.#enter(passage);
-      this.#done = files.slice(0, at);
-      this.#todo = files.slice(at);
-      this.#begins_ms = place.at_ms;
-    } else if (withHead) this.#enterFromStart(passage);
-    else this.#enter(passage);
+    if (place.isByHand) this.#arriveByHand(passage);
+    this.#enterFromStart(passage);
   }
 
   /** A source takes a voice back while it is used. */
@@ -334,22 +408,26 @@ export class Model {
 
   /** The page is closed here. */
   leave(at_ms: number | null): Place {
-    if (this.isOver) return { item: 0, ayah: this.items[0]?.from ?? 1, file: null, at_ms: 0 };
-    if (this.#place && this.isLost) return this.#place;
-    this.#breakOff(at_ms ?? 0);
-    const { file } = this;
+    const item = this.#item;
+    const ayah = this.items[item]?.from ?? 1;
+    if (this.#aim) return { ...this.#aim, isByHand: false };
+    if (!this.isLost) this.#breakOff(at_ms ?? 0);
+    const [file] = this.#todo;
+    const passage = this.#passage;
     // The Bismillah is no Ayah: it begins with the head of the Surah again.
-    if (!file || file.from === 0) return { item: this.#item, ayah: 1, file: null, at_ms: 0 };
-    return { item: this.#item, ayah: file.from, file, at_ms: at_ms ?? 0 };
+    if (!file || passage.to === 0) return { item, ayah, file: null, at_ms: 0, passage: null };
+    const begins_ms = Math.max(at_ms ?? 0, this.#begins_ms);
+    const isUntouched = this.#done.length === 0 && begins_ms === 0;
+    return {
+      ...{ item, ayah: file.from, file: isUntouched ? null : file },
+      ...{ at_ms: begins_ms, passage },
+    };
   }
 
   go(item: number, ayah: number, at_ms: number | null): void {
     this.#breakOff(at_ms ?? 0);
-    this.isOver = false;
-    this.#item = item;
-    this.#sounded.clear();
-    if (this.#voices().length === 0) return this.#lose({ item, ayah, file: null, at_ms: 0 });
-    this.#enterFromStart(this.#whole({ from: ayah, to: ayah }));
+    if (item !== this.#item && this.#rounds?.range) this.#rounds = null;
+    this.#beginAt({ item, ayah, file: null, at_ms: 0, passage: null, isByHand: true });
   }
 
   next(at_ms: number | null): void {
@@ -359,6 +437,7 @@ export class Model {
     if (this.#passage.to >= range.to && !this.items[this.#item + 1]) return;
     this.#breakOff(at_ms ?? 0);
     this.#sounded.clear();
-    this.#goOn();
+    this.#following();
+    this.#arriveByHand(this.#passage);
   }
 }
