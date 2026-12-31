@@ -32,6 +32,15 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 - Cleaning (7): each term on its edge (a minute before, five seconds after): right for all nine. 397,000 of a million attempts in 14 s, 1000 at a time, each step some 35 ms (load 25).
 - The worker killed with SIGKILL (6), 120 times at random moments while 40 copies were made and 120 people erased, then three erasing jobs at once: all copies there, nobody half erased, no row, job or file left. A second round with 43 kills counted the last mails: one for each who was erased.
 
+## S92, read and tried at 63c1b95 (not part of 648cdc9)
+
+Tried on a database of its own with both migrations and `qp user:erase`. **Nothing serious.**
+
+- Right: without `qp.erased_person` a confirmation, a check and the audit log refuse the dash. With it they let the dash through and nothing beside it: another name, an end, a withdrawal made or taken back, another fingerprint, a delete, a commissioned voice, another action or other changes in the log are all refused. The setting ends with its transaction. The proof keeps its row, date and force.
+- It does not say whose name: in such a transaction the dash can be put over any name. Only code of ours sets it, so no way in; but the triggers do not protect others from a fault in `forgetName`.
+- **S92-1 (middle), others lose their name.** (a) Two members of staff with the same name: the check that the other one wrote down herself, and whose account goes on, gets the dash too (`ForgetNameInListeningChecks`, `listened_by = ANY`). The row knows it: `created_by` is somebody else of that name. (b) Whoever writes down that a colleague listened takes the colleague's name along (`created_by = user_id`). The builder says so in the report; the contract "what belongs to others stays" says otherwise. A way out: leave a row whose `created_by`, or whose name, belongs to another account that is there.
+- **S92-2 (small), the name does not go everywhere.** Another form of it in `voice_confirmations.confirmed_by` stays, in the table and in the audit log ("Fatima Noor" for the account "Fatima N."), also after somebody renamed the account. So do names in `withdrawn_reason`. No program can know them; `docs/RUNNING.md` should tell staff to look, and `user:erase` could list the confirmations that this person wrote down.
+
 ## Faults put in (running, 60 planned)
 
 24 done. Not noticed: (a) `meant` in `eraseDue` without the comparison with the 30 days; (b) the first `queue.Forget` in `erase` left out, or without the address: no test has a job with the address waiting; (c) the errors of jobs not looked at. Nothing tests (c), and it is what serious 1 comes from.
