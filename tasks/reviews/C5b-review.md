@@ -36,7 +36,7 @@ Two who publish, two who withdraw, and beside them listening, audio checks, with
 
 ## 8. Staff routes
 
-Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition: 401, 404, 409, 422 as they should be. **403 for somebody of staff without the right was not tried**, and no test of the slice asks for it on these routes by hand. What ends within 60 days, compared with my own rule asked for each of the 61 days, 1,400 catalogs in both modes: the same days and Surahs for all 853 voices that lose something.
+Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition: 401, 404, 409, 422 as they should be. 403 without the right: tried, see the end of point 10; no test of the slice asks for it on these routes by hand. What ends within 60 days, compared with my own rule asked for each of the 61 days, 1,400 catalogs in both modes: the same days and Surahs for all 853 voices that lose something.
 
 ## 7. Outside the module (read, not run)
 
@@ -53,7 +53,7 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 
 ## 10. Faults
 
-38 put in, one at a time, in the functions of the running test database; all nine tests of the slice passed before and after. **32 noticed, 6 not.** All in the rule itself (`offer_of_reciter` 10, `uses_to_cover` 4, `offer_of_surah` 3, `listening_checks_of` 3, the view 1, `blocked_in_on` 3, `blocked_countries` 1) were noticed. Not noticed, worst first (the code is right, nothing holds it):
+38 put in, one at a time, in the functions of the running test database, against the nine tests of the slice (not against all of `internal/app`). In the first run the control after the faults failed, for the reason given below; the six verdicts that rested on that test were taken again, with a clean control before and after. **32 noticed, 6 not.** All in the rule itself (`offer_of_reciter` 10, `uses_to_cover` 4, `offer_of_surah` 3, `listening_checks_of` 3, the view 1, `blocked_in_on` 3, `blocked_countries` 1) were noticed. Not noticed, worst first (the code is right, nothing holds it):
 
 1. `audio_findings`: without `c.finding = n.finding`, clearing one finding of a file clears all others of it, so a Surah passes with clipping that nobody cleared because somebody cleared its cover.
 2. `audio_findings`: `reads_added` the other way round in the count of letters. No test has a length of a translation at all, only of Arabic.
@@ -68,12 +68,27 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 
 **403**: each of the 11 routes with nobody's right and with each of the four rights alone: only the right one gets in.
 
-## Stopped here, and what is still unchecked
+## 9. Speed
 
-The computer was needed for something else. **Nothing below was seen, only planned; worst risk first.**
+200 Reciters, 518,640 files, 10,920 published Surahs (10,696 offered), 960 permission records, of which 288 end within 60 days, on 60 different days. PostgreSQL 18.7 with 2 GB, JIT off as in the pool, called from `psql`, best of three. Other work ran on the computer: load 14 to 18 for the first column, 19 falling to 9 for the second.
 
-1. **The rest of point 10.** Plan: replace the functions in the running test database (`pg_get_functiondef`), one at a time, control run before and after; first `offer_of_reciter`, `offer_of_surah`, `uses_to_cover`, `blocked_in_on`, `surah_stands`, `keep_audio_check`, `audio_findings`, then `EndOffers`, `EndOffersInCountries`. A control run of nine tests of the slice without a fault passed (47 s).
-2. **Point 9, speed: not measured.** A catalog of 200 Reciters was filled, and the measurement was ended before its first number. One sign to follow: what ends within 60 days was slow over 1,400 voices with many permissions (four questions took most of five minutes, with JIT on, beside other tests, at low priority). That says nothing yet about 200 voices.
-3. 403 on the staff routes; the migration back; the full integration run.
+| | no statistics | after `ANALYZE` | builder |
+|---|---|---|---|
+| one Surah of a Reciter | 9 ms | 12 ms | 3 ms |
+| a Reciter | 12 ms | 14 ms | 4 ms |
+| a Surah in all voices | 41 ms | 59 ms | 46 ms |
+| a language | 31 ms | 31 ms | 27 ms |
+| all | 1.9 s | 1.1 s | 0.16 s |
+| `blocked_in` for 200 | 118 ms | 127 ms | 62 ms |
+| the 114 for staff (worst of three) | 0.25 s (0.8 s) | 0.15 s (1.1 s) | 0.11 s |
+| the look | 2.7 s | 1.5 s | 0.7 s |
+| the night | 15 s | 3.6 s | 3.9 s |
+| **ends within 60 days** | **over 90 s** | **109 s** | 1.9 s |
 
-My database container `qp-offered-review-pg` is stopped and not removed. Scripts: `rule`, `ending` and the tests of my own lie in the scratch folder `c5br`, outside the repository.
+What a listener asks is fast, with and without statistics.
+
+- **What ends within 60 days takes 109 s here** (`offers.sql`, `ListOffersEndingSoon`; load 25 falling to 11, no limit set). `later` asks the rule anew for every offered Reciter **times every day on which any permission ends**, also for the Reciters whom that day does not concern. No day at all costs 1.5 s, 3 days 7 s, 20 days 103 s (load 52), so 1.9 s holds only where few days differ. 60 different days is the worst this window can have, but each Source has its own dates, and a handful already gives 5 to 10 s. It is a page of staff, nothing on the server ends the request, and each reload holds one more connection. Ask each day only for the Reciters whom a record ending that day concerns.
+
+## Still unchecked
+
+The migration back was read, not run. The full integration run was not made. No real recordings: tones and invented texts only.
