@@ -417,7 +417,7 @@ describe("against the model that follows the PRD by hand", () => {
           if (model.isOver) break;
           if (isInside && model.file && !withdrawn.has(model.file.voice)) {
             if (!room.output.file) room.output.advance(room.output.left_ms);
-            room.output.advance(300);
+            if (room.output.left_ms > 300) room.output.advance(300);
           }
           const isStill = isPaused && what.do !== "withdraw";
           if (isStill) room.send({ type: "pause" });
