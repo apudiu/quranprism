@@ -74,8 +74,9 @@ Three images. All take their settings from the environment.
 What has to be right in front of them:
 
 - **https everywhere.** Outside `APP_ENV=development` the refresh cookie is sent over https only.
-- `APP_BASE_URL` is the address of the web app: links in mails point there. `CORS_ORIGINS` names the admin app.
+- `APP_BASE_URL` is the address of the web app: links in mails point there. It has to hand `/v1` on to the API, since the link that stops emails leads to `/v1/notifications/unsubscribe`. API and worker need it both. `CORS_ORIGINS` names the admin app.
 - `CLIENT_IP_HEADER` is the header with the caller's address (`CF-Connecting-IP`). **The origin then has to refuse everybody but Cloudflare**, or a caller writes that header himself and gets past the limits.
+- The mail server signs `List-Unsubscribe` and `List-Unsubscribe-Post` with DKIM, or mail programs do not show their button (RFC 8058).
 - `JWT_SECRETS` is a list. To change the secret, put the new one first and take the old one out after 15 minutes.
 
 **When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) say why. "The check could not run" is about the database; the API tries again every ten seconds and opens the text by itself. Otherwise

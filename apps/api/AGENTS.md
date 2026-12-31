@@ -5,7 +5,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 ## Layout
 
 - `cmd/qp` · one command each: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `admin:grant`, `openapi`.
-- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module; depguard checks it.
+- `internal/platform/*` · config, logger, db, cache (Redis), jwt, secret (tokens), mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module; depguard checks it.
 - `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
 - `internal/db/queries/*.sql` is written by hand, `internal/db/sqlc` by `make sqlc`. `migrations/` belongs to goose.
@@ -36,6 +36,7 @@ Every error body is a problem with a stable `code`; `detail` may be reworded. Re
 ## SQL
 
 - sqlc for every query, in the file of the table's module. Raw pgx only in `platform/db`.
+- A list that grows at its beginning uses `pagination.CursorQuery` and `Cut`, one for staff `pagination.Query`.
 - Several statements that belong together: `db.InTx`, with a `db.Tx` (the queries, and `tx.Pgx` for River) or only the `*sqlc.Queries`; another module takes part through a method that gets them (`users.CreateTx`).
 - "Read, decide, write" needs a lock or one statement that does it all. Whoever changes somebody's sessions or password holds `LockUser` first, before any other row.
 - What must happen even if the caller has gone away runs on `context.WithoutCancel` (`memory/request-context-ends-on-half-close.md`).
@@ -44,11 +45,15 @@ Every error body is a problem with a stable `code`; `detail` may be reworded. Re
 
 ## Personal data
 
-Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
+Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A module that keeps something about people is a `personal.Keeper` (`internal/personal`): it names its columns, exports and erases them (`PRV-2`, `PRV-5`); a test finds what nobody claims. A foreign key to `users` is `CASCADE`, or `SET NULL` where the row stays. An error of a constraint writes the values into the log of the database: ask first, or `ON CONFLICT DO NOTHING`.
 
 ## Jobs and messages
 
 **River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`); every started process gets them all. Something for each day is `queue.Daily`. A job ends after 9 minutes unless its worker has a `Timeout()`; after a kill it runs again after 10. **NATS is for telling others now**: what is lost there must be found again by reading. `mailer.Outbox` may lose a mail: only for what people can ask for again, never where the answer must not tell whether an address is known.
+
+## Telling people
+
+`notify.Service.Send(ctx, tx, Event)` in the transaction that causes it: inbox and email. A new type is one entry in `notify/types.go` with its words in `words.go`; pages of the web app show it. Whoever tells many goes in the order of their ids. Words of mails stand in `words.go`, in all languages, and go through `mailer.Letter`; a name from another person through `mailer.Name`. More: `memory/sending-mail.md`.
 
 ## Files and audio
 
