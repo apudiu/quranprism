@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
@@ -19,6 +20,11 @@ import (
 // database and both buckets, for good (SRC-19). It is the one way past the rule that nothing
 // is deleted. Names stay, and so do the permissions with their documents: they are the proof
 // of what we were allowed, and until when.
+//
+// It has two moments. When it is asked for, the rows go, and from then on nothing can be
+// added. The files go in a job, and only when that has found none any more is the Source
+// purged. Until then the purge can be asked for again, which starts the job anew, and the
+// job of each day does the same for one that got lost.
 
 // hanging is a table whose rows belong to a Source, straight or through others.
 type hanging struct {
@@ -113,7 +119,7 @@ func (s *Service) ShowPurge(ctx context.Context, source uuid.UUID) (SourcePurge,
 }
 
 // purgeRows wants the Source to be refused or withdrawn: nothing that may still be offered
-// is deleted by one mistaken click.
+// is deleted by one mistaken click. The second time it finds nothing to do.
 func purgeRows(ctx context.Context, tx db.Tx, source uuid.UUID) (sqlcdb.Source, []PurgedTable, error) {
 	row, err := tx.LockSource(ctx, source)
 	if row, err = held(row, err, errSourceNotFound); err != nil {
@@ -139,8 +145,8 @@ func purgeRows(ctx context.Context, tx db.Tx, source uuid.UUID) (sqlcdb.Source, 
 	return row, tables, nil
 }
 
-// PurgeSource does it: the rows in one transaction, and the files in a job of that
-// transaction.
+// PurgeSource asks for it: the rows go in one transaction, and the files in a job of that
+// transaction. While files are left it can be asked for again.
 func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.UUID, slug string) (SourceView, error) {
 	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
 		before, tables, err := purgeRows(ctx, tx, source)
@@ -150,24 +156,60 @@ func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.
 		if slug != before.Slug {
 			return nil, errSlugMismatch
 		}
-		after, err := tx.MarkSourcePurged(ctx, source)
-		if err != nil {
+		if err := s.queuePurge(ctx, tx, source); err != nil {
 			return nil, err
 		}
-		if _, err := s.jobs.InsertTx(ctx, tx.Pgx, PurgeFilesArgs{SourceID: source}, nil); err != nil {
-			return nil, fmt.Errorf("catalog: queue the files: %w", err)
+		if before.PurgeAskedAt.Valid {
+			return &change{action: "source.purge_again", subject: "source", id: source, changes: map[string]any{"slug": slug}}, nil
+		}
+		after, err := tx.AskForSourcePurge(ctx, source)
+		if err != nil {
+			return nil, err
 		}
 		c, err := changed("source.purge", "source", source, before, after)
 		if err != nil {
 			return nil, err
 		}
-		c.changes["slug"], c.changes["tables"] = before.Slug, tables
+		c.changes["slug"], c.changes["tables"] = slug, tables
 		return c, nil
 	})
 	if err != nil {
 		return SourceView{}, err
 	}
 	return s.Source(ctx, source)
+}
+
+// queuePurge puts the job into the queue, unless one is there that is about to run or runs.
+// One that failed and waits, for hours at the end, holds nobody up.
+func (s *Service) queuePurge(ctx context.Context, tx db.Tx, source uuid.UUID) error {
+	_, err := s.jobs.InsertTx(ctx, tx.Pgx, PurgeFilesArgs{SourceID: source}, &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+		ByArgs: true,
+		ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+		},
+	}})
+	if err != nil {
+		return fmt.Errorf("catalog: queue the files: %w", err)
+	}
+	return nil
+}
+
+// RestartPurges starts the job of every purge that is not finished: River gives a job up
+// after its last attempt, and a database that was restored has lost those since.
+func (s *Service) RestartPurges(ctx context.Context) error {
+	return db.InTx(ctx, s.pool, func(tx db.Tx) error {
+		sources, err := tx.ListUnfinishedPurges(ctx)
+		if err != nil {
+			return fmt.Errorf("catalog: unfinished purges: %w", err)
+		}
+		for _, id := range sources {
+			s.log.WarnContext(ctx, "the purge of a source is not finished", "source_id", id)
+			if err := s.queuePurge(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // PurgeFilesArgs is the job that deletes the files of a purged Source.
@@ -189,22 +231,39 @@ func (w *purgeFilesWorker) Work(ctx context.Context, job *river.Job[PurgeFilesAr
 
 func (w *purgeFilesWorker) Timeout(*river.Job[PurgeFilesArgs]) time.Duration { return 30 * time.Minute }
 
-// purgeFiles may run as often as it likes: it removes what is still there. No new file can
-// have come since, because nothing is added to a purged Source.
+// purgeFiles may run as often as it likes: it removes what is still there. Only when it then
+// finds no file at all is the Source purged.
 func (s *Service) purgeFiles(ctx context.Context, source uuid.UUID) error {
-	purged, err := s.q.IsSourcePurged(ctx, source)
+	row, err := s.q.GetSource(ctx, source)
 	if err != nil {
 		return fmt.Errorf("catalog: purge files: %w", err)
 	}
-	if !purged {
-		return river.JobCancel(fmt.Errorf("catalog: source %s is not purged", source))
+	if !row.PurgeAskedAt.Valid {
+		return river.JobCancel(fmt.Errorf("catalog: nobody asked to purge the source %s", source))
 	}
 	folders, err := foldersOf(ctx, s.q, source)
 	if err != nil {
 		return err
 	}
-	return s.eachFile(ctx, folders, func(b storage.Bucket, o storage.Object) error {
+	if err := s.eachFile(ctx, folders, func(b storage.Bucket, o storage.Object) error {
 		return s.files.Delete(ctx, b, o.Key)
+	}); err != nil {
+		return err
+	}
+	if err := s.eachFile(ctx, folders, func(_ storage.Bucket, o storage.Object) error {
+		return fmt.Errorf("catalog: %s is still there", o.Key)
+	}); err != nil {
+		return err
+	}
+	return s.write(ctx, audit.Actor{Kind: audit.KindSystem}, func(tx db.Tx) (*change, error) {
+		after, err := tx.FinishSourcePurge(ctx, source)
+		if db.IsNoRows(err) { // another run was first
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("catalog: finish the purge: %w", err)
+		}
+		return changed("source.purge_finished", "source", source, row, after)
 	})
 }
 

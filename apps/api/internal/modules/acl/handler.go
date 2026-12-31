@@ -10,6 +10,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
+	"github.com/apudiu/quranprism/api/internal/transport/http/param"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -215,8 +216,8 @@ func (h *Handler) getPermission(ctx context.Context, in *IDInput) (*permissionOu
 
 type listUsersInput struct {
 	pagination.Query
-	Email   string    `query:"email" doc:"Only addresses that contain this text."`
-	GroupID uuid.UUID `query:"group_id" format:"uuid" doc:"Only members of this group."`
+	Email   string   `query:"email" doc:"Only addresses that contain this text."`
+	GroupID param.ID `query:"group_id" format:"uuid" doc:"Only members of this group."`
 }
 
 type usersOutput struct{ Body pagination.Page[UserView] }
@@ -226,7 +227,7 @@ func (h *Handler) listUsers(ctx context.Context, in *listUsersInput) (*usersOutp
 	if in.Email != "" {
 		like = &in.Email
 	}
-	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like, in.GroupID)
+	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like, in.GroupID.Ptr())
 	if err != nil {
 		return nil, err
 	}

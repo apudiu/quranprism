@@ -10,9 +10,13 @@ import (
 	"io"
 	"net/mail"
 	"os"
+	"path"
 	"regexp"
 	"slices"
+	"strings"
+	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -63,7 +67,7 @@ func (r *receiving) Read(p []byte) (int, error) {
 func (s *Service) ReceiveDocument(ctx context.Context, source uuid.UUID, body io.Reader) (PermissionDocument, error) {
 	if of, err := s.Source(ctx, source); err != nil {
 		return PermissionDocument{}, err
-	} else if of.PurgedAt != nil {
+	} else if of.PurgeAskedAt != nil {
 		return PermissionDocument{}, errPurged
 	}
 	from := &receiving{Reader: body}
@@ -108,7 +112,7 @@ func (s *Service) DocumentOf(ctx context.Context, record uuid.UUID) (DocumentAdd
 		return DocumentAddress{}, err
 	}
 	ends := time.Now().Add(documentFor)
-	url, err := s.files.SignedURL(ctx, row.DocumentKey, documentFor)
+	url, err := s.files.SignedURL(ctx, row.DocumentKey, documentFor, downloadName(row.DocumentName, path.Ext(row.DocumentKey)))
 	return DocumentAddress{URL: url, ExpiresAt: ends}, err
 }
 
@@ -119,9 +123,44 @@ func storeError(err error) error {
 	return err
 }
 
+// Decoding takes up to eight bytes for each point, so a picture has a limit, and only one is
+// decoded at a time. A page of A4 at 600 points to the inch has 35 million.
+const maxPoints = 40_000_000
+
+var decoding sync.Mutex
+
+func isWholePicture(raw []byte, size image.Config) bool {
+	if size.Width < 1 || size.Height < 1 || size.Width > maxPoints/size.Height {
+		return false
+	}
+	decoding.Lock()
+	defer decoding.Unlock()
+	_, _, err := image.Decode(bytes.NewReader(raw))
+	return err == nil
+}
+
+// fileNameOf leaves out what is not seen in a name, or shows another one than there is: line
+// breaks, control characters and marks of direction.
+func fileNameOf(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// downloadName ends in what the file is, whatever its sender called it.
+func downloadName(name, ending string) string {
+	if is := strings.ToLower(path.Ext(name)); is == ending || is == ".jpeg" && ending == ".jpg" {
+		return name
+	}
+	return name + ending
+}
+
 // kindOf says what a file is by what is in it, whatever its sender called it.
-func kindOf(path string) (ending, contentType string, err error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // a name of ours, 20 MB at most
+func kindOf(file string) (ending, contentType string, err error) {
+	raw, err := os.ReadFile(file) //nolint:gosec // a name of ours, 20 MB at most
 	if err != nil {
 		return "", "", err
 	}
@@ -132,7 +171,10 @@ func kindOf(path string) (ending, contentType string, err error) {
 		}
 		return "", "", errDocumentUnusable
 	}
-	if size, format, err := image.DecodeConfig(bytes.NewReader(raw)); err == nil && size.Width > 0 && size.Height > 0 {
+	if size, format, err := image.DecodeConfig(bytes.NewReader(raw)); err == nil {
+		if !isWholePicture(raw, size) {
+			return "", "", errDocumentUnusable
+		}
 		return map[string]string{"jpeg": ".jpg", "png": ".png"}[format], "image/" + format, nil
 	}
 	if m, err := mail.ReadMessage(bytes.NewReader(raw)); err == nil && !slices.Contains(raw, 0) {

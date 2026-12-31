@@ -13,6 +13,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
+	"github.com/apudiu/quranprism/api/internal/transport/http/param"
 )
 
 // The states of an Edition.
@@ -78,17 +79,17 @@ func editionView(r sqlcdb.ListEditionsRow) EditionView {
 
 // EditionFilter narrows the list.
 type EditionFilter struct {
-	TranslatorID uuid.UUID `query:"translator_id" format:"uuid"`
-	SourceID     uuid.UUID `query:"source_id" format:"uuid"`
-	Language     string    `query:"language" doc:"A tag."`
-	State        string    `query:"state" enum:"draft,demo,published,disabled"`
-	Search       string    `query:"search" maxLength:"100" doc:"Part of the slug, the title or the Translator's name."`
+	TranslatorID param.ID `query:"translator_id" format:"uuid"`
+	SourceID     param.ID `query:"source_id" format:"uuid"`
+	Language     string   `query:"language" doc:"A tag."`
+	State        string   `query:"state" enum:"draft,demo,published,disabled"`
+	Search       string   `query:"search" maxLength:"100" doc:"Part of the slug, the title or the Translator's name."`
 }
 
 // Editions lists them by title.
 func (s *Service) Editions(ctx context.Context, page pagination.Query, f EditionFilter) ([]EditionView, int64, error) {
 	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{
-		TranslatorID: known(f.TranslatorID), SourceID: known(f.SourceID), Language: textOrNil(f.Language),
+		TranslatorID: orNull(f.TranslatorID.Ptr()), SourceID: orNull(f.SourceID.Ptr()), Language: textOrNil(f.Language),
 		State: textOrNil(f.State), Search: textOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
 	items, total := viewed(rows, editionView, func(r sqlcdb.ListEditionsRow) int64 { return r.Total })
@@ -97,7 +98,7 @@ func (s *Service) Editions(ctx context.Context, page pagination.Query, f Edition
 
 // Edition is one of them.
 func (s *Service) Edition(ctx context.Context, id uuid.UUID) (EditionView, error) {
-	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{ID: known(id), PageLimit: 1})
+	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{ID: given(id), PageLimit: 1})
 	row, err := found(rows, err, errEditionNotFound)
 	if err != nil {
 		return EditionView{}, err

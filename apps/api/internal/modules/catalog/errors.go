@@ -15,7 +15,7 @@ var (
 	errEditionNotFound    = httperr.New(http.StatusNotFound, "edition_not_found", "there is no such Edition")
 	errBlockNotFound      = httperr.New(http.StatusNotFound, "country_block_not_found", "there is no such block")
 
-	errPurged       = httperr.New(http.StatusConflict, "source_purged", "this Source was purged, which is final: begin anew with another one")
+	errPurged       = httperr.New(http.StatusConflict, "source_purged", "a purge of this Source was asked for, which is final: begin anew with another one")
 	errWithdrawn    = httperr.New(http.StatusConflict, "permission_withdrawn", "this permission was withdrawn already")
 	errSlugMismatch = httperr.InvalidAs("slug_mismatch", "slug", "this is not the slug of the Source")
 
@@ -45,9 +45,10 @@ var byConstraint = map[string]*httperr.E{
 	"sources_slug":                  errSlug,
 	"sources_slug_unique":           errSlugTaken,
 	"sources_name":                  httperr.Invalid("name", "a name is needed"),
-	"sources_url":                   httperr.Invalid("url", "a web address is needed, with http:// or https://"),
 	"sources_decision_has_a_reason": httperr.Invalid("reason", "a reason is needed"),
-	"sources_purged_is_final":       errPurged,
+	"sources_purge_is_final":        errPurged,
+	// The answers are asked for before, so it is the description that says nothing.
+	"sources_approval_meets_the_criteria": httperr.InvalidAs("criteria_not_met", "description", "an approved Source needs its own description of its approach"),
 
 	"arabic_has_no_translator":     httperr.InvalidAs("arabic_has_no_translator", "language_id", "Arabic is what is translated, and has no Translators"),
 	"translators_name":             httperr.Invalid("name", "a name is needed"),

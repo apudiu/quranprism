@@ -4,8 +4,9 @@ INSERT INTO installation (mode) VALUES (@mode) ON CONFLICT DO NOTHING;
 -- name: GetInstallation :one
 SELECT * FROM installation;
 
--- name: ListUnknownCountries :many
-SELECT c::TEXT FROM unnest(@countries::TEXT[]) c WHERE (c = ANY (country_codes())) IS NOT TRUE;
+-- name: HasInstallation :one
+-- A database without any table has none, and neither has one of before.
+SELECT (to_regclass('installation') IS NOT NULL)::BOOLEAN;
 
 -- Languages.
 
@@ -80,7 +81,7 @@ WHERE (sqlc.narg(id)::UUID IS NULL OR p.id = sqlc.narg(id))
     OR (p.whole_source AND EXISTS (SELECT FROM editions e WHERE e.id = sqlc.narg(edition_id) AND e.source_id = p.source_id)))
   AND (sqlc.narg(status)::TEXT IS NULL OR p.status = sqlc.narg(status))
   AND (sqlc.narg(ending_within)::INTEGER IS NULL
-    OR (p.status IN ('in_force', 'not_yet') AND p.days_left <= sqlc.narg(ending_within)))
+    OR p.days_left <= sqlc.narg(ending_within))
 ORDER BY p.valid_until NULLS LAST, p.created_at DESC, p.id
 LIMIT @page_limit OFFSET @page_offset;
 
@@ -208,8 +209,14 @@ UPDATE editions SET state = 'disabled', updated_at = NOW() WHERE source_id = @so
 UPDATE permission_records SET withdrawn_at = NOW(), withdrawn_reason = 'the Source was purged'
 WHERE source_id = @source_id AND withdrawn_at IS NULL;
 
--- name: MarkSourcePurged :one
-UPDATE sources SET purged_at = NOW(), updated_at = NOW() WHERE id = @id RETURNING *;
+-- name: AskForSourcePurge :one
+UPDATE sources SET purge_asked_at = NOW(), updated_at = NOW() WHERE id = @id RETURNING *;
 
--- name: IsSourcePurged :one
-SELECT (purged_at IS NOT NULL)::BOOLEAN FROM sources WHERE id = @id;
+-- name: FinishSourcePurge :one
+UPDATE sources SET purged_at = NOW(), updated_at = NOW() WHERE id = @id AND purge_asked_at IS NOT NULL AND purged_at IS NULL RETURNING *;
+
+-- name: ListUnfinishedPurges :many
+SELECT id FROM sources WHERE purge_asked_at IS NOT NULL AND purged_at IS NULL ORDER BY purge_asked_at;
+
+-- name: GetSource :one
+SELECT * FROM sources WHERE id = @id;

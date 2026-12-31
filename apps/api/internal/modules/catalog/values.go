@@ -71,14 +71,19 @@ func put(to *string, sent *string) {
 }
 
 func actorID(who audit.Actor) pgtype.UUID {
-	if who.UserID == nil {
-		return pgtype.UUID{}
-	}
-	return known(*who.UserID)
+	return orNull(who.UserID)
 }
 
-// known makes uuid.Nil, which stands for a filter or a field that was not sent, to NULL.
-func known(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil} }
+// given is an id that is there, whatever it is: also one that nothing has, such as uuid.Nil.
+func given(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+// orNull is a filter or a field that may be absent.
+func orNull(id *uuid.UUID) pgtype.UUID {
+	if id == nil {
+		return pgtype.UUID{}
+	}
+	return given(*id)
+}
 
 func idOrNil(id pgtype.UUID) *uuid.UUID {
 	if !id.Valid {

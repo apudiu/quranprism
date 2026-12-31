@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/riverqueue/river"
@@ -17,7 +19,7 @@ const noticeDays = 60
 
 const actionEnding = "permission_record.ending"
 
-// PermissionNoticeArgs is the job of each day about permissions.
+// PermissionNoticeArgs is the job of each day: about permissions, and purges that got stuck.
 type PermissionNoticeArgs struct{}
 
 // Kind names the job in the queue.
@@ -29,7 +31,7 @@ type permissionNoticeWorker struct {
 }
 
 func (w *permissionNoticeWorker) Work(ctx context.Context, _ *river.Job[PermissionNoticeArgs]) error {
-	return w.svc.NoticePermissions(ctx)
+	return errors.Join(w.svc.RestartPurges(ctx), w.svc.NoticePermissions(ctx))
 }
 
 // NoticePermissions tells the log and, once a day, the audit log which permissions end soon.
@@ -51,7 +53,7 @@ func (s *Service) NoticePermissions(ctx context.Context) error {
 		ending := make([]map[string]any, len(rows))
 		for i, r := range rows {
 			p := r.PermissionRecordList
-			ending[i] = map[string]any{"permission_record_id": p.ID, "source": r.SourceSlug, "days_left": p.DaysLeft}
+			ending[i] = map[string]any{"permission_record_id": p.ID, "source": r.SourceSlug, "days_left": p.DaysLeft, "ending": json.RawMessage(p.Ending)}
 		}
 		s.log.WarnContext(ctx, "permissions end soon", "count", rows[0].Total, "within_days", noticeDays, "records", ending)
 		done, err := tx.WasNoticedToday(ctx, actionEnding)

@@ -165,6 +165,15 @@ type Permission struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type PermissionEnding struct {
+	RecordID  uuid.UUID   `json:"record_id"`
+	LastDay   any         `json:"last_day"`
+	Use       any         `json:"use"`
+	EditionID pgtype.UUID `json:"edition_id"`
+	ReciterID pgtype.UUID `json:"reciter_id"`
+	Country   *string     `json:"country"`
+}
+
 type PermissionRecord struct {
 	ID                    uuid.UUID          `json:"id"`
 	SourceID              uuid.UUID          `json:"source_id"`
@@ -216,6 +225,7 @@ type PermissionRecordList struct {
 	FollowedByID          pgtype.UUID        `json:"followed_by_id"`
 	Status                string             `json:"status"`
 	DaysLeft              *int32             `json:"days_left"`
+	Ending                []byte             `json:"ending"`
 	EditionIds            []uuid.UUID        `json:"edition_ids"`
 }
 
@@ -247,20 +257,21 @@ type SajdahNote struct {
 }
 
 type Source struct {
-	ID          uuid.UUID          `json:"id"`
-	Slug        string             `json:"slug"`
-	Name        string             `json:"name"`
-	Kind        string             `json:"kind"`
-	Url         string             `json:"url"`
-	Description string             `json:"description"`
-	State       string             `json:"state"`
-	Criteria    []string           `json:"criteria"`
-	Reason      string             `json:"reason"`
-	DecidedBy   pgtype.UUID        `json:"decided_by"`
-	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
-	PurgedAt    pgtype.Timestamptz `json:"purged_at"`
-	CreatedAt   time.Time          `json:"created_at"`
-	UpdatedAt   time.Time          `json:"updated_at"`
+	ID           uuid.UUID          `json:"id"`
+	Slug         string             `json:"slug"`
+	Name         string             `json:"name"`
+	Kind         string             `json:"kind"`
+	Url          string             `json:"url"`
+	Description  string             `json:"description"`
+	State        string             `json:"state"`
+	Criteria     []string           `json:"criteria"`
+	Reason       string             `json:"reason"`
+	DecidedBy    pgtype.UUID        `json:"decided_by"`
+	DecidedAt    pgtype.Timestamptz `json:"decided_at"`
+	PurgeAskedAt pgtype.Timestamptz `json:"purge_asked_at"`
+	PurgedAt     pgtype.Timestamptz `json:"purged_at"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
 }
 
 type Surah struct {

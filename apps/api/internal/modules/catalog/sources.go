@@ -3,9 +3,12 @@ package catalog
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/idna"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
@@ -89,7 +92,8 @@ type SourceView struct {
 	DecidedBy     *uuid.UUID `json:"decided_by" format:"uuid" doc:"Null also when it was not a person, or somebody who is no longer there."`
 	DecidedByName *string    `json:"decided_by_name"`
 	DecidedAt     *time.Time `json:"decided_at"`
-	PurgedAt      *time.Time `json:"purged_at" doc:"Since then its texts and recordings are gone for good."`
+	PurgeAskedAt  *time.Time `json:"purge_asked_at" doc:"Since then nothing can be added any more, and its texts and recordings are being deleted. While purged_at is null, the purge can be asked for again."`
+	PurgedAt      *time.Time `json:"purged_at" doc:"Since then all of its texts and recordings are gone for good."`
 	CreatedAt     time.Time  `json:"created_at"`
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
@@ -99,7 +103,7 @@ func sourceView(r sqlcdb.ListSourcesRow) SourceView {
 	return SourceView{
 		ID: s.ID, Slug: s.Slug, Name: s.Name, Kind: s.Kind, URL: s.Url, Description: s.Description, State: s.State,
 		CriteriaMet: s.Criteria, Reason: s.Reason, DecidedBy: idOrNil(s.DecidedBy), DecidedByName: r.DecidedByName,
-		DecidedAt: timeOrNil(s.DecidedAt), PurgedAt: timeOrNil(s.PurgedAt), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		DecidedAt: timeOrNil(s.DecidedAt), PurgeAskedAt: timeOrNil(s.PurgeAskedAt), PurgedAt: timeOrNil(s.PurgedAt), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
 
@@ -120,7 +124,7 @@ func (s *Service) Sources(ctx context.Context, page pagination.Query, f SourceFi
 
 // Source is one of them.
 func (s *Service) Source(ctx context.Context, id uuid.UUID) (SourceView, error) {
-	rows, err := s.q.ListSources(ctx, sqlcdb.ListSourcesParams{ID: known(id), PageLimit: 1})
+	rows, err := s.q.ListSources(ctx, sqlcdb.ListSourcesParams{ID: given(id), PageLimit: 1})
 	row, err := found(rows, err, errSourceNotFound)
 	if err != nil {
 		return SourceView{}, err
@@ -128,14 +132,31 @@ func (s *Service) Source(ctx context.Context, id uuid.UUID) (SourceView, error) 
 	return sourceView(row), nil
 }
 
+// siteOf reads the address of a Source, which listeners get as a link, and writes it down as it
+// was understood. Browsers and Go do not agree about every odd address, so none is taken.
+func siteOf(s string) (string, error) {
+	wrong := httperr.Invalid("url", "a web address is needed, such as https://example.org")
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.User != nil {
+		return "", wrong
+	}
+	if host, err := idna.Lookup.ToASCII(u.Hostname()); err != nil || host == "" {
+		return "", wrong
+	}
+	return u.String(), nil
+}
+
 // CreateSource adds one, as a proposal.
 func (s *Service) CreateSource(ctx context.Context, who audit.Actor, req CreateSourceRequest) (SourceView, error) {
-	p := sqlcdb.CreateSourceParams{Slug: req.Slug, Kind: req.Kind}
+	site, err := siteOf(req.URL)
+	if err != nil {
+		return SourceView{}, err
+	}
+	p := sqlcdb.CreateSourceParams{Slug: req.Slug, Kind: req.Kind, Url: site}
 	put(&p.Name, &req.Name)
-	put(&p.Url, &req.URL)
 	put(&p.Description, &req.Description)
 	var id uuid.UUID
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err = s.write(ctx, who, func(tx db.Tx) (*change, error) {
 		row, err := tx.CreateSource(ctx, p)
 		if err != nil {
 			return nil, err
@@ -154,11 +175,14 @@ func (s *Service) UpdateSource(ctx context.Context, who audit.Actor, id uuid.UUI
 	return s.changeSource(ctx, who, id, "source.update", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
 		put(&row.Name, req.Name)
 		put(&row.Kind, req.Kind)
-		put(&row.Url, req.URL)
-		put(&row.Description, req.Description)
-		if row.State == approved && row.Description == "" {
-			return row, httperr.Invalid("description", "an approved Source keeps a description")
+		if req.URL != nil {
+			site, err := siteOf(*req.URL)
+			if err != nil {
+				return row, err
+			}
+			row.Url = site
 		}
+		put(&row.Description, req.Description)
 		return tx.UpdateSource(ctx, sqlcdb.UpdateSourceParams{ID: id, Name: row.Name, Kind: row.Kind, Url: row.Url, Description: row.Description})
 	})
 }
@@ -241,14 +265,15 @@ func (s *Service) changeSource(ctx context.Context, who audit.Actor, id uuid.UUI
 	return s.Source(ctx, id)
 }
 
-// openSource holds the row of a Source for a write to what hangs on it, and refuses when it
-// was purged. Whoever brings a text or a recording calls this first, too.
+// openSource holds the row of a Source for a write to what hangs on it, and refuses when a
+// purge was asked for. Whoever brings a text or a recording calls this first, too, and stores
+// the file while the row is held: else it could come after the purge has looked.
 func openSource(ctx context.Context, tx db.Tx, id uuid.UUID, missing error) error {
 	row, err := tx.LockSource(ctx, id)
 	if row, err = held(row, err, missing); err != nil {
 		return err
 	}
-	if row.PurgedAt.Valid {
+	if row.PurgeAskedAt.Valid {
 		return errPurged
 	}
 	return nil

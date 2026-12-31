@@ -7,41 +7,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
-
-	"github.com/spf13/cobra"
 )
 
 func main() {
-	root := &cobra.Command{
-		Use:   "qp",
-		Short: "quranprism api control plane",
-		// SilenceErrors stays on so main() can prefix the error with
-		// "qp:" instead of cobra's bare "Error:". SilenceUsage stays
-		// off so flag-validation failures include the usage block —
-		// the help hint is more valuable than the noise it adds on
-		// runtime errors.
-		SilenceErrors: true,
-	}
-	root.AddCommand(
-		newServeAPICmd(),
-		newServeWorkerCmd(),
-		newServeCronCmd(),
-		newMigrateUpCmd(),
-		newMigrateDownCmd(),
-		newMigrateStatusCmd(),
-		newMigrateFreshCmd(),
-		newMigrateQueueCmd(),
-		newSeedRunCmd(),
-		newContentIngestCmd(),
-		newStorageSetupCmd(),
-		newSourcePurgeCmd(),
-		newAdminGrantCmd(),
-		newOpenAPICmd(),
-	)
-
-	if err := root.Execute(); err != nil {
+	if err := newRoot(commands()).ExecuteContext(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "qp:", err)
 		os.Exit(1)
 	}

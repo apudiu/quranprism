@@ -64,7 +64,7 @@ func (s *Service) Translators(ctx context.Context, page pagination.Query, f Tran
 
 // Translator is one of them.
 func (s *Service) Translator(ctx context.Context, id uuid.UUID) (TranslatorView, error) {
-	rows, err := s.q.ListTranslators(ctx, sqlcdb.ListTranslatorsParams{ID: known(id), PageLimit: 1})
+	rows, err := s.q.ListTranslators(ctx, sqlcdb.ListTranslatorsParams{ID: given(id), PageLimit: 1})
 	row, err := found(rows, err, errTranslatorNotFound)
 	if err != nil {
 		return TranslatorView{}, err

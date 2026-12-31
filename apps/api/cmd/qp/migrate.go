@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/caarlos0/env/v11"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for goose
 	"github.com/pressly/goose/v3"
@@ -19,7 +18,6 @@ import (
 	api "github.com/apudiu/quranprism/api"
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/catalog"
-	"github.com/apudiu/quranprism/api/internal/platform/config"
 )
 
 // migrate:up / :down / :status drive goose against the embedded
@@ -73,6 +71,9 @@ func newMigrateFreshCmd() *cobra.Command {
 			if err := onlyInDevelopment(os.Getenv("APP_ENV")); err != nil {
 				return err
 			}
+			if _, err := catalogMode(); err != nil { // before anything is dropped
+				return err
+			}
 			if err := withGoose(func(db *sql.DB) error {
 				// River's tables lie in the same schema and go too: run migrate:queue after this.
 				if _, err := db.ExecContext(cmd.Context(), "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
@@ -89,8 +90,8 @@ func newMigrateFreshCmd() *cobra.Command {
 
 // install writes down which catalog the database is for, and fails when it says another one.
 func install(ctx context.Context) error {
-	var cfg config.CatalogConfig
-	if err := env.Parse(&cfg); err != nil {
+	cfg, err := catalogMode()
+	if err != nil {
 		return err
 	}
 	dsn, err := databaseURL()

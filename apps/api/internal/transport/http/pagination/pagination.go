@@ -2,10 +2,11 @@
 package pagination
 
 // Query is embedded in the input of a list endpoint. Huma fills in the defaults and
-// rejects what is out of range with a 422.
+// rejects what is out of range with a 422. The largest offset is what an int32 of the
+// database holds.
 type Query struct {
 	Limit  int `query:"limit" default:"20" minimum:"1" maximum:"100" doc:"How many items to return."`
-	Offset int `query:"offset" default:"0" minimum:"0" doc:"How many items to skip."`
+	Offset int `query:"offset" default:"0" minimum:"0" maximum:"2147483647" doc:"How many items to skip."`
 }
 
 // Page is one page of a list, with what is needed to show page numbers.

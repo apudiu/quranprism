@@ -473,13 +473,17 @@ func (s *Service) GetPermission(ctx context.Context, id uuid.UUID) (*PermissionV
 
 // Admin: user listing (read-only) -------------------------------------
 
-// ListUsers takes uuid.Nil for a group as "whatever group".
-func (s *Service) ListUsers(ctx context.Context, limit, offset int, emailLike *string, groupID uuid.UUID) ([]UserView, int64, error) {
+// ListUsers lists them by address. A group that is nil is whatever group.
+func (s *Service) ListUsers(ctx context.Context, limit, offset int, emailLike *string, groupID *uuid.UUID) ([]UserView, int64, error) {
+	var group pgtype.UUID
+	if groupID != nil {
+		group = pgtype.UUID{Bytes: *groupID, Valid: true}
+	}
 	rows, err := s.q.ListUsers(ctx, sqlcdb.ListUsersParams{
 		Limit:     int32(limit),
 		Offset:    int32(offset),
 		EmailLike: emailLike,
-		GroupID:   pgtype.UUID{Bytes: groupID, Valid: groupID != uuid.Nil},
+		GroupID:   group,
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("acl: list users: %w", err)

@@ -902,6 +902,10 @@
         ],
         "type": "object"
       },
+      "ID": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Juz": {
         "additionalProperties": false,
         "properties": {
@@ -1462,6 +1466,50 @@
         ],
         "type": "object"
       },
+      "PermissionEnding": {
+        "additionalProperties": false,
+        "properties": {
+          "countries": {
+            "description": "Empty: in the whole world.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "edition_id": {
+            "description": "Null together with reciter_id: for the Source as a whole.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reciter_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "use": {
+            "enum": [
+              "text_display",
+              "recording",
+              "audio_hosting",
+              "audio_streaming",
+              "storage"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "use",
+          "edition_id",
+          "reciter_id",
+          "countries"
+        ],
+        "type": "object"
+      },
       "PermissionRecordView": {
         "additionalProperties": false,
         "properties": {
@@ -1492,7 +1540,7 @@
             "type": "string"
           },
           "days_left": {
-            "description": "Until its last day. Null when it has no end, or the next one takes over without a day between them.",
+            "description": "Until its last day. Null when nothing ends with it: it has no end, it does not hold any more, or other records allow all of it from the next day on.",
             "format": "int32",
             "type": [
               "integer",
@@ -1515,6 +1563,13 @@
           "edition_ids": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "ending": {
+            "description": "What nothing allows any more after its last day.",
+            "items": {
+              "$ref": "#/components/schemas/PermissionEnding"
             },
             "type": "array"
           },
@@ -1629,6 +1684,7 @@
           "valid_until",
           "status",
           "days_left",
+          "ending",
           "credit",
           "update_duties",
           "only_while_text_is_latest",
@@ -2032,8 +2088,16 @@
           "name": {
             "type": "string"
           },
+          "purge_asked_at": {
+            "description": "Since then nothing can be added any more, and its texts and recordings are being deleted. While purged_at is null, the purge can be asked for again.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "purged_at": {
-            "description": "Since then its texts and recordings are gone for good.",
+            "description": "Since then all of its texts and recordings are gone for good.",
             "format": "date-time",
             "type": [
               "string",
@@ -2077,6 +2141,7 @@
           "decided_by",
           "decided_by_name",
           "decided_at",
+          "purge_asked_at",
           "purged_at",
           "created_at",
           "updated_at"
@@ -2504,6 +2569,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -2513,8 +2579,8 @@
             "in": "query",
             "name": "actor_user_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           },
           {
@@ -2538,8 +2604,8 @@
             "in": "query",
             "name": "subject_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           }
         ],
@@ -2604,6 +2670,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -2614,9 +2681,9 @@
             "in": "query",
             "name": "source_id",
             "schema": {
+              "$ref": "#/components/schemas/ID",
               "description": "Blocks of the Source itself, without those of its Editions.",
-              "format": "uuid",
-              "type": "string"
+              "format": "uuid"
             }
           },
           {
@@ -2624,8 +2691,8 @@
             "in": "query",
             "name": "edition_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           },
           {
@@ -2799,6 +2866,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -2808,8 +2876,8 @@
             "in": "query",
             "name": "translator_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           },
           {
@@ -2817,8 +2885,8 @@
             "in": "query",
             "name": "source_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           },
           {
@@ -3315,6 +3383,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -3670,6 +3739,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -3993,6 +4063,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -4002,8 +4073,8 @@
             "in": "query",
             "name": "source_id",
             "schema": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ID",
+              "format": "uuid"
             }
           },
           {
@@ -4012,9 +4083,9 @@
             "in": "query",
             "name": "edition_id",
             "schema": {
+              "$ref": "#/components/schemas/ID",
               "description": "Those that name this Edition, or are for its whole Source.",
-              "format": "uuid",
-              "type": "string"
+              "format": "uuid"
             }
           },
           {
@@ -4033,12 +4104,12 @@
             }
           },
           {
-            "description": "Those that end within so many days and that no other one takes over from. 0 for all.",
+            "description": "Those with which something ends within so many days. 0 for all.",
             "explode": false,
             "in": "query",
             "name": "ending_within",
             "schema": {
-              "description": "Those that end within so many days and that no other one takes over from. 0 for all.",
+              "description": "Those with which something ends within so many days. 0 for all.",
               "format": "int32",
               "maximum": 3650,
               "minimum": 0,
@@ -4289,6 +4360,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -4403,6 +4475,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -5116,6 +5189,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -5502,6 +5576,7 @@
               "default": 0,
               "description": "How many items to skip.",
               "format": "int64",
+              "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
             }
@@ -5522,9 +5597,9 @@
             "in": "query",
             "name": "group_id",
             "schema": {
+              "$ref": "#/components/schemas/ID",
               "description": "Only members of this group.",
-              "format": "uuid",
-              "type": "string"
+              "format": "uuid"
             }
           }
         ],

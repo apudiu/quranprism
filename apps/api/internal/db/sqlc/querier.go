@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	AddEditionsToScope(ctx context.Context, arg AddEditionsToScopeParams) error
+	AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
 	CancelUserDeletionGrace(ctx context.Context, id uuid.UUID) error
 	// The new address was confirmed on the way here (ACC-10).
 	ChangeUserEmail(ctx context.Context, arg ChangeUserEmailParams) error
@@ -62,6 +63,7 @@ type Querier interface {
 	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
 	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
 	DisableEditionsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
+	FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetEdition(ctx context.Context, id uuid.UUID) (Edition, error)
@@ -78,6 +80,7 @@ type Querier interface {
 	// reused: the token was exchanged longer ago than an answer can be lost on its way. Within
 	// that time a second use is a repeated request, or two tabs that asked at once.
 	GetRefreshSession(ctx context.Context, tokenHash string) (GetRefreshSessionRow, error)
+	GetSource(ctx context.Context, id uuid.UUID) (Source, error)
 	GetSourceBySlug(ctx context.Context, slug string) (Source, error)
 	GetSurah(ctx context.Context, arg GetSurahParams) (GetSurahRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -89,9 +92,10 @@ type Querier interface {
 	GroupHasPermission(ctx context.Context, arg GroupHasPermissionParams) (bool, error)
 	GroupMembershipExists(ctx context.Context, arg GroupMembershipExistsParams) (bool, error)
 	GroupPermissionLinkExists(ctx context.Context, arg GroupPermissionLinkExistsParams) (bool, error)
+	// A database without any table has none, and neither has one of before.
+	HasInstallation(ctx context.Context) (bool, error)
 	// Reading for the public.
 	IsArabicServed(ctx context.Context) (bool, error)
-	IsSourcePurged(ctx context.Context, id uuid.UUID) (bool, error)
 	JoinUserToGroup(ctx context.Context, arg JoinUserToGroupParams) error
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
@@ -131,7 +135,7 @@ type Querier interface {
 	ListSurahs(ctx context.Context, language string) ([]ListSurahsRow, error)
 	// Translators.
 	ListTranslators(ctx context.Context, arg ListTranslatorsParams) ([]ListTranslatorsRow, error)
-	ListUnknownCountries(ctx context.Context, countries []string) ([]string, error)
+	ListUnfinishedPurges(ctx context.Context) ([]uuid.UUID, error)
 	// Admin user-listing. Optional case-insensitive substring filter on
 	// email, and on being in a group; nil = no filter. Excludes soft-deleted users.
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
@@ -154,7 +158,6 @@ type Querier interface {
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
 	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
-	MarkSourcePurged(ctx context.Context, id uuid.UUID) (Source, error)
 	MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
 	PassArabic(ctx context.Context) error
 	PutSajdahNote(ctx context.Context, arg PutSajdahNoteParams) (int64, error)

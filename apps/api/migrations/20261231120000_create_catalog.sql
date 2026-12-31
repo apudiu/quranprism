@@ -27,6 +27,15 @@ CREATE FUNCTION catalog_today() RETURNS DATE LANGUAGE sql STABLE PARALLEL SAFE A
     SELECT (NOW() AT TIME ZONE 'UTC')::DATE
 $$;
 
+-- Whether somebody who reads a text sees anything. Blanks, control characters, marks of
+-- direction and letters without a shape are nothing, or an approval could have a reason that
+-- nobody can read.
+CREATE FUNCTION is_visible(p_text TEXT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT p_text ~ ('[^\s\u0001-\u0020\u007F-\u00A0\u00AD\u034F\u061C\u115F\u1160\u1680\u17B4\u17B5\u180B-\u180F'
+        || '\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB'
+        || '\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]')
+$$;
+
 -- +goose StatementBegin
 CREATE FUNCTION refuse_new_identity() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -54,8 +63,8 @@ CREATE TABLE languages (
     -- "ar" beside "ar" itself would be a way to a translator of the Arabic (TRA-2).
     tag          TEXT NOT NULL CONSTRAINT languages_tag_unique UNIQUE
         CONSTRAINT languages_tag CHECK (tag ~ '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$' AND tag !~ '^(ar-|ara|arb|und|mul|mis|zxx)'),
-    name_native  TEXT NOT NULL CONSTRAINT languages_name_native CHECK (name_native ~ '\S'),
-    name_english TEXT NOT NULL CONSTRAINT languages_name_english CHECK (name_english ~ '\S'),
+    name_native  TEXT NOT NULL CONSTRAINT languages_name_native CHECK (is_visible(name_native)),
+    name_english TEXT NOT NULL CONSTRAINT languages_name_english CHECK (is_visible(name_english)),
     direction    TEXT NOT NULL CHECK (direction IN ('ltr', 'rtl')),
     is_disabled  BOOLEAN NOT NULL DEFAULT FALSE, -- out of lists and new choices; playlists go on (ADM-2)
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -78,7 +87,7 @@ CREATE TABLE sources (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     slug        TEXT NOT NULL CONSTRAINT sources_slug_unique UNIQUE
         CONSTRAINT sources_slug CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
-    name        TEXT NOT NULL CONSTRAINT sources_name CHECK (name ~ '\S'),
+    name        TEXT NOT NULL CONSTRAINT sources_name CHECK (is_visible(name)),
     kind        TEXT NOT NULL CHECK (kind IN ('institution', 'publisher', 'university_press')),
     -- Listeners get this as a link.
     url         TEXT NOT NULL CONSTRAINT sources_url CHECK (url ~ '^https?://[^[:space:]]+$'),
@@ -89,23 +98,29 @@ CREATE TABLE sources (
     reason      TEXT NOT NULL DEFAULT '', -- of the last decision; the earlier ones are in the audit log
     decided_by  UUID REFERENCES users (id) ON DELETE SET NULL,
     decided_at  TIMESTAMPTZ,
-    purged_at   TIMESTAMPTZ,
+    -- A purge has two moments (SRC-19): from the first on nothing can be added any more, and
+    -- only from the second on all files are gone.
+    purge_asked_at TIMESTAMPTZ,
+    purged_at      TIMESTAMPTZ,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT sources_decision_has_a_reason CHECK (state = 'proposed' OR (reason ~ '\S' AND decided_at IS NOT NULL)),
-    CONSTRAINT sources_approval_meets_the_criteria CHECK (state <> 'approved' OR (description ~ '\S' AND criteria @>
+    CONSTRAINT sources_decision_has_a_reason CHECK (state = 'proposed' OR (is_visible(reason) AND decided_at IS NOT NULL)),
+    CONSTRAINT sources_approval_meets_the_criteria CHECK (state <> 'approved' OR (is_visible(description) AND criteria @>
         '{recognised_publisher, named_translator, identifiable_edition, traceable_origin, no_copy}'::TEXT[])),
-    -- What was purged is gone for good. The same publisher begins anew, as another Source.
-    CONSTRAINT sources_purged_is_final CHECK (purged_at IS NULL OR state IN ('refused', 'withdrawn'))
+    -- There is no way back. The same publisher begins anew, as another Source.
+    CONSTRAINT sources_purge_is_final CHECK (purge_asked_at IS NULL OR state IN ('refused', 'withdrawn')),
+    CONSTRAINT sources_purge_was_asked_for CHECK (purged_at IS NULL OR purge_asked_at IS NOT NULL)
 );
 CREATE TRIGGER sources_keep_their_slug BEFORE UPDATE ON sources
-    FOR EACH ROW WHEN (OLD.id <> NEW.id OR OLD.slug <> NEW.slug OR (OLD.purged_at IS NOT NULL AND NEW.purged_at IS DISTINCT FROM OLD.purged_at))
+    FOR EACH ROW WHEN (OLD.id <> NEW.id OR OLD.slug <> NEW.slug OR
+        (OLD.purge_asked_at IS NOT NULL AND NEW.purge_asked_at IS DISTINCT FROM OLD.purge_asked_at) OR
+        (OLD.purged_at IS NOT NULL AND NEW.purged_at IS DISTINCT FROM OLD.purged_at))
     EXECUTE FUNCTION refuse_new_identity();
 
 CREATE TABLE translators (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     language_id UUID NOT NULL REFERENCES languages (id) ON DELETE RESTRICT,
-    name        TEXT NOT NULL CONSTRAINT translators_name CHECK (name ~ '\S'), -- a person or a team (TRA-3)
+    name        TEXT NOT NULL CONSTRAINT translators_name CHECK (is_visible(name)), -- a person or a team (TRA-3)
     bio         TEXT NOT NULL DEFAULT '',
     is_disabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -136,7 +151,7 @@ CREATE TABLE editions (
         CONSTRAINT editions_slug CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     translator_id UUID NOT NULL REFERENCES translators (id) ON DELETE RESTRICT,
     source_id     UUID NOT NULL REFERENCES sources (id) ON DELETE RESTRICT,
-    title         TEXT NOT NULL CONSTRAINT editions_title CHECK (title ~ '\S'),
+    title         TEXT NOT NULL CONSTRAINT editions_title CHECK (is_visible(title)),
     year          SMALLINT CONSTRAINT editions_year CHECK (year BETWEEN 1000 AND 9999),
     edition       TEXT NOT NULL DEFAULT '', -- as the publisher counts: "2nd edition"
     isbn          TEXT NOT NULL DEFAULT '' CONSTRAINT editions_isbn CHECK (isbn ~ '^(97[89][0-9]{10}|[0-9]{9}[0-9X]|)$'),
@@ -167,12 +182,12 @@ CREATE TABLE permission_records (
     countries                 TEXT[] NOT NULL CONSTRAINT permission_records_countries CHECK (countries <@ country_codes()),
     valid_from                DATE NOT NULL,
     valid_until               DATE, -- the last day
-    credit                    TEXT NOT NULL CONSTRAINT permission_records_credit CHECK (credit ~ '\S'),
+    credit                    TEXT NOT NULL CONSTRAINT permission_records_credit CHECK (is_visible(credit)),
     update_duties             TEXT NOT NULL,
     only_while_text_is_latest BOOLEAN NOT NULL, -- S15
     -- The letter itself lies in the private bucket.
     document_key              TEXT NOT NULL,
-    document_name             TEXT NOT NULL CONSTRAINT permission_records_document_name CHECK (document_name ~ '\S'),
+    document_name             TEXT NOT NULL CONSTRAINT permission_records_document_name CHECK (is_visible(document_name)),
     document_type             TEXT NOT NULL,
     document_bytes            BIGINT NOT NULL CHECK (document_bytes > 0),
     document_sha256           TEXT NOT NULL CHECK (document_sha256 ~ '^[0-9a-f]{64}$'),
@@ -183,7 +198,7 @@ CREATE TABLE permission_records (
     withdrawn_by              UUID REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT permission_records_worldwide_or_countries CHECK (worldwide = (cardinality(countries) = 0)),
     CONSTRAINT permission_records_dates_in_order CHECK (valid_until >= valid_from),
-    CONSTRAINT permission_records_withdrawal_has_a_reason CHECK (withdrawn_at IS NULL OR withdrawn_reason ~ '\S'),
+    CONSTRAINT permission_records_withdrawal_has_a_reason CHECK (withdrawn_at IS NULL OR is_visible(withdrawn_reason)),
     CONSTRAINT permission_records_of_a_source UNIQUE (id, source_id), -- for permission_scope
     CONSTRAINT permission_records_follow_their_own FOREIGN KEY (follows_id, source_id)
         REFERENCES permission_records (id, source_id) ON DELETE RESTRICT
@@ -249,7 +264,7 @@ CREATE TABLE country_blocks (
     edition_id UUID REFERENCES editions (id) ON DELETE RESTRICT,
     reciter_id UUID, -- the slice with the Reciters adds the foreign key
     country    TEXT NOT NULL CONSTRAINT country_blocks_country CHECK (country = ANY (country_codes())),
-    reason     TEXT NOT NULL CONSTRAINT country_blocks_reason CHECK (reason ~ '\S'), -- for staff only
+    reason     TEXT NOT NULL CONSTRAINT country_blocks_reason CHECK (is_visible(reason)), -- for staff only
     created_by UUID REFERENCES users (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT country_blocks_name_one CHECK (num_nonnulls(source_id, edition_id, reciter_id) = 1),
@@ -283,20 +298,46 @@ RETURNS SETOF permission_records LANGUAGE sql STABLE PARALLEL SAFE AS $$
       AND (NOT r.only_while_text_is_latest OR p_text_is_latest)
 $$;
 
+-- Those of them that allow it in this country. NULL is one that nobody knows, where only a
+-- permission for the whole world counts.
+CREATE FUNCTION permissions_in(p_use TEXT, p_source UUID, p_edition UUID, p_reciter UUID, p_day DATE, p_country TEXT, p_text_is_latest BOOLEAN)
+RETURNS SETOF permission_records LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT r.* FROM permissions_for(p_use, p_source, p_edition, p_reciter, p_day, p_text_is_latest) r
+    WHERE r.worldwide OR p_country = ANY (r.countries)
+$$;
+
 -- Whether a use is covered in a country: a record in force allows it there, and nothing
 -- blocks it there. A country that is unknown (NULL, 'XX', anything that is none) is treated
 -- as the strictest one (S36): one record has to allow the whole world, and there is no block at all.
 CREATE FUNCTION use_covered(p_use TEXT, p_source UUID, p_edition UUID, p_reciter UUID, p_day DATE, p_country TEXT, p_text_is_latest BOOLEAN)
 RETURNS BOOLEAN LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT EXISTS (
-        SELECT FROM permissions_for(p_use, p_source, p_edition, p_reciter, p_day, p_text_is_latest) r
-        WHERE r.worldwide OR p_country = ANY (r.countries)
+        SELECT FROM permissions_in(p_use, p_source, p_edition, p_reciter, p_day, p_country, p_text_is_latest)
     ) AND NOT EXISTS (
         SELECT FROM country_blocks b
         WHERE (b.source_id = p_source OR b.edition_id = p_edition OR b.reciter_id = p_reciter)
           AND (b.country = p_country OR (p_country = ANY (country_codes())) IS NOT TRUE)
     )
 $$;
+
+-- What ends with each record, from today on: every use of it, for everything that it is for
+-- and in each of its countries, that the rule allows on its last day and no longer on the day
+-- after. What another record goes on to allow does not end, and a narrower one that follows
+-- hides nothing (ADM-16). Nothing here says again what a permission is: it only asks the rule.
+CREATE VIEW permission_ending AS
+SELECT r.id AS record_id, d.last_day, u.use, s.edition_id, s.reciter_id, c.country -- NULL: all of the Source, the whole world
+FROM permission_records r
+LEFT JOIN permission_records n ON n.follows_id = r.id
+CROSS JOIN LATERAL (SELECT LEAST(r.valid_until, n.valid_from - 1) AS last_day) d
+CROSS JOIN LATERAL unnest(r.uses) u (use)
+CROSS JOIN LATERAL (
+    SELECT NULL::UUID AS edition_id, NULL::UUID AS reciter_id WHERE r.whole_source
+    UNION ALL SELECT p.edition_id, p.reciter_id FROM permission_scope p WHERE p.record_id = r.id
+) s
+CROSS JOIN LATERAL (SELECT NULL::TEXT AS country WHERE r.worldwide UNION ALL SELECT unnest(r.countries)) c
+WHERE d.last_day >= catalog_today()
+  AND EXISTS (SELECT FROM permissions_in(u.use, r.source_id, s.edition_id, s.reciter_id, d.last_day, c.country, r.only_while_text_is_latest) p WHERE p.id = r.id)
+  AND NOT EXISTS (SELECT FROM permissions_in(u.use, r.source_id, s.edition_id, s.reciter_id, d.last_day + 1, c.country, r.only_while_text_is_latest));
 
 -- The records as staff see them today.
 CREATE VIEW permission_record_list AS
@@ -308,21 +349,32 @@ SELECT r.*, n.id AS followed_by_id,
         WHEN r.valid_from > catalog_today() THEN 'not_yet'
         ELSE 'in_force'
     END)::TEXT AS status,
-    -- NULL when it has no end, or when the next one takes over without a day between them.
-    (CASE WHEN n.id IS NULL OR n.withdrawn_at IS NOT NULL OR n.valid_from > r.valid_until + 1
-        THEN LEAST(r.valid_until, n.valid_from - 1) - catalog_today() END)::INTEGER AS days_left,
+    (e.last_day - catalog_today())::INTEGER AS days_left, -- NULL when nothing ends with it
+    COALESCE(e.ending, '[]')::JSONB AS ending,
     ARRAY (SELECT s.edition_id FROM permission_scope s WHERE s.record_id = r.id AND s.edition_id IS NOT NULL ORDER BY 1)::UUID[] AS edition_ids
 FROM permission_records r
-LEFT JOIN permission_records n ON n.follows_id = r.id;
+LEFT JOIN permission_records n ON n.follows_id = r.id
+LEFT JOIN LATERAL (
+    SELECT MIN(p.last_day) AS last_day, jsonb_agg(jsonb_build_object('use', p.use, 'edition_id', p.edition_id, 'reciter_id', p.reciter_id,
+        'countries', p.countries) ORDER BY p.use, p.edition_id, p.reciter_id) AS ending
+    FROM (
+        SELECT last_day, use, edition_id, reciter_id, COALESCE(array_agg(country ORDER BY country) FILTER (WHERE country IS NOT NULL), '{}') AS countries
+        FROM permission_ending WHERE record_id = r.id
+        GROUP BY last_day, use, edition_id, reciter_id
+    ) p
+) e ON TRUE;
 
 -- +goose Down
 DROP VIEW permission_record_list;
+DROP VIEW permission_ending;
 DROP FUNCTION use_covered(TEXT, UUID, UUID, UUID, DATE, TEXT, BOOLEAN);
+DROP FUNCTION permissions_in(TEXT, UUID, UUID, UUID, DATE, TEXT, BOOLEAN);
 DROP FUNCTION permissions_for(TEXT, UUID, UUID, UUID, DATE, BOOLEAN);
 DROP TABLE country_blocks, permission_scope, permission_records, editions, translators, sources, languages, installation;
 DROP FUNCTION refuse_later_scope();
 DROP FUNCTION refuse_change_of_permission();
 DROP FUNCTION refuse_translator_of_arabic();
 DROP FUNCTION refuse_new_identity();
+DROP FUNCTION is_visible(TEXT);
 DROP FUNCTION catalog_today();
 DROP FUNCTION country_codes();

@@ -28,6 +28,33 @@ func (q *Queries) AddEditionsToScope(ctx context.Context, arg AddEditionsToScope
 	return err
 }
 
+const askForSourcePurge = `-- name: AskForSourcePurge :one
+UPDATE sources SET purge_asked_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
+`
+
+func (q *Queries) AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, error) {
+	row := q.db.QueryRow(ctx, askForSourcePurge, id)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Kind,
+		&i.Url,
+		&i.Description,
+		&i.State,
+		&i.Criteria,
+		&i.Reason,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.PurgeAskedAt,
+		&i.PurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createCountryBlock = `-- name: CreateCountryBlock :one
 INSERT INTO country_blocks (source_id, edition_id, country, reason, created_by)
 VALUES ($1, $2, $3, $4, $5)
@@ -226,7 +253,7 @@ func (q *Queries) CreatePermissionRecord(ctx context.Context, arg CreatePermissi
 const createSource = `-- name: CreateSource :one
 INSERT INTO sources (slug, name, kind, url, description)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at
+RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
 `
 
 type CreateSourceParams struct {
@@ -258,6 +285,7 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		&i.Reason,
 		&i.DecidedBy,
 		&i.DecidedAt,
+		&i.PurgeAskedAt,
 		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -293,7 +321,7 @@ func (q *Queries) CreateTranslator(ctx context.Context, arg CreateTranslatorPara
 const decideSource = `-- name: DecideSource :one
 UPDATE sources SET state = $1, criteria = $2, reason = $3, decided_by = $4, decided_at = NOW(), updated_at = NOW()
 WHERE id = $5
-RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at
+RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
 `
 
 type DecideSourceParams struct {
@@ -325,6 +353,7 @@ func (q *Queries) DecideSource(ctx context.Context, arg DecideSourceParams) (Sou
 		&i.Reason,
 		&i.DecidedBy,
 		&i.DecidedAt,
+		&i.PurgeAskedAt,
 		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -362,6 +391,33 @@ func (q *Queries) DisableEditionsOfSource(ctx context.Context, sourceID uuid.UUI
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const finishSourcePurge = `-- name: FinishSourcePurge :one
+UPDATE sources SET purged_at = NOW(), updated_at = NOW() WHERE id = $1 AND purge_asked_at IS NOT NULL AND purged_at IS NULL RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
+`
+
+func (q *Queries) FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, error) {
+	row := q.db.QueryRow(ctx, finishSourcePurge, id)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Kind,
+		&i.Url,
+		&i.Description,
+		&i.State,
+		&i.Criteria,
+		&i.Reason,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.PurgeAskedAt,
+		&i.PurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getEdition = `-- name: GetEdition :one
@@ -458,8 +514,35 @@ func (q *Queries) GetPermissionRecord(ctx context.Context, id uuid.UUID) (Permis
 	return i, err
 }
 
+const getSource = `-- name: GetSource :one
+SELECT id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at FROM sources WHERE id = $1
+`
+
+func (q *Queries) GetSource(ctx context.Context, id uuid.UUID) (Source, error) {
+	row := q.db.QueryRow(ctx, getSource, id)
+	var i Source
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Kind,
+		&i.Url,
+		&i.Description,
+		&i.State,
+		&i.Criteria,
+		&i.Reason,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.PurgeAskedAt,
+		&i.PurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getSourceBySlug = `-- name: GetSourceBySlug :one
-SELECT id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at FROM sources WHERE slug = $1
+SELECT id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at FROM sources WHERE slug = $1
 `
 
 func (q *Queries) GetSourceBySlug(ctx context.Context, slug string) (Source, error) {
@@ -477,6 +560,7 @@ func (q *Queries) GetSourceBySlug(ctx context.Context, slug string) (Source, err
 		&i.Reason,
 		&i.DecidedBy,
 		&i.DecidedAt,
+		&i.PurgeAskedAt,
 		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -484,12 +568,13 @@ func (q *Queries) GetSourceBySlug(ctx context.Context, slug string) (Source, err
 	return i, err
 }
 
-const isSourcePurged = `-- name: IsSourcePurged :one
-SELECT (purged_at IS NOT NULL)::BOOLEAN FROM sources WHERE id = $1
+const hasInstallation = `-- name: HasInstallation :one
+SELECT (to_regclass('installation') IS NOT NULL)::BOOLEAN
 `
 
-func (q *Queries) IsSourcePurged(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, isSourcePurged, id)
+// A database without any table has none, and neither has one of before.
+func (q *Queries) HasInstallation(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasInstallation)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -734,7 +819,7 @@ func (q *Queries) ListLanguages(ctx context.Context, arg ListLanguagesParams) ([
 
 const listPermissionRecords = `-- name: ListPermissionRecords :many
 
-SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.edition_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
+SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.ending, p.edition_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
 FROM permission_record_list p
 JOIN sources s ON s.id = p.source_id
 LEFT JOIN users c ON c.id = p.created_by AND c.deleted_at IS NULL
@@ -746,7 +831,7 @@ WHERE ($1::UUID IS NULL OR p.id = $1)
     OR (p.whole_source AND EXISTS (SELECT FROM editions e WHERE e.id = $3 AND e.source_id = p.source_id)))
   AND ($4::TEXT IS NULL OR p.status = $4)
   AND ($5::INTEGER IS NULL
-    OR (p.status IN ('in_force', 'not_yet') AND p.days_left <= $5))
+    OR p.days_left <= $5)
 ORDER BY p.valid_until NULLS LAST, p.created_at DESC, p.id
 LIMIT $6 OFFSET $7
 `
@@ -813,6 +898,7 @@ func (q *Queries) ListPermissionRecords(ctx context.Context, arg ListPermissionR
 			&i.PermissionRecordList.FollowedByID,
 			&i.PermissionRecordList.Status,
 			&i.PermissionRecordList.DaysLeft,
+			&i.PermissionRecordList.Ending,
 			&i.PermissionRecordList.EditionIds,
 			&i.SourceSlug,
 			&i.CreatedByName,
@@ -831,7 +917,7 @@ func (q *Queries) ListPermissionRecords(ctx context.Context, arg ListPermissionR
 
 const listSources = `-- name: ListSources :many
 
-SELECT s.id, s.slug, s.name, s.kind, s.url, s.description, s.state, s.criteria, s.reason, s.decided_by, s.decided_at, s.purged_at, s.created_at, s.updated_at, u.name AS decided_by_name, COUNT(*) OVER () AS total
+SELECT s.id, s.slug, s.name, s.kind, s.url, s.description, s.state, s.criteria, s.reason, s.decided_by, s.decided_at, s.purge_asked_at, s.purged_at, s.created_at, s.updated_at, u.name AS decided_by_name, COUNT(*) OVER () AS total
 FROM sources s
 LEFT JOIN users u ON u.id = s.decided_by AND u.deleted_at IS NULL
 WHERE ($1::UUID IS NULL OR s.id = $1)
@@ -883,6 +969,7 @@ func (q *Queries) ListSources(ctx context.Context, arg ListSourcesParams) ([]Lis
 			&i.Source.Reason,
 			&i.Source.DecidedBy,
 			&i.Source.DecidedAt,
+			&i.Source.PurgeAskedAt,
 			&i.Source.PurgedAt,
 			&i.Source.CreatedAt,
 			&i.Source.UpdatedAt,
@@ -965,23 +1052,23 @@ func (q *Queries) ListTranslators(ctx context.Context, arg ListTranslatorsParams
 	return items, nil
 }
 
-const listUnknownCountries = `-- name: ListUnknownCountries :many
-SELECT c::TEXT FROM unnest($1::TEXT[]) c WHERE (c = ANY (country_codes())) IS NOT TRUE
+const listUnfinishedPurges = `-- name: ListUnfinishedPurges :many
+SELECT id FROM sources WHERE purge_asked_at IS NOT NULL AND purged_at IS NULL ORDER BY purge_asked_at
 `
 
-func (q *Queries) ListUnknownCountries(ctx context.Context, countries []string) ([]string, error) {
-	rows, err := q.db.Query(ctx, listUnknownCountries, countries)
+func (q *Queries) ListUnfinishedPurges(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listUnfinishedPurges)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, c)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1044,7 +1131,7 @@ func (q *Queries) LockPermissionNotice(ctx context.Context) error {
 }
 
 const lockSource = `-- name: LockSource :one
-SELECT id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at FROM sources WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at FROM sources WHERE id = $1 FOR UPDATE
 `
 
 // First of all locks here: whatever hangs on a Source is written while its row is held.
@@ -1063,6 +1150,7 @@ func (q *Queries) LockSource(ctx context.Context, id uuid.UUID) (Source, error) 
 		&i.Reason,
 		&i.DecidedBy,
 		&i.DecidedAt,
+		&i.PurgeAskedAt,
 		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1083,32 +1171,6 @@ func (q *Queries) LockTranslator(ctx context.Context, id uuid.UUID) (Translator,
 		&i.Name,
 		&i.Bio,
 		&i.IsDisabled,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const markSourcePurged = `-- name: MarkSourcePurged :one
-UPDATE sources SET purged_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at
-`
-
-func (q *Queries) MarkSourcePurged(ctx context.Context, id uuid.UUID) (Source, error) {
-	row := q.db.QueryRow(ctx, markSourcePurged, id)
-	var i Source
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Kind,
-		&i.Url,
-		&i.Description,
-		&i.State,
-		&i.Criteria,
-		&i.Reason,
-		&i.DecidedBy,
-		&i.DecidedAt,
-		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1212,7 +1274,7 @@ func (q *Queries) UpdateLanguage(ctx context.Context, arg UpdateLanguageParams) 
 const updateSource = `-- name: UpdateSource :one
 UPDATE sources SET name = $1, kind = $2, url = $3, description = $4, updated_at = NOW()
 WHERE id = $5
-RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purged_at, created_at, updated_at
+RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
 `
 
 type UpdateSourceParams struct {
@@ -1244,6 +1306,7 @@ func (q *Queries) UpdateSource(ctx context.Context, arg UpdateSourceParams) (Sou
 		&i.Reason,
 		&i.DecidedBy,
 		&i.DecidedAt,
+		&i.PurgeAskedAt,
 		&i.PurgedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
