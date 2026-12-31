@@ -2,6 +2,7 @@ package recitation
 
 import (
 	"archive/zip"
+	"cmp"
 	"compress/flate"
 	"context"
 	"encoding/binary"
@@ -105,10 +106,14 @@ func openZip(r io.ReaderAt, size int64, passages []sqlcdb.ListPassagesRow) ([]zi
 	if err != nil {
 		return nil, zipUnreadable("its directory is damaged")
 	}
+	different, err := sameTwice(r, size, z.File)
+	if err != nil {
+		return nil, err
+	}
 	var wrong zipProblems
 	var out []zipEntry
 	seen := map[int16]bool{}
-	for _, f := range z.File {
+	for i, f := range z.File {
 		name := strconv.Quote(cut(f.Name)) // whoever made the zip chose it
 		m := zipName.FindStringSubmatch(f.Name)
 		if m == nil {
@@ -132,7 +137,7 @@ func openZip(r io.ReaderAt, size int64, passages []sqlcdb.ListPassagesRow) ([]zi
 		case seen[e.from]:
 			wrong.add(f.Name, "it is there twice")
 		default:
-			if why := plainEntry(f, limitOf(e.from, e.to)); why != "" {
+			if why := cmp.Or(different[i], plainEntry(f, limitOf(e.from, e.to))); why != "" {
 				wrong.add(f.Name, "%s", why)
 			}
 		}
@@ -160,7 +165,7 @@ func fileName(p sqlcdb.ListPassagesRow) string {
 }
 
 // isPlainZip looks at the record at the end before anything believes it: one disk, no
-// comment, nothing in front of or behind the files, and a directory of a sane size.
+// comment, nothing behind it, and a directory of a sane size right in front of it.
 func isPlainZip(r io.ReaderAt, size int64) error {
 	end := make([]byte, zipEnd)
 	if size < zipEnd {
@@ -175,12 +180,24 @@ func isPlainZip(r io.ReaderAt, size int64) error {
 		return zipUnreadable("it did not arrive whole, or has something behind its end")
 	case u16(end[4:]) != 0 || u16(end[6:]) != 0 || u16(end[8:]) != u16(end[10:]):
 		return zipUnreadable("it is one of several parts")
+	case isZip64(r, size):
+		return zipUnreadable(saveAsPlain)
 	case int64(u32(end[16:]))+int64(u32(end[12:])) != size-zipEnd: // also for one of more than 4 GB
 		return zipUnreadable("its directory is not where it says")
 	case u32(end[12:]) > zipDirectory:
 		return zipUnreadable("it has too many files")
 	}
 	return nil
+}
+
+// isZip64 sees the record that then stands in front of the end.
+func isZip64(r io.ReaderAt, size int64) bool {
+	b := make([]byte, 20)
+	if size < zipEnd+20 {
+		return false
+	}
+	_, err := r.ReadAt(b, size-zipEnd-20)
+	return err == nil && string(b[:4]) == "PK\x06\x07"
 }
 
 // plainEntry says why a file in a zip is not taken, or nothing.

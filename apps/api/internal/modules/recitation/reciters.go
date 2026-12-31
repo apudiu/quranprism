@@ -3,6 +3,7 @@ package recitation
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -56,7 +57,7 @@ type CreateReciterRequest struct {
 
 // UpdateReciterRequest changes what is there; what is absent stays.
 type UpdateReciterRequest struct {
-	Name           *string `json:"name,omitempty" maxLength:"200"`
+	Name           *string `json:"name,omitempty" maxLength:"200" doc:"Ends the listening checks of whoever has this name. For what was recorded for us it also withdraws the voice confirmations, unless only case, blanks or signs change: the narrator signs anew."`
 	NotNamed       bool    `json:"not_named,omitempty" doc:"Takes the name away."`
 	ReadsAdded     *bool   `json:"reads_added,omitempty"`
 	ReadsNotes     *bool   `json:"reads_notes,omitempty"`
@@ -262,9 +263,12 @@ func (s *Service) changeReciter(ctx context.Context, who audit.Actor, id uuid.UU
 		if err != nil || c == nil {
 			return nil, err
 		}
-		for name, v := range more {
-			c.Changes[name] = v
+		follows, err := renamed(ctx, tx, who, before, after)
+		if err != nil {
+			return nil, err
 		}
+		maps.Copy(c.Changes, more)
+		maps.Copy(c.Changes, follows)
 		_, err = tx.UpdateReciter(ctx, sqlcdb.UpdateReciterParams{
 			ID: id, Name: after.Name, ReadsAdded: after.ReadsAdded, ReadsNotes: after.ReadsNotes, ReadsBismillah: after.ReadsBismillah, State: after.State,
 		})

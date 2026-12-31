@@ -427,6 +427,7 @@ type Reciter struct {
 	ReadsNotes     *bool              `json:"reads_notes"`
 	ReadsBismillah *bool              `json:"reads_bismillah"`
 	ReadingFixedAt pgtype.Timestamptz `json:"reading_fixed_at"`
+	ReadSince      time.Time          `json:"read_since"`
 	State          string             `json:"state"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`

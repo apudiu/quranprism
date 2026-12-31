@@ -86,7 +86,7 @@ func audioFileView(row sqlcdb.ListAudioFilesRow) AudioFileView {
 
 // AudioFileFilter narrows the list.
 type AudioFileFilter struct {
-	ReciterID param.ID `query:"reciter_id" format:"uuid"`
+	ReciterID param.ID `query:"reciter_id" required:"true" format:"uuid"`
 	Surah     int16    `query:"surah" minimum:"0" maximum:"114" doc:"0 for all."`
 	Current   string   `query:"current" enum:"true,false" doc:"false: only those that others have replaced, which are kept."`
 }

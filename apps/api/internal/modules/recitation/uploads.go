@@ -293,7 +293,7 @@ func audioUploadView(row sqlcdb.ListAudioUploadsRow) AudioUploadView {
 
 // AudioUploadFilter narrows the list.
 type AudioUploadFilter struct {
-	ReciterID param.ID `query:"reciter_id" format:"uuid"`
+	ReciterID param.ID `query:"reciter_id" format:"uuid" doc:"This or batch_id is needed."`
 	BatchID   param.ID `query:"batch_id" format:"uuid"`
 	Surah     int16    `query:"surah" minimum:"0" maximum:"114" doc:"0 for all."`
 	State     string   `query:"state" enum:"storing,waiting,measured,accepted,refused,discarded"`
@@ -301,6 +301,9 @@ type AudioUploadFilter struct {
 
 // AudioUploads lists them, the last one first.
 func (s *Service) AudioUploads(ctx context.Context, page pagination.Query, f AudioUploadFilter) ([]AudioUploadView, int64, error) {
+	if f.ReciterID.Ptr() == nil && f.BatchID.Ptr() == nil {
+		return nil, 0, errTooMany
+	}
 	rows, err := s.q.ListAudioUploads(ctx, sqlcdb.ListAudioUploadsParams{
 		ReciterID: staff.OrNull(f.ReciterID.Ptr()), BatchID: staff.OrNull(f.BatchID.Ptr()), SurahID: surahOrNil(f.Surah), State: staff.TextOrNil(f.State),
 		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
@@ -334,13 +337,16 @@ type measures struct {
 	TagBytes         int64    `json:"tag_bytes"`
 	StrayBytes       int64    `json:"stray_bytes"`
 	Findings         []string `json:"findings"`
+	// Of which file: the database compares them with its row.
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
 }
 
 func measuresOf(a *media.Audio) ([]byte, error) {
 	m := measures{
 		DurationMS: a.DurationMS, LoudnessLUFS: a.LoudnessLUFS, TruePeakDB: a.TruePeakDB, BitRate: a.BitRate, SampleRate: a.SampleRate, Channels: a.Channels,
 		SilenceStartMS: a.SilenceStartMS, SilenceEndMS: a.SilenceEndMS, SilenceInsideMS: a.SilenceInsideMS, FullScaleSamples: a.FullScaleSamples,
-		NoiseDB: a.NoiseDB, AbruptEnd: a.AbruptEnd, TagBytes: a.TagBytes, StrayBytes: a.StrayBytes, Findings: a.Findings,
+		NoiseDB: a.NoiseDB, AbruptEnd: a.AbruptEnd, TagBytes: a.TagBytes, StrayBytes: a.StrayBytes, Findings: a.Findings, SHA256: a.SHA256, Bytes: a.Bytes,
 	}
 	if m.Findings == nil {
 		m.Findings = []string{}

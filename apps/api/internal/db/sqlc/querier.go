@@ -133,6 +133,7 @@ type Querier interface {
 	DiscardUploads(ctx context.Context, reciterID uuid.UUID) error
 	// Those that are about other files than there are now. A NULL Surah is all of them.
 	EndListeningChecks(ctx context.Context, arg EndListeningChecksParams) (int64, error)
+	EndTheseListeningChecks(ctx context.Context, ids []uuid.UUID) error
 	// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
 	EraseUser(ctx context.Context, id uuid.UUID) error
 	ExportBookmarks(ctx context.Context, userID uuid.UUID) ([]ExportBookmarksRow, error)
@@ -228,6 +229,8 @@ type Querier interface {
 	ListBookmarkedAyahs(ctx context.Context, arg ListBookmarkedAyahsParams) ([]ListBookmarkedAyahsRow, error)
 	// Newest first (BM-12), from the one behind the cursor on. An empty filter lets all through.
 	ListBookmarks(ctx context.Context, arg ListBookmarksParams) ([]ListBookmarksRow, error)
+	// Tidying up.
+	ListCommissionedReciters(ctx context.Context) ([]uuid.UUID, error)
 	ListConsentsOfUser(ctx context.Context, userID uuid.UUID) ([]ListConsentsOfUserRow, error)
 	// Country blocks.
 	ListCountryBlocks(ctx context.Context, arg ListCountryBlocksParams) ([]ListCountryBlocksRow, error)
@@ -246,7 +249,6 @@ type Querier interface {
 	// Listening checks.
 	ListListeningChecks(ctx context.Context, arg ListListeningChecksParams) ([]ListListeningChecksRow, error)
 	ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error)
-	// Tidying up.
 	// Those whose job may have got lost. One that waits in the queue is found by the queue itself.
 	ListLostUploads(ctx context.Context) ([]uuid.UUID, error)
 	// Returns the soft-delete-filtered users who belong to a group, ordered
@@ -255,6 +257,7 @@ type Querier interface {
 	ListNotificationPreferences(ctx context.Context, userID uuid.UUID) ([]ListNotificationPreferencesRow, error)
 	// The latest change first (NOT-6), from the one behind the cursor on.
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
+	ListOpenListeningChecks(ctx context.Context, reciterID uuid.UUID) ([]ListOpenListeningChecksRow, error)
 	// What the question whether this is the right text is answered with.
 	ListOtherTextVersions(ctx context.Context, arg ListOtherTextVersionsParams) ([]ListOtherTextVersionsRow, error)
 	// What was read.
@@ -276,6 +279,7 @@ type Querier interface {
 	ListSegments(ctx context.Context, arg ListSegmentsParams) ([]Segment, error)
 	// One line for each sign-in, for the export (PRV-2). Never a hash.
 	ListSessionsOfUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsOfUserRow, error)
+	ListSigners(ctx context.Context, reciterID uuid.UUID) ([]string, error)
 	// Sources.
 	ListSources(ctx context.Context, arg ListSourcesParams) ([]ListSourcesRow, error)
 	// Its own and that of its Edition: a purge of either takes its files.
@@ -292,11 +296,13 @@ type Querier interface {
 	// other Surahs were then judged with the publisher's page at hand.
 	ListSurahsComparedBefore(ctx context.Context, arg ListSurahsComparedBeforeParams) ([]ListSurahsComparedBeforeRow, error)
 	ListSurahsListenedTo(ctx context.Context, arg ListSurahsListenedToParams) ([]int16, error)
+	ListTakeKeys(ctx context.Context, reciterID uuid.UUID) ([]string, error)
 	// The texts of the Editions. The module catalog owns them.
 	ListTextVersions(ctx context.Context, arg ListTextVersionsParams) ([]ListTextVersionsRow, error)
-	// Every version of the Edition that was not refused, the one released first at the top, with
-	// one fingerprint over all that this Reciter reads in the Surah, or NULL while it has none.
-	// For one who reads the notes, they count too.
+	// Every version of the Edition that anybody can name, the one released first at the top, with
+	// one fingerprint over all that this Reciter reads in the Surah. One that was refused stays
+	// in: it was released, and here it cannot be compared. Only when the same version was
+	// imported again does the other row count. A refused file that says no version is nothing.
 	ListTextsForRecording(ctx context.Context, arg ListTextsForRecordingParams) ([]ListTextsForRecordingRow, error)
 	ListTextsToCheck(ctx context.Context) ([]uuid.UUID, error)
 	// Translators.
@@ -415,6 +421,7 @@ type Querier interface {
 	UpsertGroup(ctx context.Context, arg UpsertGroupParams) (Group, error)
 	UpsertPermission(ctx context.Context, arg UpsertPermissionParams) (Permission, error)
 	WasNoticedToday(ctx context.Context, action string) (bool, error)
+	WithdrawConfirmationsOfReciter(ctx context.Context, arg WithdrawConfirmationsOfReciterParams) (int64, error)
 	WithdrawConfirmationsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	WithdrawListeningCheck(ctx context.Context, arg WithdrawListeningCheckParams) (ListeningCheck, error)
 	WithdrawPermissionRecord(ctx context.Context, arg WithdrawPermissionRecordParams) (PermissionRecord, error)

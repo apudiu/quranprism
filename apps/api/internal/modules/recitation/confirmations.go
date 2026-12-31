@@ -95,7 +95,7 @@ func takeKind(file string) (ending, contentType string, err error) {
 
 // CreateVoiceConfirmationRequest writes down that the voice is human.
 type CreateVoiceConfirmationRequest struct {
-	ConfirmedBy  string   `json:"confirmed_by" maxLength:"200" doc:"Who confirmed it for the publisher, by name. For what was recorded for us: the narrator, who signed."`
+	ConfirmedBy  string   `json:"confirmed_by" maxLength:"200" doc:"Who confirmed it for the publisher, by name. For what was recorded for us: the narrator, who signed, by the name of the Reciter. Whoever stands here cannot be the one who listened."`
 	ConfirmedOn  string   `json:"confirmed_on" format:"date"`
 	Document     string   `json:"document" maxLength:"80" doc:"The letter, or the statement that the narrator signed, as upload-permission-document called it for the Source of this Reciter."`
 	DocumentName string   `json:"document_name" maxLength:"200" example:"Letter of 2026-12-01.pdf"`
@@ -166,8 +166,11 @@ func (s *Service) ConfirmVoice(ctx context.Context, who audit.Actor, reciter uui
 		ReciterID: reciter, Commissioned: r.Commissioned, DocumentName: staff.FileName(req.DocumentName), TakeKeys: []string{}, CreatedBy: staff.ActorID(who),
 	}
 	staff.Put(&p.ConfirmedBy, &req.ConfirmedBy)
-	if p.ConfirmedOn, err = staff.PastDay("confirmed_on", req.ConfirmedOn); err != nil {
+	if p.ConfirmedOn, err = pastDay("confirmed_on", req.ConfirmedOn, 2000); err != nil {
 		return VoiceConfirmationView{}, err
+	}
+	if !signs(r, p.ConfirmedBy) {
+		return VoiceConfirmationView{}, errSignedByAnother
 	}
 	doc, err := s.catalog.Document(ctx, r.SourceID, req.Document)
 	if err != nil {
@@ -179,24 +182,36 @@ func (s *Service) ConfirmVoice(ctx context.Context, who audit.Actor, reciter uui
 			return VoiceConfirmationView{}, errTakeMissing
 		}
 		key := takeKey(reciter, name) // the Reciter is part of it, so nobody takes those of another
-		if _, err := s.files.Head(ctx, storage.Private, key); errors.Is(err, storage.ErrNotFound) {
-			return VoiceConfirmationView{}, errTakeMissing
-		} else if err != nil {
-			return VoiceConfirmationView{}, staff.StoreError(err)
-		}
 		p.TakeKeys = append(p.TakeKeys, key)
 	}
 	var id uuid.UUID
 	err = s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
-		if _, err := lockReciter(ctx, tx, reciter, catalog.OpenSources); err != nil {
+		now, err := lockReciter(ctx, tx, reciter, catalog.OpenSources)
+		if err != nil {
 			return nil, err
+		}
+		if !signs(now, p.ConfirmedBy) { // renamed since
+			return nil, errSignedByAnother
+		}
+		// Under the lock, or TidyUp could take a sample between the look and the row.
+		for _, key := range p.TakeKeys {
+			if _, err := s.files.Head(ctx, storage.Private, key); errors.Is(err, storage.ErrNotFound) {
+				return nil, errTakeMissing
+			} else if err != nil {
+				return nil, staff.StoreError(err)
+			}
 		}
 		row, err := tx.CreateVoiceConfirmation(ctx, p)
 		if err != nil {
 			return nil, err
 		}
 		id = row.ID
-		return staff.Changed("voice_confirmation.create", "voice_confirmation", id, nil, row)
+		c, err := staff.Changed("voice_confirmation.create", "voice_confirmation", id, nil, row)
+		if err != nil {
+			return nil, err
+		}
+		c.Changes["listening_checks_ended"], err = endOwnChecks(ctx, tx, now)
+		return c, err
 	})
 	if err != nil {
 		return VoiceConfirmationView{}, err

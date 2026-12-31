@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
+
+// takesWait is how long an uploaded sample may wait for its confirmation.
+const takesWait = 24 * time.Hour
 
 // TidyArgs is the job of every hour that looks after what others left behind.
 type TidyArgs struct{}
@@ -33,7 +37,8 @@ func (w *tidyWorker) Work(ctx context.Context, _ *river.Job[TidyArgs]) error {
 func (w *tidyWorker) Timeout(*river.Job[TidyArgs]) time.Duration { return 30 * time.Minute }
 
 // TidyUp queues the job of every upload that waits for one, gives up what never arrived, and
-// deletes the files of what was refused or given up a day ago.
+// deletes the files of what was refused or given up a day ago, and samples that no
+// confirmation named within a day.
 func (s *Service) TidyUp(ctx context.Context) error {
 	lost := db.InTx(ctx, s.pool, func(tx db.Tx) error {
 		ids, err := tx.ListLostUploads(ctx)
@@ -61,7 +66,40 @@ func (s *Service) TidyUp(ctx context.Context) error {
 			}
 		}
 	}
+	commissioned, err := s.q.ListCommissionedReciters(ctx)
+	failed = append(failed, err)
+	for _, id := range commissioned {
+		if err := s.letTakesGo(ctx, id); err != nil && !catalog.IsPurged(err) && !errors.Is(err, errReciterNotFound) {
+			failed = append(failed, fmt.Errorf("recitation: takes of the reciter %s: %w", id, err))
+		}
+	}
 	return errors.Join(failed...)
+}
+
+// letTakesGo deletes the samples that nobody named. The Sources are held, so that no
+// confirmation can name one at this moment.
+func (s *Service) letTakesGo(ctx context.Context, reciter uuid.UUID) error {
+	return db.InTx(ctx, s.pool, func(tx db.Tx) error {
+		if _, err := lockReciter(ctx, tx, reciter, catalog.OpenSources); err != nil {
+			return err
+		}
+		named, err := tx.ListTakeKeys(ctx, reciter)
+		if err != nil {
+			return err
+		}
+		for take, err := range s.files.List(ctx, storage.Private, catalog.RawTakes(reciter)) {
+			if err != nil {
+				return err
+			}
+			if time.Since(take.Modified) < takesWait || slices.Contains(named, take.Key) {
+				continue
+			}
+			if err := s.files.Delete(ctx, storage.Private, take.Key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // letFilesGo deletes some files of one Reciter that nothing needs any more, while its Sources

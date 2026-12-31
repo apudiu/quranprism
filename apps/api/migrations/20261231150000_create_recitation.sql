@@ -24,6 +24,7 @@ CREATE TABLE reciters (
     -- From the first Surah that is published on, what is read cannot change any more. The
     -- slice that publishes sets it.
     reading_fixed_at TIMESTAMPTZ,
+    read_since       TIMESTAMPTZ NOT NULL DEFAULT NOW(), -- in this way; kept by the trigger
     state           TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'demo', 'published', 'disabled')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -86,6 +87,7 @@ CREATE TABLE audio_uploads (
 CREATE INDEX idx_audio_uploads_place ON audio_uploads (reciter_id, surah_id, ayah_from);
 CREATE INDEX idx_audio_uploads_file ON audio_uploads (reciter_id, sha256);
 CREATE INDEX idx_audio_uploads_text ON audio_uploads (text_version_id);
+CREATE INDEX idx_audio_uploads_created_by ON audio_uploads (created_by) WHERE created_by IS NOT NULL; -- for whoever leaves
 CREATE INDEX idx_audio_uploads_open ON audio_uploads (created_at) WHERE state IN ('storing', 'waiting');
 
 -- What there is to listen to (REC-4). Written once, by the job that has measured the file.
@@ -176,7 +178,7 @@ CREATE TABLE listening_checks (
     files_sha256        TEXT NOT NULL,
     created_by          UUID REFERENCES users (id) ON DELETE SET NULL,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    ended_at            TIMESTAMPTZ, -- by another file, or another way of reading
+    ended_at            TIMESTAMPTZ, -- by another file, another way of reading, or a narrator of that name
     withdrawn_at        TIMESTAMPTZ,
     withdrawn_reason    TEXT NOT NULL DEFAULT '',
     withdrawn_by        UUID REFERENCES users (id) ON DELETE SET NULL,
@@ -185,10 +187,23 @@ CREATE TABLE listening_checks (
 CREATE INDEX idx_listening_checks_place ON listening_checks (reciter_id, surah_id);
 CREATE INDEX idx_listening_checks_text ON listening_checks (text_version_id);
 
+-- The fingerprint of nothing: a passage with only added words, for a voice that leaves them out.
+CREATE FUNCTION is_read(p_text_sha256 TEXT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT p_text_sha256 <> encode(sha256(''::BYTEA), 'hex')
+$$;
+
+-- What somebody reads who also reads the notes (S87): the fingerprint of the words, a NUL and
+-- the notes as received. Where there is no note, or nothing is read, that of the words stays.
+CREATE FUNCTION with_notes_sha256(p_text_sha256 TEXT, p_notes_raw TEXT) RETURNS TEXT LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN p_notes_raw = '' OR NOT is_read(p_text_sha256) THEN p_text_sha256
+        ELSE encode(sha256(convert_to(p_text_sha256, 'UTF8') || '\x00'::BYTEA || convert_to(p_notes_raw, 'UTF8')), 'hex') END
+$$;
+
 -- What one file has to cover, each: the passages of a text in a Surah with the fingerprint of
 -- what this Reciter reads there. **The one place that says which fingerprint that is**
 -- (contracts 4). For Arabic the version is NULL. Ayah 0 is the Bismillah: for Arabic the
 -- Surah's own, for a translation its passage 1:1 if it stands alone there, and none in 1 and 9.
+-- The last two are apart so that each finds its segments by their key.
 CREATE FUNCTION reciter_passages(p_reciter UUID, p_version UUID, p_surah SMALLINT)
 RETURNS TABLE (ayah_from SMALLINT, ayah_to SMALLINT, text_sha256 TEXT) LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT a.number, a.number, a.sha256
@@ -199,20 +214,19 @@ RETURNS TABLE (ayah_from SMALLINT, ayah_to SMALLINT, text_sha256 TEXT) LANGUAGE 
     FROM reciters r JOIN surahs s ON s.id = p_surah
     WHERE r.id = p_reciter AND r.edition_id IS NULL AND p_version IS NULL AND s.bismillah IS NOT NULL
     UNION ALL
-    SELECT CASE WHEN w.is_bismillah THEN 0::SMALLINT ELSE g.ayah_from END, CASE WHEN w.is_bismillah THEN 0::SMALLINT ELSE g.ayah_to END,
-        CASE WHEN r.reads_added THEN g.spoken_sha256 ELSE g.spoken_without_added_sha256 END
+    SELECT g.ayah_from, g.ayah_to, with_notes_sha256(CASE WHEN r.reads_added THEN g.spoken_sha256 ELSE g.spoken_without_added_sha256 END,
+        CASE WHEN r.reads_notes THEN g.notes_raw ELSE '' END)
     FROM reciters r
     JOIN text_versions v ON v.id = p_version AND v.edition_id = r.edition_id AND v.passed_at IS NOT NULL AND v.state <> 'refused'
-    CROSS JOIN (VALUES (FALSE), (TRUE)) w (is_bismillah)
-    JOIN segments g ON g.text_version_id = v.id
-        AND CASE WHEN w.is_bismillah THEN p_surah NOT IN (1, 9) AND r.reads_bismillah AND g.surah_id = 1 AND g.ayah_from = 1 AND g.ayah_to = 1
-            ELSE g.surah_id = p_surah END
+    JOIN segments g ON g.text_version_id = v.id AND g.surah_id = p_surah
     WHERE r.id = p_reciter
-$$;
-
--- The fingerprint of nothing: a passage with only added words, for a voice that leaves them out.
-CREATE FUNCTION is_read(p_text_sha256 TEXT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT p_text_sha256 <> encode(sha256(''::BYTEA), 'hex')
+    UNION ALL
+    SELECT 0::SMALLINT, 0::SMALLINT, with_notes_sha256(CASE WHEN r.reads_added THEN g.spoken_sha256 ELSE g.spoken_without_added_sha256 END,
+        CASE WHEN r.reads_notes THEN g.notes_raw ELSE '' END)
+    FROM reciters r
+    JOIN text_versions v ON v.id = p_version AND v.edition_id = r.edition_id AND v.passed_at IS NOT NULL AND v.state <> 'refused'
+    JOIN segments g ON g.text_version_id = v.id AND g.surah_id = 1 AND g.ayah_from = 1 AND g.ayah_to = 1
+    WHERE r.id = p_reciter AND r.reads_bismillah AND p_surah NOT IN (1, 9)
 $$;
 
 -- One fingerprint over all current files of a Surah for a text, or NULL while one is missing.
@@ -241,11 +255,24 @@ CREATE FUNCTION is_reciter_purged_now(p_reciter UUID) RETURNS BOOLEAN LANGUAGE s
         AND s.state IN ('refused', 'withdrawn') AND p_reciter IN (SELECT reciters_of_source(s.id)))
 $$;
 
+-- Whether some Surah of a Reciter has all its files, for whichever text.
+CREATE FUNCTION has_whole_surah(p_reciter UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (SELECT FROM (SELECT DISTINCT surah_id FROM audio_files WHERE reciter_id = p_reciter AND is_current) f
+        CROSS JOIN (SELECT v.id FROM reciters r LEFT JOIN text_versions v ON v.edition_id = r.edition_id WHERE r.id = p_reciter) t
+        WHERE surah_files_sha256(p_reciter, t.id, f.surah_id) IS NOT NULL)
+$$;
+
 CREATE FUNCTION keep_reciter() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     is_arabic BOOLEAN;
 BEGIN
-    IF TG_OP = 'INSERT' THEN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'a Reciter is disabled and not deleted' USING ERRCODE = 'integrity_constraint_violation';
+    ELSIF TG_OP = 'INSERT' THEN
+        IF NEW.state <> 'draft' OR NEW.reading_fixed_at IS NOT NULL THEN
+            RAISE EXCEPTION 'a Reciter begins as a draft' USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+        NEW.read_since := NOW();
         SELECT tag = 'ar' INTO is_arabic FROM languages WHERE id = NEW.language_id;
         IF is_arabic AND NEW.edition_id IS NOT NULL THEN
             RAISE EXCEPTION 'Arabic is recited, and has no Edition' USING ERRCODE = 'check_violation', CONSTRAINT = 'reciters_arabic_has_no_edition';
@@ -261,6 +288,15 @@ BEGIN
         OR (OLD.reading_fixed_at IS NOT NULL AND NEW.reading_fixed_at IS DISTINCT FROM OLD.reading_fixed_at) THEN
         RAISE EXCEPTION 'what a Reciter is never changes' USING ERRCODE = 'integrity_constraint_violation';
     END IF;
+    NEW.read_since := OLD.read_since;
+    -- Whether all else that publishing needs is there, the program looks at (REC-8).
+    IF OLD.state <> NEW.state AND (OLD.state = 'disabled' AND NEW.state <> 'draft' OR NEW.state = 'published' AND (NEW.reading_fixed_at IS NULL
+            OR NOT EXISTS (SELECT FROM voice_confirmations WHERE reciter_id = NEW.id AND withdrawn_at IS NULL))) THEN
+        RAISE EXCEPTION 'a Reciter does not go from % to % like this', OLD.state, NEW.state USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF OLD.reading_fixed_at IS NULL AND NEW.reading_fixed_at IS NOT NULL AND NOT has_whole_surah(NEW.id) THEN
+        RAISE EXCEPTION 'no Surah of this Reciter is whole, so none was published' USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
     IF (OLD.reads_added, OLD.reads_notes, OLD.reads_bismillah) IS DISTINCT FROM (NEW.reads_added, NEW.reads_notes, NEW.reads_bismillah) THEN
         IF OLD.reading_fixed_at IS NOT NULL THEN
             RAISE EXCEPTION 'a Surah of this Reciter was published' USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'reciters_reading_is_fixed';
@@ -270,9 +306,22 @@ BEGIN
             OR EXISTS (SELECT FROM audio_uploads WHERE reciter_id = NEW.id AND state IN ('storing', 'waiting', 'measured')) THEN
             RAISE EXCEPTION 'this Reciter has files that were read in another way' USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'reciters_reading_has_files';
         END IF;
+        NEW.read_since := NOW();
     END IF;
     RETURN NEW;
 END
+$$;
+
+-- What a program has measured of a file. It names the file, too, so that no measure gets to another one.
+CREATE FUNCTION is_measure(p JSONB, p_sha256 TEXT, p_bytes BIGINT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE((SELECT m.sha256 = p_sha256 AND m.bytes = p_bytes AND m.duration_ms > 0 AND m.bit_rate BETWEEN 1000 AND 400000 AND m.sample_rate BETWEEN 8000 AND 48000
+            AND m.channels IN (1, 2) AND LEAST(m.silence_start_ms, m.silence_end_ms, m.silence_inside_ms, m.full_scale_samples, m.tag_bytes, m.stray_bytes) >= 0
+            AND GREATEST(m.silence_start_ms, m.silence_end_ms, m.silence_inside_ms) <= m.duration_ms AND m.tag_bytes + m.stray_bytes < m.bytes
+            AND num_nulls(m.loudness_lufs, m.true_peak_db, m.noise_db, m.abrupt_end, m.findings, m.silence_start_ms, m.silence_end_ms, m.silence_inside_ms,
+                m.full_scale_samples, m.tag_bytes, m.stray_bytes) = 0
+        FROM jsonb_to_record(p) AS m (sha256 TEXT, bytes BIGINT, duration_ms BIGINT, bit_rate INTEGER, sample_rate INTEGER, channels INTEGER, silence_start_ms BIGINT,
+            silence_end_ms BIGINT, silence_inside_ms BIGINT, full_scale_samples BIGINT, tag_bytes BIGINT, stray_bytes BIGINT, loudness_lufs DOUBLE PRECISION,
+            true_peak_db DOUBLE PRECISION, noise_db DOUBLE PRECISION, abrupt_end BOOLEAN, findings TEXT[])), FALSE)
 $$;
 
 CREATE FUNCTION keep_audio_upload() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -287,7 +336,7 @@ BEGIN
     END IF;
     IF TG_OP = 'INSERT' THEN
         SELECT * INTO r FROM reciters WHERE id = NEW.reciter_id;
-        IF NEW.state <> 'storing' OR r.kind <> 'hosted' OR r.state = 'disabled' OR (NEW.evidence = 'own_recording' AND NOT r.commissioned) THEN
+        IF NEW.state <> 'storing' OR NEW.measures IS NOT NULL OR r.kind <> 'hosted' OR r.state = 'disabled' OR (NEW.evidence = 'own_recording' AND NOT r.commissioned) THEN
             RAISE EXCEPTION 'this Reciter takes no such upload' USING ERRCODE = 'integrity_constraint_violation';
         END IF;
         IF NOT is_read(NEW.text_sha256) OR NOT EXISTS (SELECT FROM reciter_passages(NEW.reciter_id, NEW.text_version_id, NEW.surah_id) p
@@ -302,7 +351,7 @@ BEGIN
         IS DISTINCT FROM (NEW.id, NEW.number, NEW.batch_id, NEW.reciter_id, NEW.surah_id, NEW.ayah_from, NEW.ayah_to, NEW.object_key, NEW.bytes, NEW.sha256,
             NEW.text_version_id, NEW.evidence, NEW.evidence_note, NEW.recorded_on, NEW.text_sha256, NEW.created_at)
         OR (NEW.created_by IS NOT NULL AND NEW.created_by IS DISTINCT FROM OLD.created_by)
-        OR (OLD.measures IS DISTINCT FROM NEW.measures AND (OLD.state, NEW.state) <> ('waiting', 'measured'))
+        OR (OLD.measures IS DISTINCT FROM NEW.measures AND ((OLD.state, NEW.state) <> ('waiting', 'measured') OR NOT is_measure(NEW.measures, NEW.sha256, NEW.bytes)))
         OR (OLD.finished_at IS NOT NULL AND (OLD.finished_at, OLD.problem_code, OLD.problem) IS DISTINCT FROM (NEW.finished_at, NEW.problem_code, NEW.problem))
         OR (OLD.let_go_at IS NOT NULL AND NEW.let_go_at IS DISTINCT FROM OLD.let_go_at) THEN
         RAISE EXCEPTION 'what an upload is never changes' USING ERRCODE = 'integrity_constraint_violation';
@@ -332,17 +381,20 @@ BEGIN
             RETURN OLD;
         END IF;
     ELSIF TG_OP = 'UPDATE' THEN
-        IF OLD.is_current AND NOT NEW.is_current THEN
+        IF OLD.is_current AND NOT NEW.is_current AND NEW.superseded_at = NOW() THEN
             OLD.is_current := FALSE;
             OLD.superseded_at := NEW.superseded_at;
         END IF;
         IF NEW IS NOT DISTINCT FROM OLD THEN
             RETURN NEW;
         END IF;
+    ELSIF NEW.superseded_at <> NOW() THEN
+        NULL;
     ELSIF NEW.kind = 'hosted' THEN
         SELECT * INTO u FROM audio_uploads WHERE id = NEW.upload_id;
         IF u.state = 'measured' AND (NEW.reciter_id, NEW.surah_id, NEW.ayah_from, NEW.ayah_to, NEW.object_key, NEW.sha256, NEW.bytes, NEW.text_version_id, NEW.evidence, NEW.evidence_note, NEW.text_sha256)
-            IS NOT DISTINCT FROM (u.reciter_id, u.surah_id, u.ayah_from, u.ayah_to, u.object_key, u.sha256, u.bytes, u.text_version_id, u.evidence, u.evidence_note, u.text_sha256) THEN
+            IS NOT DISTINCT FROM (u.reciter_id, u.surah_id, u.ayah_from, u.ayah_to, u.object_key, u.sha256, u.bytes, u.text_version_id, u.evidence, u.evidence_note, u.text_sha256)
+            AND to_jsonb(NEW) @> u.measures AND to_jsonb(NEW.findings) = u.measures -> 'findings' THEN
             RETURN NEW;
         END IF;
     ELSIF EXISTS (SELECT FROM reciter_passages(NEW.reciter_id, NEW.text_version_id, NEW.surah_id) p
@@ -350,6 +402,19 @@ BEGIN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION '% of an audio file is refused: it is what was uploaded, and never changes', TG_OP USING ERRCODE = 'integrity_constraint_violation';
+END
+$$;
+
+-- At the end of the transaction: a file only steps back for another one at its place, or since
+-- its Reciter reads in another way from this very moment on.
+CREATE FUNCTION fill_the_place() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT FROM audio_files f WHERE f.is_current
+            AND (f.reciter_id, f.surah_id, f.ayah_from, f.ayah_to, f.text_sha256) = (NEW.reciter_id, NEW.surah_id, NEW.ayah_from, NEW.ayah_to, NEW.text_sha256))
+        OR EXISTS (SELECT FROM reciters r WHERE r.id = NEW.reciter_id AND r.read_since = NEW.superseded_at) THEN
+        RETURN NULL;
+    END IF;
+    RAISE EXCEPTION 'nothing takes the place of the file for %:%-%', NEW.surah_id, NEW.ayah_from, NEW.ayah_to USING ERRCODE = 'integrity_constraint_violation';
 END
 $$;
 
@@ -382,10 +447,13 @@ END
 $$;
 -- +goose StatementEnd
 
-CREATE TRIGGER reciters_keep_what_they_are BEFORE INSERT OR UPDATE ON reciters FOR EACH ROW EXECUTE FUNCTION keep_reciter();
+CREATE TRIGGER reciters_keep_what_they_are BEFORE INSERT OR UPDATE OR DELETE ON reciters FOR EACH ROW EXECUTE FUNCTION keep_reciter();
+CREATE TRIGGER reciters_are_not_emptied BEFORE TRUNCATE ON reciters FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER audio_uploads_keep_what_they_are BEFORE INSERT OR UPDATE OR DELETE ON audio_uploads FOR EACH ROW EXECUTE FUNCTION keep_audio_upload();
 CREATE TRIGGER audio_uploads_are_not_emptied BEFORE TRUNCATE ON audio_uploads FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER audio_files_are_only_added BEFORE INSERT OR UPDATE OR DELETE ON audio_files FOR EACH ROW EXECUTE FUNCTION keep_audio_file();
+CREATE CONSTRAINT TRIGGER audio_files_leave_no_place_empty AFTER UPDATE ON audio_files DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (OLD.is_current AND NOT NEW.is_current) EXECUTE FUNCTION fill_the_place();
 CREATE TRIGGER audio_files_are_not_emptied BEFORE TRUNCATE ON audio_files FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER voice_confirmations_are_only_added BEFORE UPDATE OR DELETE ON voice_confirmations FOR EACH ROW EXECUTE FUNCTION refuse_change_of_permission();
 CREATE TRIGGER voice_confirmations_are_not_emptied BEFORE TRUNCATE ON voice_confirmations FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
@@ -453,11 +521,15 @@ ALTER TABLE country_blocks DROP CONSTRAINT country_blocks_reciter_id_fkey;
 DROP VIEW listening_check_list;
 DROP TABLE listening_checks, voice_confirmations, audio_files, audio_uploads, reciters;
 DROP FUNCTION keep_listening_check();
+DROP FUNCTION fill_the_place();
 DROP FUNCTION keep_audio_file();
 DROP FUNCTION keep_audio_upload();
+DROP FUNCTION is_measure(JSONB, TEXT, BIGINT);
 DROP FUNCTION keep_reciter();
+DROP FUNCTION has_whole_surah(UUID);
 DROP FUNCTION is_reciter_purged_now(UUID);
 DROP FUNCTION reciters_of_source(UUID);
 DROP FUNCTION surah_files_sha256(UUID, UUID, SMALLINT);
-DROP FUNCTION is_read(TEXT);
 DROP FUNCTION reciter_passages(UUID, UUID, SMALLINT);
+DROP FUNCTION with_notes_sha256(TEXT, TEXT);
+DROP FUNCTION is_read(TEXT);

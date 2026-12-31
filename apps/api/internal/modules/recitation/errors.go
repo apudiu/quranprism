@@ -38,9 +38,11 @@ var (
 	errTakeMissing  = httperr.InvalidAs("take_missing", "takes", "there is no such raw take of this Reciter: upload it first")
 	errNotRecorded  = httperr.New(http.StatusConflict, "not_our_recording", "raw takes are for what was recorded for us")
 
-	errNotWhole     = httperr.New(http.StatusConflict, "surah_not_whole", "there is not a file for every passage of this Surah yet")
-	errFilesChanged = httperr.New(http.StatusConflict, "files_changed", "the files of this Surah are not those that you were shown: listen to the new ones, too")
-	errOwnVoice     = httperr.InvalidAs("listened_by_narrator", "listened_by", "the one who listens is somebody else than the narrator")
+	errNotWhole        = httperr.New(http.StatusConflict, "surah_not_whole", "there is not a file for every passage of this Surah yet")
+	errFilesChanged    = httperr.New(http.StatusConflict, "files_changed", "the files of this Surah are not those that you were shown: listen to the new ones, too")
+	errOwnVoice        = httperr.InvalidAs("listened_by_narrator", "listened_by", "the one who listens is somebody else than the narrator, and than who signed for the voice")
+	errSignedByAnother = httperr.InvalidAs("signed_by_another", "confirmed_by", "what was recorded for us is signed by the narrator, by the name that the Reciter has here")
+	errTooMany         = httperr.InvalidAs("reciter_or_batch_missing", "reciter_id", "say of which Reciter, or of which upload: there are hundreds of thousands")
 )
 
 // byConstraint says in words what the database refuses. The rules themselves are in the

@@ -70,17 +70,17 @@ SELECT v.* FROM text_versions v WHERE v.edition_id = @edition_id AND v.passed_at
 ORDER BY v.released_at DESC, v.created_at DESC, v.id LIMIT 1;
 
 -- name: ListTextsForRecording :many
--- Every version of the Edition that was not refused, the one released first at the top, with
--- one fingerprint over all that this Reciter reads in the Surah, or NULL while it has none.
--- For one who reads the notes, they count too.
-SELECT v.id, v.version, v.released_at, (v.passed_at IS NOT NULL)::BOOLEAN AS has_passed, (COALESCE((
-        SELECT encode(sha256(convert_to(string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex')
-        FROM reciter_passages(r.id, v.id, @surah_id) p), '') || COALESCE((
-        SELECT encode(sha256(convert_to(string_agg(g.ayah_from || ' ' || g.notes_raw, E'\x01' ORDER BY g.ayah_from), 'UTF8')), 'hex')
-        FROM segments g WHERE r.reads_notes AND g.text_version_id = v.id AND g.surah_id = @surah_id), ''))::TEXT AS words_sha256
+-- Every version of the Edition that anybody can name, the one released first at the top, with
+-- one fingerprint over all that this Reciter reads in the Surah. One that was refused stays
+-- in: it was released, and here it cannot be compared. Only when the same version was
+-- imported again does the other row count. A refused file that says no version is nothing.
+SELECT v.id, v.version, v.released_at, (v.passed_at IS NOT NULL AND v.state <> 'refused')::BOOLEAN AS has_passed, (v.state = 'refused')::BOOLEAN AS is_refused,
+    COALESCE((SELECT encode(sha256(convert_to(string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex')
+        FROM reciter_passages(r.id, v.id, @surah_id) p), '')::TEXT AS words_sha256
 FROM reciters r JOIN text_versions v ON v.edition_id = r.edition_id
-WHERE r.id = @reciter_id AND v.state <> 'refused'
-ORDER BY v.released_at NULLS LAST, v.created_at, v.id;
+WHERE r.id = @reciter_id AND NOT (v.state = 'refused' AND (v.version = ''
+    OR EXISTS (SELECT FROM text_versions o WHERE o.edition_id = v.edition_id AND o.version = v.version AND o.state <> 'refused')))
+ORDER BY v.released_at NULLS LAST, v.version, v.id;
 
 -- Uploads.
 
@@ -156,13 +156,19 @@ UPDATE audio_uploads SET state = 'accepted', finished_at = NOW() WHERE batch_id 
 
 -- Tidying up.
 
+-- name: ListCommissionedReciters :many
+SELECT id FROM reciters WHERE commissioned ORDER BY id;
+
+-- name: ListTakeKeys :many
+SELECT DISTINCT unnest(take_keys)::TEXT FROM voice_confirmations WHERE reciter_id = @reciter_id;
+
 -- name: ListLostUploads :many
 -- Those whose job may have got lost. One that waits in the queue is found by the queue itself.
 SELECT id FROM audio_uploads WHERE state = 'waiting' AND created_at < NOW() - INTERVAL '1 hour' ORDER BY number;
 
 -- name: DiscardAbandoned :execrows
 -- Whoever sent these never got an answer: the program ended before their files were stored.
-UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing' AND created_at < NOW() - INTERVAL '1 day';
+UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing' AND created_at < NOW() - INTERVAL '1 hour';
 
 -- name: ListRecitersToTidy :many
 SELECT DISTINCT reciter_id FROM audio_uploads WHERE let_go_at IS NULL AND finished_at < NOW() - INTERVAL '1 day' AND state IN ('refused', 'discarded') ORDER BY 1;
@@ -243,6 +249,13 @@ UPDATE voice_confirmations SET withdrawn_at = NOW(), withdrawn_reason = @reason,
 WHERE id = @id AND withdrawn_at IS NULL
 RETURNING *;
 
+-- name: ListSigners :many
+SELECT confirmed_by FROM voice_confirmations WHERE reciter_id = @reciter_id AND withdrawn_at IS NULL;
+
+-- name: WithdrawConfirmationsOfReciter :execrows
+UPDATE voice_confirmations SET withdrawn_at = NOW(), withdrawn_reason = @reason, withdrawn_by = sqlc.narg(withdrawn_by)
+WHERE reciter_id = @reciter_id AND withdrawn_at IS NULL;
+
 -- Listening checks.
 
 -- name: ListListeningChecks :many
@@ -264,6 +277,12 @@ WHERE reciter_id = @reciter_id AND text_version_id IS NOT DISTINCT FROM sqlc.nar
 INSERT INTO listening_checks (reciter_id, surah_id, text_version_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256, created_by)
 VALUES (@reciter_id, @surah_id, sqlc.narg(text_version_id), @listened_by, @is_not_the_narrator, @listened_to_all, @files_sha256, sqlc.narg(created_by))
 RETURNING *;
+
+-- name: ListOpenListeningChecks :many
+SELECT id, listened_by FROM listening_checks WHERE reciter_id = @reciter_id AND ended_at IS NULL AND withdrawn_at IS NULL;
+
+-- name: EndTheseListeningChecks :exec
+UPDATE listening_checks SET ended_at = NOW() WHERE id = ANY (@ids::UUID[]) AND ended_at IS NULL;
 
 -- name: GetListeningCheck :one
 SELECT * FROM listening_checks WHERE id = @id;

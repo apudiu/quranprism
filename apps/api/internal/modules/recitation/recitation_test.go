@@ -272,7 +272,18 @@ func TestTheSameWordsSinceTheRecording(t *testing.T) {
 	one, two, three := row("1", "2020-01-01", "a"), row("2", "2022-01-01", "b"), row("3", "2024-01-01", "b")
 	unfinished := row("4", "", "")
 	unfinished.HasPassed = false
+	begun := unfinished
+	begun.Version = ""
+	refusedOne := two // it was released, and somebody here refused it
+	refusedOne.HasPassed, refusedOne.IsRefused, refusedOne.WordsSha256 = false, true, ""
+	refusedOld := row("0", "2018-01-01", "")
+	refusedOld.HasPassed, refusedOld.IsRefused = false, true
+	// Two of one day: nobody knows which came first.
+	sameDay, sameDayOther := row("3.1", "2024-01-01", "b"), row("3.1", "2024-01-01", "c")
+	joined := row("4", "2025-01-01", "b, but 2 and 3 joined")
 	all := []sqlcdb.ListTextsForRecordingRow{one, two, three}
+	texts := func(t ...sqlcdb.ListTextsForRecordingRow) []sqlcdb.ListTextsForRecordingRow { return t }
+	most := []string{"1", "2", "3"}
 	since := []string{"2", " 3 "}
 	for name, c := range map[string]struct {
 		texts    []sqlcdb.ListTextsForRecordingRow
@@ -286,7 +297,23 @@ func TestTheSameWordsSinceTheRecording(t *testing.T) {
 		"another one in force":          {all, "2021-05-01", []string{"1", "2", "3"}, one.ID, "words_changed"},
 		"recorded before the first":     {all, "2019-05-01", []string{"1", "2", "3"}, one.ID, "text_version_missing"},
 		"on the day of a release":       {all, "2022-01-01", []string{"1", "2", "3"}, one.ID, "words_changed"},
-		"on the day after a release":    {all, "2022-01-02", since, two.ID, "<nil>"},
+		"one day after a release":       {all, "2022-01-02", most, two.ID, "words_changed"}, // somewhere it is still the day before
+		"one day after, the old unsaid": {all, "2022-01-02", since, two.ID, "text_version_not_named"},
+		"two days after a release":      {all, "2022-01-03", since, two.ID, "text_version_not_named"},
+		"three days after a release":    {all, "2022-01-04", since, two.ID, "<nil>"},
+		"refused, and in force then":    {texts(one, refusedOne, three), "2023-05-01", []string{"1", "3"}, one.ID, "text_version_missing"},
+		"refused, and released since":   {texts(one, refusedOne, three), "2021-05-01", []string{"1", "3"}, one.ID, "text_version_missing"},
+		"refused, and named":            {texts(one, refusedOne, three), "2021-05-01", most, one.ID, "text_version_missing"},
+		"refused, and long replaced":    {texts(refusedOld, one, two, three), "2023-05-01", since, two.ID, "<nil>"},
+		"refused, replaced, and named":  {texts(refusedOld, one, two, three), "2023-05-01", []string{"0", "2", "3"}, two.ID, "text_version_missing"},
+		"two of one day":                {texts(one, two, three, sameDay), "2024-06-01", []string{"3", "3.1"}, three.ID, "<nil>"},
+		"two of one day, turned round":  {texts(one, two, sameDay, three), "2024-06-01", []string{"3", "3.1"}, three.ID, "<nil>"},
+		"two of one day, one named":     {texts(one, two, sameDay, three), "2024-06-01", []string{"3"}, three.ID, "text_version_not_named"},
+		"two of one day that differ":    {texts(one, two, three, sameDayOther), "2024-06-01", []string{"3", "3.1"}, three.ID, "words_changed"},
+		"the same, turned round":        {texts(one, two, sameDayOther, three), "2024-06-01", []string{"3", "3.1"}, three.ID, "words_changed"},
+		"an older one of two of a day":  {texts(sameDayOther, three, joined), "2025-06-01", []string{"3", "4"}, joined.ID, "text_version_not_named"},
+		"joined otherwise":              {append(all[:3:3], joined), "2024-06-01", []string{"3", "4"}, three.ID, "words_changed"},
+		"an import that just began":     {append(all[:3:3], begun), "2023-05-01", since, two.ID, "text_version_missing"},
 		"the first one on its own day":  {all[:1], "2020-01-01", []string{"1"}, one.ID, "text_version_missing"},
 		"one that we do not have":       {all, "2023-05-01", []string{"2", "2.5", "3"}, two.ID, "text_version_missing"},
 		"one that is still imported":    {append(all[:3:3], unfinished), "2023-05-01", since, two.ID, "text_version_missing"},
@@ -298,6 +325,13 @@ func TestTheSameWordsSinceTheRecording(t *testing.T) {
 	} {
 		if got := said(sameSince(c.texts, released(c.day).Time, c.named, c.readFrom)); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+	for want, c := range map[string][]sqlcdb.ListTextsForRecordingRow{
+		`"2", which was refused here`: {one, refusedOne, three}, "whose import has just begun": append(all[:3:3], begun), `"4", whose import is not finished`: append(all[:3:3], unfinished),
+	} {
+		if err := sameSince(c, released("2021-05-01").Time, []string{"1", "3"}, one.ID); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("not told: %s, but %v", want, err)
 		}
 	}
 	err := sameSince(all, released("2023-05-01").Time, []string{strings.Repeat("x", 500)}, two.ID)
@@ -335,6 +369,19 @@ func TestTheNarratorDoesNotCheckThemselves(t *testing.T) {
 	for name, want := range map[string]bool{"Amina Example": true, "amina  example": true, " AMINA EXAMPLE ": true, "Amin Example": false, "": false} {
 		if sameName("Amina Example", name) != want {
 			t.Errorf("%q", name)
+		}
+	}
+	for a, b := range map[string]string{
+		"Amina Example": "Amina Example.", "A. Example": "A Example", "Amina\u200b Example": "\u202eAmina\u00a0Example", "Amina O'Example": "amina o’example",
+		"Amina-Maria Example": "AminaMaria Example", "José Example": "Jose\u0301 Example", "Straße": "STRASSE", "Ａｍｉｎａ": "amina", "\ufeffأمينة": "أمينة\ufe0f",
+	} {
+		if !sameName(a, b) {
+			t.Errorf("%q and %q are the same name", a, b)
+		}
+	}
+	for a, b := range map[string]string{"José": "Jose", "أمينة": "أمين", "আমিনা": "আমিন", "Amina 1": "Amina 2", "...": "...", "\u200b": ""} {
+		if sameName(a, b) {
+			t.Errorf("%q and %q are not the same name", a, b)
 		}
 	}
 }

@@ -228,7 +228,7 @@ const createReciter = `-- name: CreateReciter :one
 INSERT INTO reciters (slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
     $10, $11, $12, $13)
-RETURNING id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, state, created_at, updated_at
+RETURNING id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, read_since, state, created_at, updated_at
 `
 
 type CreateReciterParams struct {
@@ -280,6 +280,7 @@ func (q *Queries) CreateReciter(ctx context.Context, arg CreateReciterParams) (R
 		&i.ReadsNotes,
 		&i.ReadsBismillah,
 		&i.ReadingFixedAt,
+		&i.ReadSince,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -392,7 +393,7 @@ func (q *Queries) DisableRecitersOfSource(ctx context.Context, sourceID uuid.UUI
 }
 
 const discardAbandoned = `-- name: DiscardAbandoned :execrows
-UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing' AND created_at < NOW() - INTERVAL '1 day'
+UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing' AND created_at < NOW() - INTERVAL '1 hour'
 `
 
 // Whoever sent these never got an answer: the program ended before their files were stored.
@@ -443,6 +444,15 @@ func (q *Queries) EndListeningChecks(ctx context.Context, arg EndListeningChecks
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endTheseListeningChecks = `-- name: EndTheseListeningChecks :exec
+UPDATE listening_checks SET ended_at = NOW() WHERE id = ANY ($1::UUID[]) AND ended_at IS NULL
+`
+
+func (q *Queries) EndTheseListeningChecks(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, endTheseListeningChecks, ids)
+	return err
 }
 
 const forgetConfirmationStaff = `-- name: ForgetConfirmationStaff :exec
@@ -540,7 +550,7 @@ func (q *Queries) GetListeningCheck(ctx context.Context, id uuid.UUID) (Listenin
 }
 
 const getReciter = `-- name: GetReciter :one
-SELECT id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, state, created_at, updated_at FROM reciters WHERE id = $1
+SELECT id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, read_since, state, created_at, updated_at FROM reciters WHERE id = $1
 `
 
 func (q *Queries) GetReciter(ctx context.Context, id uuid.UUID) (Reciter, error) {
@@ -562,6 +572,7 @@ func (q *Queries) GetReciter(ctx context.Context, id uuid.UUID) (Reciter, error)
 		&i.ReadsNotes,
 		&i.ReadsBismillah,
 		&i.ReadingFixedAt,
+		&i.ReadSince,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -788,6 +799,32 @@ func (q *Queries) ListAudioUploads(ctx context.Context, arg ListAudioUploadsPara
 	return items, nil
 }
 
+const listCommissionedReciters = `-- name: ListCommissionedReciters :many
+
+SELECT id FROM reciters WHERE commissioned ORDER BY id
+`
+
+// Tidying up.
+func (q *Queries) ListCommissionedReciters(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listCommissionedReciters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFilesToLetGo = `-- name: ListFilesToLetGo :many
 SELECT u.object_key, (EXISTS (SELECT FROM audio_files f WHERE f.reciter_id = u.reciter_id AND f.sha256 = u.sha256)
     OR EXISTS (SELECT FROM audio_uploads o WHERE o.reciter_id = u.reciter_id AND o.sha256 = u.sha256 AND o.let_go_at IS NULL
@@ -900,11 +937,9 @@ func (q *Queries) ListListeningChecks(ctx context.Context, arg ListListeningChec
 }
 
 const listLostUploads = `-- name: ListLostUploads :many
-
 SELECT id FROM audio_uploads WHERE state = 'waiting' AND created_at < NOW() - INTERVAL '1 hour' ORDER BY number
 `
 
-// Tidying up.
 // Those whose job may have got lost. One that waits in the queue is found by the queue itself.
 func (q *Queries) ListLostUploads(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listLostUploads)
@@ -919,6 +954,35 @@ func (q *Queries) ListLostUploads(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenListeningChecks = `-- name: ListOpenListeningChecks :many
+SELECT id, listened_by FROM listening_checks WHERE reciter_id = $1 AND ended_at IS NULL AND withdrawn_at IS NULL
+`
+
+type ListOpenListeningChecksRow struct {
+	ID         uuid.UUID `json:"id"`
+	ListenedBy string    `json:"listened_by"`
+}
+
+func (q *Queries) ListOpenListeningChecks(ctx context.Context, reciterID uuid.UUID) ([]ListOpenListeningChecksRow, error) {
+	rows, err := q.db.Query(ctx, listOpenListeningChecks, reciterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenListeningChecksRow{}
+	for rows.Next() {
+		var i ListOpenListeningChecksRow
+		if err := rows.Scan(&i.ID, &i.ListenedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -973,7 +1037,7 @@ func (q *Queries) ListPassages(ctx context.Context, arg ListPassagesParams) ([]L
 
 const listReciters = `-- name: ListReciters :many
 
-SELECT r.id, r.slug, r.name, r.language_id, r.source_id, r.edition_id, r.kind, r.commissioned, r.style, r.riwayah, r.read_by_a_man, r.reads_added, r.reads_notes, r.reads_bismillah, r.reading_fixed_at, r.state, r.created_at, r.updated_at, l.tag AS language, s.slug AS source_slug, s.name AS source_name, e.title AS edition_title,
+SELECT r.id, r.slug, r.name, r.language_id, r.source_id, r.edition_id, r.kind, r.commissioned, r.style, r.riwayah, r.read_by_a_man, r.reads_added, r.reads_notes, r.reads_bismillah, r.reading_fixed_at, r.read_since, r.state, r.created_at, r.updated_at, l.tag AS language, s.slug AS source_slug, s.name AS source_name, e.title AS edition_title,
     EXISTS (SELECT FROM voice_confirmations v WHERE v.reciter_id = r.id AND v.withdrawn_at IS NULL)::BOOLEAN AS is_confirmed,
     COUNT(*) OVER () AS total
 FROM reciters r
@@ -1046,6 +1110,7 @@ func (q *Queries) ListReciters(ctx context.Context, arg ListRecitersParams) ([]L
 			&i.Reciter.ReadsNotes,
 			&i.Reciter.ReadsBismillah,
 			&i.Reciter.ReadingFixedAt,
+			&i.Reciter.ReadSince,
 			&i.Reciter.State,
 			&i.Reciter.CreatedAt,
 			&i.Reciter.UpdatedAt,
@@ -1178,6 +1243,30 @@ func (q *Queries) ListRecording(ctx context.Context, arg ListRecordingParams) ([
 	return items, nil
 }
 
+const listSigners = `-- name: ListSigners :many
+SELECT confirmed_by FROM voice_confirmations WHERE reciter_id = $1 AND withdrawn_at IS NULL
+`
+
+func (q *Queries) ListSigners(ctx context.Context, reciterID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSigners, reciterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var confirmed_by string
+		if err := rows.Scan(&confirmed_by); err != nil {
+			return nil, err
+		}
+		items = append(items, confirmed_by)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourcesOfReciter = `-- name: ListSourcesOfReciter :many
 SELECT r.source_id FROM reciters r WHERE r.id = $1
 UNION SELECT e.source_id FROM reciters r JOIN editions e ON e.id = r.edition_id WHERE r.id = $1
@@ -1234,15 +1323,38 @@ func (q *Queries) ListSurahsListenedTo(ctx context.Context, arg ListSurahsListen
 	return items, nil
 }
 
+const listTakeKeys = `-- name: ListTakeKeys :many
+SELECT DISTINCT unnest(take_keys)::TEXT FROM voice_confirmations WHERE reciter_id = $1
+`
+
+func (q *Queries) ListTakeKeys(ctx context.Context, reciterID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakeKeys, reciterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTextsForRecording = `-- name: ListTextsForRecording :many
-SELECT v.id, v.version, v.released_at, (v.passed_at IS NOT NULL)::BOOLEAN AS has_passed, (COALESCE((
-        SELECT encode(sha256(convert_to(string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex')
-        FROM reciter_passages(r.id, v.id, $1) p), '') || COALESCE((
-        SELECT encode(sha256(convert_to(string_agg(g.ayah_from || ' ' || g.notes_raw, E'\x01' ORDER BY g.ayah_from), 'UTF8')), 'hex')
-        FROM segments g WHERE r.reads_notes AND g.text_version_id = v.id AND g.surah_id = $1), ''))::TEXT AS words_sha256
+SELECT v.id, v.version, v.released_at, (v.passed_at IS NOT NULL AND v.state <> 'refused')::BOOLEAN AS has_passed, (v.state = 'refused')::BOOLEAN AS is_refused,
+    COALESCE((SELECT encode(sha256(convert_to(string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex')
+        FROM reciter_passages(r.id, v.id, $1) p), '')::TEXT AS words_sha256
 FROM reciters r JOIN text_versions v ON v.edition_id = r.edition_id
-WHERE r.id = $2 AND v.state <> 'refused'
-ORDER BY v.released_at NULLS LAST, v.created_at, v.id
+WHERE r.id = $2 AND NOT (v.state = 'refused' AND (v.version = ''
+    OR EXISTS (SELECT FROM text_versions o WHERE o.edition_id = v.edition_id AND o.version = v.version AND o.state <> 'refused')))
+ORDER BY v.released_at NULLS LAST, v.version, v.id
 `
 
 type ListTextsForRecordingParams struct {
@@ -1255,12 +1367,14 @@ type ListTextsForRecordingRow struct {
 	Version     string             `json:"version"`
 	ReleasedAt  pgtype.Timestamptz `json:"released_at"`
 	HasPassed   bool               `json:"has_passed"`
+	IsRefused   bool               `json:"is_refused"`
 	WordsSha256 string             `json:"words_sha256"`
 }
 
-// Every version of the Edition that was not refused, the one released first at the top, with
-// one fingerprint over all that this Reciter reads in the Surah, or NULL while it has none.
-// For one who reads the notes, they count too.
+// Every version of the Edition that anybody can name, the one released first at the top, with
+// one fingerprint over all that this Reciter reads in the Surah. One that was refused stays
+// in: it was released, and here it cannot be compared. Only when the same version was
+// imported again does the other row count. A refused file that says no version is nothing.
 func (q *Queries) ListTextsForRecording(ctx context.Context, arg ListTextsForRecordingParams) ([]ListTextsForRecordingRow, error) {
 	rows, err := q.db.Query(ctx, listTextsForRecording, arg.SurahID, arg.ReciterID)
 	if err != nil {
@@ -1275,6 +1389,7 @@ func (q *Queries) ListTextsForRecording(ctx context.Context, arg ListTextsForRec
 			&i.Version,
 			&i.ReleasedAt,
 			&i.HasPassed,
+			&i.IsRefused,
 			&i.WordsSha256,
 		); err != nil {
 			return nil, err
@@ -1407,7 +1522,7 @@ func (q *Queries) ListVoiceConfirmations(ctx context.Context, arg ListVoiceConfi
 }
 
 const lockReciter = `-- name: LockReciter :one
-SELECT id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, state, created_at, updated_at FROM reciters WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, read_since, state, created_at, updated_at FROM reciters WHERE id = $1 FOR UPDATE
 `
 
 // After the rows of its Sources, always.
@@ -1430,6 +1545,7 @@ func (q *Queries) LockReciter(ctx context.Context, id uuid.UUID) (Reciter, error
 		&i.ReadsNotes,
 		&i.ReadsBismillah,
 		&i.ReadingFixedAt,
+		&i.ReadSince,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1595,7 +1711,7 @@ const updateReciter = `-- name: UpdateReciter :one
 UPDATE reciters SET name = $1, reads_added = $2, reads_notes = $3,
     reads_bismillah = $4, state = $5, updated_at = NOW()
 WHERE id = $6
-RETURNING id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, state, created_at, updated_at
+RETURNING id, slug, name, language_id, source_id, edition_id, kind, commissioned, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah, reading_fixed_at, read_since, state, created_at, updated_at
 `
 
 type UpdateReciterParams struct {
@@ -1633,11 +1749,31 @@ func (q *Queries) UpdateReciter(ctx context.Context, arg UpdateReciterParams) (R
 		&i.ReadsNotes,
 		&i.ReadsBismillah,
 		&i.ReadingFixedAt,
+		&i.ReadSince,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const withdrawConfirmationsOfReciter = `-- name: WithdrawConfirmationsOfReciter :execrows
+UPDATE voice_confirmations SET withdrawn_at = NOW(), withdrawn_reason = $1, withdrawn_by = $2
+WHERE reciter_id = $3 AND withdrawn_at IS NULL
+`
+
+type WithdrawConfirmationsOfReciterParams struct {
+	Reason      string      `json:"reason"`
+	WithdrawnBy pgtype.UUID `json:"withdrawn_by"`
+	ReciterID   uuid.UUID   `json:"reciter_id"`
+}
+
+func (q *Queries) WithdrawConfirmationsOfReciter(ctx context.Context, arg WithdrawConfirmationsOfReciterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawConfirmationsOfReciter, arg.Reason, arg.WithdrawnBy, arg.ReciterID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const withdrawConfirmationsOfSource = `-- name: WithdrawConfirmationsOfSource :execrows
