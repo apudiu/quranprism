@@ -329,7 +329,7 @@ func TestWhatWillStopIsTheSameAsAskingEachDay(t *testing.T) {
 			p := &w.records[i]
 			switch r.IntN(6) {
 			case 0, 1:
-				p.until = inDays(r.IntN(66))
+				p.from, p.until = inDays(-9), inDays(r.IntN(66))
 			case 2:
 				p.from, p.until = inDays(r.IntN(40)), ""
 			case 3:
@@ -339,8 +339,13 @@ func TestWhatWillStopIsTheSameAsAskingEachDay(t *testing.T) {
 			if r.IntN(5) == 0 { // another one goes on from there, for as much or for less
 				next := *p
 				next.id, next.follows, next.from, next.until = uuid.New(), p.id, inDays(r.IntN(50)), ""
-				if r.IntN(2) == 0 {
+				switch r.IntN(4) { // the one before ends also with one that is withdrawn, or for somebody else
+				case 0:
 					next.countries = []string{"DE", "FR"}
+				case 1:
+					next.isWithdrawn = true
+				case 2:
+					next.named, next.editions, next.reciters = true, nil, []uuid.UUID{uuid.New()}
 				}
 				if !slices.ContainsFunc(w.records, func(o record) bool { return o.follows == p.id }) {
 					w.records = append(w.records, next)

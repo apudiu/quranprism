@@ -47,4 +47,10 @@ Each with a test, and each taken back once to see that the test notices.
 
 **The migration** up, down, up on a database of its own: both ups are the same, and down leaves exactly what the migrations before it make.
 
-**Left as it is**: a Surah without findings can be published without that staff opened one of its files; the speed was not measured again.
+**What ends within 60 days** (109 s in the review): the rule knows a day only by the permissions, so a Reciter is asked once for each turn of its own ones (a beginning, an end, a follower), and not for each day on which anything ends anywhere. Today's state is asked only for whom a turn is ahead. In a catalog like that of the review (200 Reciters, 10,970 offered Surahs, 1,040 permissions, 60 days with an end) the old query took 134 s and the new one 1.5 to 2.2 s at load 11, with the same 170 rows. Most of it is the comparison of texts for voices that may only have the newest. The old query stands in the tests and is compared over random catalogs, 12 in each run: no difference in more than 100. `blocked_countries` finds the countries that are alike with one join, which helps the look, too.
+
+**The six faults that nothing noticed** have a test each, and each is noticed now.
+
+**One end told four times**: not found again. Four voices with one Surah each and no files, four who look at once, the check of the night beside them and a permission that ends: each Surah is told once, 5 rounds. An ending is one Surah, or one Reciter in countries for one reason, so one cause that ends four Surahs is four endings; the check withdraws Reciter by Reciter, so they may come in several looks. The invented Surahs of the review had no files, and the check, which also runs when a worker starts, takes all of them: that fits what was seen, but its rows are gone. Said in `memory/what-is-offered.md`.
+
+**Left as it is**: a Surah without findings can be published without that staff opened one of its files.
