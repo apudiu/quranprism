@@ -169,14 +169,14 @@ func (w *world) needs(v *aVoice) map[string]uuid.UUID {
 	uses := map[string]uuid.UUID{}
 	if v.edition != uuid.Nil {
 		e := w.editions[v.edition]
-		if !(w.demo && e.state == "demo") {
+		if !w.demo || e.state != "demo" {
 			uses["text_display"] = e.source
 		}
 		if v.commissioned {
 			uses["recording"] = e.source
 		}
 	}
-	if !(w.demo && v.state == "demo") {
+	if !w.demo || v.state != "demo" {
 		if v.kind == "streamed" {
 			uses["audio_streaming"] = v.source
 		} else {
@@ -218,7 +218,7 @@ func (w *world) broken(v *aVoice, s aSurah) []string {
 		no["permission."+use] = !ifNewer
 	}
 	// 4. A human voice, and for what we had recorded a listener who is not the narrator.
-	no["voice.confirmation"] = !(w.demo && v.state == "demo") && !slices.ContainsFunc(w.confirmed, func(c statement) bool { return c.reciter == v.id && !c.isWithdrawn })
+	no["voice.confirmation"] = (!w.demo || v.state != "demo") && !slices.ContainsFunc(w.confirmed, func(c statement) bool { return c.reciter == v.id && !c.isWithdrawn })
 	no["audio.listening"] = v.commissioned && !slices.ContainsFunc(w.listened, func(l listening) bool {
 		return l.reciter == v.id && l.surah == s.surah && l.text == s.text && l.files == s.files && !l.ended && !l.isWithdrawn
 	})

@@ -22,9 +22,6 @@ import (
 // Whether something may be heard is decided in SQL and nowhere else (offer_of_reciter and
 // offer_of_surah). Here it is asked before anything is published, and explained to staff.
 
-// withdrawn is a Surah that was published. It comes back only through the same checks.
-const withdrawn = "withdrawn"
-
 // obstacle is what can stand between a Surah and the listeners. The names come from SQL.
 type obstacle struct {
 	what, says string

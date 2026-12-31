@@ -110,9 +110,10 @@ func (s studio) hears(reciter, version string, surah int, files ...[]byte) {
 	s.t.Helper()
 	var names []string
 	for _, p := range s.surah(reciter, surah, version)["passages"].([]any) {
-		switch p := p.(fields); {
-		case p["ayah_from"] == 0.0:
-		case p["ayah_from"] == p["ayah_to"]:
+		p := p.(fields)
+		switch p["ayah_from"] {
+		case 0.0:
+		case p["ayah_to"]:
 			names = append(names, fmt.Sprintf("%03v.mp3", p["ayah_from"]))
 		default:
 			names = append(names, fmt.Sprintf("%03v-%03v.mp3", p["ayah_from"], p["ayah_to"]))
