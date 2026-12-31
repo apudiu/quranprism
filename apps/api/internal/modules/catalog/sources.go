@@ -166,9 +166,6 @@ func (s *Service) UpdateSource(ctx context.Context, who audit.Actor, id uuid.UUI
 // ApproveSource is the only way to the state in which something can be shown (SRC-2).
 func (s *Service) ApproveSource(ctx context.Context, who audit.Actor, id uuid.UUID, req ApproveSourceRequest) (SourceView, error) {
 	return s.changeSource(ctx, who, id, "source.approve", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
-		if row.PurgedAt.Valid {
-			return row, errPurged
-		}
 		if row.State == approved {
 			return row, stateConflict("a Source", row.State)
 		}
