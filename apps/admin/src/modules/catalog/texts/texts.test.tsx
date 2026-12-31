@@ -236,6 +236,20 @@ describe("importing a file (TRA-10)", () => {
     expect(got).toEqual([]);
   });
 
+  it("sends nothing without its table when that could not be checked (TRA-13)", async () => {
+    world.editions = [anEdition({ numbering: "other" })];
+    takes();
+    api.routes[MAPPING] = () => refusal("internal", 500);
+    openApp(NEW);
+    await choose("Table of the Ayahs", aFile("good", "map.csv"));
+    await shows("Something went wrong on our side");
+    await choose("File of the publisher", aFile("x"));
+    await fill("When the file was fetched", "30/10/2026");
+    await press("Import");
+    await shows("Choose the table of the Ayahs, and wait");
+    expect(got).toEqual([]);
+  });
+
   it("wants the table first where the Ayahs are counted in another way (TRA-13)", async () => {
     world.editions = [anEdition({ numbering: "other" })];
     takes();
@@ -245,6 +259,7 @@ describe("importing a file (TRA-10)", () => {
         ? Response.json({ mapping: "m-1" }, { status: 201 })
         : refusal("mapping_unusable", 422, [
             { location: "line 7", message: "2:286 is there twice" },
+            { location: "line 0", message: "2:285 is missing" },
           ]);
     openApp(NEW);
     await choose("File of the publisher", aFile("x"));
@@ -253,6 +268,8 @@ describe("importing a file (TRA-10)", () => {
     expect(got).toEqual([]);
     await choose("Table of the Ayahs", aFile("bad", "map.csv"));
     await shows("line 7: 2:286 is there twice");
+    expect(text()).toContain("2:285 is missing");
+    expect(text()).not.toContain("line 0");
     await press("Import");
     expect(got).toEqual([]);
     isGood = true;
@@ -378,6 +395,13 @@ describe("publishing a text (SRC-1, SRC-4, S81)", () => {
     ]);
     expect(actions()).not.toContain("Publish");
     expect(find("Compare the Surahs", main())).toBeDefined();
+  });
+
+  it("offers no publishing while the Source is not approved, though every Surah is compared", async () => {
+    world.sources = [aSource({ state: "proposed" })];
+    open({});
+    await shows("Source is not approved");
+    expect(actions()).not.toContain("Publish");
   });
 
   it("shows on the page what only the API knew", async () => {

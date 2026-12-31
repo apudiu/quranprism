@@ -173,7 +173,10 @@ function ImportForm(props: { edition: EditionView; back: string }): JSX.Element 
                   <For each={lines()}>
                     {(one) => (
                       <li>
-                        <bdi>{`${one.field}: ${one.message}`}</bdi>
+                        {/* What is missing stands in no line, and the API calls that line 0. */}
+                        <bdi>
+                          {one.field === "line 0" ? one.message : `${one.field}: ${one.message}`}
+                        </bdi>
                       </li>
                     )}
                   </For>
