@@ -10,6 +10,7 @@ nav:
       - Architecture: architecture.md
       - Database schema: database-schema.md
       - Running it: RUNNING.md
+      - Importing texts: IMPORT-TEXTS.md
       - Design system: DESIGN.md
       - Reviews: REVIEWS.md
       - Big work: BIG-WORK.md

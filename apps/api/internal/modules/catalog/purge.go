@@ -37,10 +37,25 @@ type hanging struct {
 // such a table adds it here**, before what it refers to; TestEveryTableOfASourceIsPurged
 // finds what is missing.
 var hangsOnSource = []hanging{
+	{"surah_comparisons", "deleted", purgeTexts((*sqlcdb.Queries).DeleteSurahComparisonsOfSource)},
+	{"segments", "deleted", purgeTexts((*sqlcdb.Queries).DeleteSegmentsOfSource)},
+	{"import_checks", "deleted", purgeTexts((*sqlcdb.Queries).DeleteImportChecksOfSource)},
+	{"text_versions", "deleted", purgeTexts((*sqlcdb.Queries).DeleteTextVersionsOfSource)},
 	{"permission_scope", "kept", nil},
 	{"permission_records", "withdrawn", (*sqlcdb.Queries).WithdrawRecordsOfSource},
 	{"country_blocks", "kept", nil},
 	{"editions", "disabled", (*sqlcdb.Queries).DisableEditionsOfSource},
+}
+
+// purgeTexts tells the triggers of the texts which Source is purged in this transaction. They
+// let nothing else be deleted.
+func purgeTexts(do func(*sqlcdb.Queries, context.Context, uuid.UUID) (int64, error)) func(*sqlcdb.Queries, context.Context, uuid.UUID) (int64, error) {
+	return func(q *sqlcdb.Queries, ctx context.Context, source uuid.UUID) (int64, error) {
+		if err := q.AllowTextPurge(ctx, source); err != nil {
+			return 0, err
+		}
+		return do(q, ctx, source)
+	}
 }
 
 // TablesOfASource names them, for the test that looks whether one is missing.
@@ -156,7 +171,7 @@ func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.
 		if slug != before.Slug {
 			return nil, errSlugMismatch
 		}
-		if err := s.queuePurge(ctx, tx, source); err != nil {
+		if err := s.queueOnce(ctx, tx, PurgeFilesArgs{SourceID: source}); err != nil {
 			return nil, err
 		}
 		if before.PurgeAskedAt.Valid {
@@ -179,17 +194,17 @@ func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.
 	return s.Source(ctx, source)
 }
 
-// queuePurge puts the job into the queue, unless one is there that is about to run or runs.
-// One that failed and waits, for hours at the end, holds nobody up.
-func (s *Service) queuePurge(ctx context.Context, tx db.Tx, source uuid.UUID) error {
-	_, err := s.jobs.InsertTx(ctx, tx.Pgx, PurgeFilesArgs{SourceID: source}, &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+// queueOnce puts a job into the queue, unless one is there that is about to run or runs. One
+// that failed and waits, for hours at the end, holds nobody up.
+func (s *Service) queueOnce(ctx context.Context, tx db.Tx, args river.JobArgs) error {
+	_, err := s.jobs.InsertTx(ctx, tx.Pgx, args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{
 		ByArgs: true,
 		ByState: []rivertype.JobState{
 			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
 		},
 	}})
 	if err != nil {
-		return fmt.Errorf("catalog: queue the files: %w", err)
+		return fmt.Errorf("catalog: queue %s: %w", args.Kind(), err)
 	}
 	return nil
 }
@@ -204,7 +219,7 @@ func (s *Service) RestartPurges(ctx context.Context) error {
 		}
 		for _, id := range sources {
 			s.log.WarnContext(ctx, "the purge of a source is not finished", "source_id", id)
-			if err := s.queuePurge(ctx, tx, id); err != nil {
+			if err := s.queueOnce(ctx, tx, PurgeFilesArgs{SourceID: id}); err != nil {
 				return err
 			}
 		}

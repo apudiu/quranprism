@@ -79,8 +79,8 @@ type BookmarkIDInput struct {
 type listInput struct {
 	pagination.CursorQuery
 	Category param.ID `query:"category" format:"uuid" doc:"Only bookmarks in this category."`
-	Surah    int16     `query:"surah" minimum:"1" maximum:"114" doc:"Only bookmarks in this Surah."`
-	Ayah     int16     `query:"ayah" minimum:"1" maximum:"286" doc:"Only bookmarks on this Ayah. Needs the Surah."`
+	Surah    int16    `query:"surah" minimum:"1" maximum:"114" doc:"Only bookmarks in this Surah."`
+	Ayah     int16    `query:"ayah" minimum:"1" maximum:"286" doc:"Only bookmarks on this Ayah. Needs the Surah."`
 }
 
 type listOutput struct {

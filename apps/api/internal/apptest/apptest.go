@@ -457,6 +457,12 @@ func (b *Browser) Clone() *Browser {
 	return &Browser{t: b.t, base: b.base, http: &http.Client{Jar: jar}}
 }
 
+// Fatal ends the test, for helpers that have only the Browser.
+func (b *Browser) Fatal(args ...any) {
+	b.t.Helper()
+	b.t.Fatal(args...)
+}
+
 // ActAs takes the access token of another browser and keeps the cookies.
 func (b *Browser) ActAs(other *Browser) { b.token = other.token }
 
