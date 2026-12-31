@@ -39,6 +39,11 @@ func TestAnIDThatNothingHas(t *testing.T) {
 	group := a.Rows(`SELECT id::TEXT FROM groups ORDER BY name`)[0][0]
 	right := a.Rows(`SELECT id::TEXT FROM permissions ORDER BY name`)[0][0]
 	user := a.Rows(`SELECT id::TEXT FROM users`)[0][0]
+	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
+	if _, err := textOf(a).Ingest(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mark(b, 1, 1, nil)
 
 	why := fields{"reason": "r"}
 	bodies := map[string]any{
@@ -46,6 +51,7 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		"update-language": fields{"name_english": "N"}, "withdraw-permission-record": why, "update-source": fields{"name": "N"},
 		"approve-source": fields{"criteria": met, "reason": "r"}, "create-permission-record": permission(b, s, nil), "purge-source": fields{"slug": "example-press"},
 		"refuse-source": why, "withdraw-source": why, "update-translator": fields{"name": "N"}, "add-user-to-group": fields{"group_id": group},
+		"update-bookmark": fields{"note_md": "N"}, "rename-bookmark-category": fields{"name": "N"},
 	}
 	// The other id of a path that has two.
 	real := map[string]string{"user_id": user, "id": group}
@@ -75,11 +81,11 @@ func TestAnIDThatNothingHas(t *testing.T) {
 				}
 				filters++
 				for _, none := range []string{uuid.Nil.String(), uuid.NewString()} {
-					if list := b.Send(200, method, path+"?"+p.Name+"="+none, nil); list["total"] != 0.0 {
-						t.Errorf("%s: %s=%s finds %v", op.OperationID, p.Name, none, list["total"])
+					if found := listOf(b, path+"?"+p.Name+"="+none); len(found) != 0 {
+						t.Errorf("%s: %s=%s finds %v", op.OperationID, p.Name, none, found)
 					}
 				}
-				if list := b.Send(200, method, path, nil); list["total"] == 0.0 {
+				if len(listOf(b, path)) == 0 {
 					t.Errorf("%s finds nothing without a filter, so this proves nothing", op.OperationID)
 				}
 			}
@@ -112,7 +118,7 @@ func TestAnIDThatNothingHas(t *testing.T) {
 			}
 		}
 	}
-	if paths < 60 || filters < 7 {
+	if paths < 72 || filters < 8 {
 		t.Errorf("only %d paths and %d filters were tried", paths, filters)
 	}
 
