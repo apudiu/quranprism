@@ -178,11 +178,11 @@ function changeSetup(d: Draft, before: Setup): void {
   const old = d.parts[d.part];
   d.parts = partsOf(d.setup);
   if (!old || !d.here) return enterPart(d, 0, startOf());
-  // What the item itself has of the passage: joined Ayahs and the Bismillah lie outside of it.
   const ayah = d.target?.ayah;
-  const place = d.passage ?? (typeof ayah === "number" ? { from: ayah, to: ayah } : old);
-  const from = Math.min(old.to, Math.max(old.from, place.from));
-  const to = Math.max(from, Math.min(old.to, place.to));
+  const { from, to } = ownOf(
+    old,
+    d.passage ?? (typeof ayah === "number" ? { from: ayah, to: ayah } : old),
+  );
   const part = findPart(d.parts, old.item, old.surah, from, to);
   if (part < 0) {
     // What was playing is not in it any more.
@@ -419,6 +419,7 @@ function enterPart(d: Draft, part: number, target: Target): void {
     d.ahead = null;
   }
   d.target = target;
+  if (d.doing.kind === "finished") d.doing = { kind: "nothing" };
   d.plan = null;
   d.passage = null;
   d.queue = [];
@@ -584,28 +585,50 @@ function arrive(d: Draft): void {
   else begin(d, (head && passage.from === 1 && passages[0]) || passage, pause_ms);
 }
 
+/** What the item itself has of a passage: joined Ayahs and the Bismillah may lie outside of it. */
+function ownOf(part: Part, { from, to }: { from: number; to: number }): typeof part {
+  const first = Math.min(part.to, Math.max(part.from, from));
+  return { ...part, from: first, to: Math.max(first, Math.min(part.to, to)) };
+}
+
 /**
  * Fits the passage that is playing to other voices: a language came, went, or has another
  * Reciter. What was heard is not heard again, and what is playing goes on if it is still there.
- * The passage never becomes smaller: if the translation that joined 26 and 27 goes, the Arabic of
- * both was heard already.
  */
 function refit(d: Draft): void {
   const old = d.passage;
-  if (!old || !d.here) return;
+  const part = d.parts[d.part];
+  if (!old || !part || !d.here || !d.plan) return;
   const voices = voicesOf(d.setup, d.here);
-  const run = old.from === 0 ? old : whole(voices, old.from, old.to);
   const passed = d.queue.slice(0, d.at);
   const current = d.queue[d.at];
+  const isCurrent = (sound: Sound | undefined): boolean =>
+    sound !== undefined &&
+    sound.language === current?.language &&
+    sound.track.url === current.track.url;
+  const begun = d.offset_ms > 0 || (d.playing && d.doing.kind === "sound");
+  const isRead = begun && soundsIn(voices, old.from, old.to).some(isCurrent);
 
+  // Once something of it was heard, a passage never becomes smaller: if the translation that
+  // joined 26 and 27 goes, the Arabic of both was heard already.
+  const own = ownOf(part, old).from;
+  const natural = d.plan.passages.find(({ from, to }) => from > 0 && from <= own && own <= to);
+  const isUntouched = passed.length === 0 && !isRead;
+  let run: { from: number; to: number } = old;
+  if (old.from > 0) run = isUntouched && natural ? natural : whole(voices, old.from, old.to);
+
+  // It became larger, and what comes before was not heard, because somebody jumped here: it
+  // starts at its first Ayah, so that nothing is cut (`PB-20`, S65).
   const isLarger = run.from < old.from || run.to > old.to;
   const last = current ?? passed.at(-1);
-  if (
-    isLarger &&
-    last &&
-    !ayahsIn(run.from, last.from - 1).every((a) => sounded(d, last.language, a))
-  )
-    return beginAnew(d, run);
+  const isHeardSoFar =
+    last && ayahsIn(run.from, last.from - 1).every((ayah) => sounded(d, last.language, ayah));
+  if (isLarger && natural && !isHeardSoFar) {
+    const head = natural.from === 1 ? d.plan.passages[0] : undefined;
+    const isHeadHeard = Object.keys(d.heard).some((language) => sounded(d, language, 0));
+    d.heard = {};
+    return begin(d, (!isHeadHeard && head) || natural, 0);
+  }
 
   const before = new Set(d.queue.map(({ language }) => language));
   const isOver = ({ language, from, to }: Sound): boolean =>
@@ -614,15 +637,10 @@ function refit(d: Draft): void {
         sounded(d, language, ayah) ||
         passed.some((p) => p.language === language && p.from <= ayah && ayah <= p.to),
     );
-  const isCurrent = (sound: Sound | undefined): boolean =>
-    sound !== undefined &&
-    sound.language === current?.language &&
-    sound.track.url === current.track.url;
   const left = soundsIn(voices, run.from, run.to).filter((sound) => !isOver(sound));
   // What is being read goes on, and its language never turns back. Another one whose turn would
   // have been before it is still heard if it was there already, in whatever order it stood. One
   // that was just switched on begins with the next passage (S61).
-  const begun = d.offset_ms > 0 || (d.playing && d.doing.kind === "sound");
   const place = begun ? left.findIndex(isCurrent) : -1;
   const now = left[place];
   const rest = now
@@ -635,7 +653,7 @@ function refit(d: Draft): void {
       ]
     : left;
 
-  d.passage = run;
+  d.passage = { from: run.from, to: run.to };
   d.queue = [...passed, ...rest];
   const goesOn = isCurrent(rest[0]);
   if (!goesOn) {
@@ -647,18 +665,6 @@ function refit(d: Draft): void {
   if (d.doing.kind === "sound" && goesOn) return;
   if (goesOn) start(d, 0);
   else onward(d);
-}
-
-/**
- * The passage became larger, and Ayahs before the one that is being read were not heard, because
- * somebody jumped there: it starts at its first Ayah, so that nothing is cut (`PB-20`, S65).
- */
-function beginAnew(d: Draft, run: { from: number; to: number }): void {
-  const first = d.plan?.passages[0];
-  const isHeadHeard = Object.keys(d.heard).some((language) => sounded(d, language, 0));
-  const isHead = run.from === 1 && first?.from === 0 && !isHeadHeard;
-  d.heard = {};
-  begin(d, isHead ? first : wholeRun(d, run), 0);
 }
 
 /** While a passage plays, the answers for the next Surah are fetched, and only for that one. */

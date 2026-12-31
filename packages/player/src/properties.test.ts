@@ -1,13 +1,23 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import { ayahsOf, hasBismillah } from "./check";
 import type { Item, Setup } from "./contracts";
 import { step } from "./machine";
+import { positionOf } from "./position";
 import type { AskCommand, Event, NoAnswer } from "./state";
 import { fakeAnswer } from "./testing";
+import { Model } from "./testing-model";
 import { Room, setupOf } from "./testing-room";
 
 const FOREVER = 100 * 3_600_000;
+/** `bun run test:long` multiplies the number of cases. */
+const TIMES = inject("times");
+declare module "vitest" {
+  interface ProvidedContext {
+    times: number;
+  }
+}
+
 const LANGUAGES = ["ar", "en", "fr", "fa", "bn"];
 
 /** Joined runs that depend on nothing but a seed and the Reciter's Surah. */
@@ -129,8 +139,10 @@ describe("for any setup", () => {
         room.output.advance(FOREVER);
         expect(room.view.status).toBe("finished");
         expect(room.story).toEqual(expected(setup, apiOf(seed)));
+        // Only the very first file comes without a word before it.
+        expect(room.output.foretold.slice(1).every((file) => file.was_prepared)).toBe(true);
       }),
-      { numRuns: 1_000 },
+      { numRuns: 500 * TIMES },
     );
   });
 
@@ -206,14 +218,18 @@ describe("for any setup", () => {
             return { ...setupOf(all, items), reciters: { [surah]: reciters } };
           };
           room.start(setupWith([constant], "1"));
+          let isLarger = false;
           for (const { wait, languages, other, late } of changes) {
             room.output.advance(wait);
             if (room.view.status === "finished") break;
             room.slow = late;
+            const before = room.view.passage;
             room.send({ type: "setup", setup: setupWith(languages, other) });
             room.output.advance(late ? 700 : 0);
             room.slow = false;
             room.answer();
+            const after = room.view.passage;
+            if (before && after && after.from < before.from) isLarger = true;
           }
           room.output.advance(FOREVER);
           expect(room.view.status).toBe("finished");
@@ -227,13 +243,195 @@ describe("for any setup", () => {
           const files = [answer.bismillah, ...answer.tracks].flatMap((track) =>
             track ? [track.url.split("?")[0]] : [],
           );
-          expect(room.files.filter((file) => file.startsWith(constant))).toEqual(files);
+          const heard = room.files.filter((file) => file.startsWith(constant));
+          expect(heard).toEqual(expect.arrayContaining(files));
+          // S65: only where joined Ayahs from before came in may a passage start anew.
+          if (isLarger) return;
+          expect(heard).toEqual(files);
           // No file of another language is heard whole a second time either.
           const others = room.files.filter((file) => !file.includes("["));
           expect(new Set(others).size).toBe(others.length);
         },
       ),
-      { numRuns: 1_000 },
+      { numRuns: 500 * TIMES },
+    );
+  });
+});
+
+describe("against the model that follows the PRD by hand", () => {
+  const voice = fc.tuple(fc.constantFrom(...LANGUAGES), fc.constantFrom("1", "2"));
+  const voices = fc
+    .uniqueArray(voice, { minLength: 1, maxLength: 4, selector: ([language]) => language })
+    .map((some) =>
+      [...some]
+        .sort(([a], [b]) => Number(b === "ar") - Number(a === "ar"))
+        .map(([language, reciter]) => `${language}-${reciter}`),
+    );
+  const spot = fc.record({ item: fc.nat(2), ayah: fc.nat(20) });
+  const act = fc.oneof(
+    { weight: 5, arbitrary: voices.map((stack) => ({ do: "change" as const, stack })) },
+    { weight: 1, arbitrary: fc.record({ do: fc.constant("mix" as const) }) },
+    { weight: 2, arbitrary: spot.map((to) => ({ do: "go" as const, ...to })) },
+    { weight: 1, arbitrary: fc.record({ do: fc.constant("next" as const) }) },
+    { weight: 1, arbitrary: fc.record({ do: fc.constant("reopen" as const) }) },
+    {
+      weight: 1,
+      arbitrary: voice.map((some) => ({ do: "withdraw" as const, voice: some.join("-") })),
+    },
+  );
+  const moment = fc.record({
+    files: fc.constantFrom(0, 0, 1, 1, 2, 3, 5),
+    isInside: fc.boolean(),
+    isPaused: fc.boolean(),
+    act,
+  });
+  const scripts = fc.constantFrom(1, 95, 108, 112, 113).chain((surah) => {
+    const ayah = fc.integer({ min: 1, max: ayahsOf(surah) });
+    return fc.record({
+      surah: fc.constant(surah),
+      seed: seeds,
+      items: fc.array(
+        fc.tuple(ayah, ayah).map(([a, b]) => ({ from: Math.min(a, b), to: Math.max(a, b) })),
+        { minLength: 1, maxLength: 3 },
+      ),
+      stack: voices,
+      pause_ms: fc.constantFrom(0, 400),
+      beforePlay: fc.array(act, { maxLength: 2 }),
+      moments: fc.array(moment, { maxLength: 7 }),
+    });
+  });
+
+  it("hears the same files, whatever is switched, moved, reopened or withdrawn", async () => {
+    await fc.assert(
+      fc.property(scripts, ({ surah, seed, items, stack, pause_ms, beforePlay, moments }) => {
+        const api = apiOf(seed);
+        const answer = (name: string) =>
+          api({ type: "ask", n: 0, surah, language: name.split("-")[0] ?? "", reciter: name });
+        const withdrawn = new Set<string>();
+        let now = stack;
+        let volume_pct = 100;
+        const setup = (): Setup => ({
+          items: items.map(({ from, to }) => ({
+            surah_from: surah,
+            ayah_from: from,
+            surah_to: surah,
+            ayah_to: to,
+          })),
+          layers: now.map((name) => ({ language: name.split("-")[0] ?? "", volume_pct })),
+          reciters: { [surah]: Object.fromEntries(now.map((name) => [name.split("-")[0], name])) },
+          pause_language_ms: pause_ms,
+          pause_passage_ms: pause_ms,
+        });
+        const newRoom = (): Room => {
+          const next = new Room((c) => (withdrawn.has(c.reciter) ? "withdrawn" : api(c)));
+          for (const name of withdrawn) breakAll(next, name);
+          return next;
+        };
+        const breakAll = (where: Room, name: string): void => {
+          const { bismillah, tracks } = answer(name);
+          for (const track of [bismillah, ...tracks]) if (track) where.output.broken.add(track.url);
+        };
+        let room = newRoom();
+        let model = new Model(items, now, answer, withdrawn);
+        const compare = (): void =>
+          expect(room.files.map((file) => file.replace(`/${surah}/`, " "))).toEqual(model.heard);
+
+        /** How far the file is that is being read, or was before a pause. */
+        const reading = (): number | null => {
+          const { file } = room.output;
+          return file && (file.plays || file.at_ms > 0) ? file.at_ms : null;
+        };
+        const listen = (): void => {
+          const { ended } = room.output;
+          while (
+            room.output.ended === ended &&
+            room.view.status !== "stuck" &&
+            room.view.status !== "finished"
+          )
+            room.output.advance(room.output.left_ms);
+          model.listen();
+        };
+        const doIt = (what: typeof act extends fc.Arbitrary<infer T> ? T : never): void => {
+          const at_ms = reading();
+          switch (what.do) {
+            case "change":
+              now = what.stack;
+              room.send({ type: "setup", setup: setup() });
+              return model.change(now, at_ms);
+            case "mix":
+              volume_pct = volume_pct === 100 ? 60 : 100;
+              room.send({ type: "setup", setup: setup() });
+              return model.change(now, at_ms);
+            case "go": {
+              const item = what.item % items.length;
+              const { from, to } = items[item] ?? { from: 1, to: 1 };
+              const ayah = from + (what.ayah % (to - from + 1));
+              room.send({ type: "go", item, surah, ayah });
+              return model.go(item, ayah, at_ms);
+            }
+            case "next":
+              if (model.isLost) return;
+              room.send({ type: "next" });
+              return model.next(at_ms);
+            case "reopen": {
+              const isPlaying = room.state.playing;
+              const position = positionOf(room.state, 0);
+              const place = model.leave(at_ms);
+              compare();
+              room = newRoom();
+              room.send({ type: "open", setup: setup(), position });
+              model = new Model(items, now, answer, withdrawn, place);
+              if (isPlaying) room.send({ type: "play" });
+              return;
+            }
+            case "withdraw": {
+              withdrawn.add(what.voice);
+              breakAll(room, what.voice);
+              model.withdraw(what.voice, at_ms);
+              // Its file fails, is tried again and asked for before it is given up.
+              if (room.output.file?.url.startsWith(`${what.voice}/`) && !room.state.playing)
+                room.send({ type: "play" });
+              return;
+            }
+          }
+        };
+        /** A file that does not come is noticed at once if it is its turn. */
+        const settle = (): void => {
+          while (room.state.playing && room.output.broken.has(room.view.reading?.track.url ?? "")) {
+            do room.output.advance(room.output.left_ms || 1);
+            while (room.view.trouble && !room.view.trouble.stuck);
+            model.notice();
+          }
+        };
+
+        room.send({ type: "open", setup: setup() });
+        for (const what of beforePlay) if (what.do !== "withdraw") doIt(what);
+        room.send({ type: "play" });
+        model.tryAgain();
+        for (const { files, isInside, isPaused, act: what } of moments) {
+          for (let turn = 0; turn < files && !model.isLost; turn++) listen();
+          if (model.isOver) break;
+          if (isInside && model.file && !withdrawn.has(model.file.voice)) {
+            if (!room.output.file) room.output.advance(room.output.left_ms);
+            room.output.advance(300);
+          }
+          const isStill = isPaused && what.do !== "withdraw";
+          if (isStill) room.send({ type: "pause" });
+          doIt(what);
+          settle();
+          if (model.isOver) break;
+          if (isStill) {
+            room.send({ type: "play" });
+            model.tryAgain();
+            settle();
+          }
+        }
+        while (!model.isOver && !model.isLost) listen();
+        while (room.output.busy_with !== null) room.output.advance(room.output.left_ms);
+        compare();
+        expect(room.view.status).toBe(model.isOver ? "finished" : "stuck");
+      }),
+      { numRuns: 2_000 * TIMES },
     );
   });
 });
@@ -365,7 +563,7 @@ describe("whatever happens", () => {
           expect(room.view.status).toBe("finished");
         },
       ),
-      { numRuns: 200 },
+      { numRuns: 200 * TIMES },
     );
   });
 });

@@ -44,6 +44,20 @@ export class FakeOutput implements AudioOutput {
   /** The address that is to be fetched ahead, until the next file is loaded. */
   prepared: string | null = null;
 
+  /** How many files were heard to their end. */
+  ended = 0;
+
+  /** How long until what is in place is over. */
+  get left_ms(): number {
+    return this.#held ? this.#held.length_ms - this.#held.at_ms : 0;
+  }
+
+  /** The file in place, how far it is, and whether it plays. */
+  get file(): { url: string; at_ms: number; plays: boolean } | null {
+    if (this.#held?.kind !== "file") return null;
+    return { url: this.#held.url, at_ms: this.#held.at_ms, plays: this.#playing };
+  }
+
   /** The number of what plays at this moment, a file or a silence. */
   get busy_with(): number | null {
     return this.#playing && this.#held ? this.#held.n : null;
@@ -115,6 +129,7 @@ export class FakeOutput implements AudioOutput {
       if (held.at_ms >= held.length_ms) {
         this.#held = null;
         this.#playing = false;
+        if (held.kind === "file") this.ended += 1;
         this.#report({ type: "ended", n });
       } else if (left <= 0) {
         if (held.kind === "file" && passed > 0) this.#report({ type: "time", n, offset_ms });

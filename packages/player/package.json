@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "bun --bun tsc --noEmit",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
-    "test": "bun --bun vitest run"
+    "test": "bun --bun vitest run",
+    "test:long": "bun --bun vitest run --config vitest.long.config.ts"
   },
   "devDependencies": {
     "@qp/ui": "workspace:*",
