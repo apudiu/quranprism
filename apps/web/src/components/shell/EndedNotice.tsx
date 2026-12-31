@@ -1,9 +1,9 @@
+import { NoAnswerError } from "@qp/app/query";
 import type { JSX } from "@solidjs/web";
 import { Show, createSignal, untrack } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { t } from "~/lib/i18n/t";
-import { NoAnswerError } from "~/lib/query";
 import { useSession } from "~/lib/session";
 
 /**

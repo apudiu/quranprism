@@ -1,3 +1,4 @@
+import { createQueryClient } from "@qp/app/query";
 import { Toaster } from "@qp/ui/overlay";
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
@@ -9,7 +10,6 @@ import { PageBroken } from "~/components/shell/Broken";
 import { PublicShell } from "~/components/shell/PublicShell";
 import { AccountProvider } from "~/lib/account-provider";
 import { DEMO, isAt, isPublicPath } from "~/lib/paths";
-import { createQueryClient } from "~/lib/query";
 import { SessionProvider } from "~/lib/session";
 import { AppUi } from "~/lib/ui";
 import { Router } from "~/router";

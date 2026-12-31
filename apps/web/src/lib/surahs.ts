@@ -1,8 +1,8 @@
+import { inTime } from "@qp/app/in-time";
 import { latinDigits } from "@qp/ui/foundation";
 import { query } from "@solidjs/router";
 
 import type { Language } from "~/lib/i18n/languages";
-import { inTime } from "~/lib/in-time";
 
 /** After this long nobody is waiting any more, and the page says that it did not come. */
 const LONGEST_READ = 30_000;

@@ -1,9 +1,9 @@
+import { headingGetsFocus } from "@qp/app/focus";
 import { httpStatus, isServer, type JSX } from "@solidjs/web";
 import { onSettled } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { Page } from "~/components/Page";
-import { headingGetsFocus } from "~/lib/focus";
 import { t } from "~/lib/i18n/t";
 import { partBroke, tryAgain } from "~/lib/release";
 

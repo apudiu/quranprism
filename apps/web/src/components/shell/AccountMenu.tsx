@@ -1,3 +1,4 @@
+import { useMenu } from "@qp/app/menu";
 import { ChevronDown, CircleUser } from "@qp/ui/icons";
 import type { JSX } from "@solidjs/web";
 import { Show, createUniqueId } from "solid-js";
@@ -5,7 +6,6 @@ import { Show, createUniqueId } from "solid-js";
 import { useMe } from "~/lib/account";
 import { useBox } from "~/lib/box";
 import { t } from "~/lib/i18n/t";
-import { useMenu } from "~/lib/menu";
 
 /** At the end of the bar at the top, from a tablet up. A phone has it under More. */
 export function AccountMenu(): JSX.Element {

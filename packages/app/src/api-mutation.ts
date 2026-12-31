@@ -1,10 +1,10 @@
+import { useText } from "@qp/ui";
 import { showWait } from "@qp/ui/overlay";
 import { useQueryClient, type Query } from "@tanstack/solid-query";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 
-import { ChangedError, NotSentError, UnclearSaveError, isUnclear } from "~/lib/errors";
-import { t } from "~/lib/i18n/t";
-import { NoAnswerError, noticeRefusal } from "~/lib/query";
+import { ChangedError, NotSentError, UnclearSaveError, isUnclear } from "./save-errors";
+import { NoAnswerError, noticeRefusal } from "./query";
 import {
   isBeingSaved,
   isLoaded,
@@ -15,8 +15,8 @@ import {
   sourcesOf,
   startSave,
   watch,
-} from "~/lib/running-saves";
-import { useSession } from "~/lib/session";
+} from "./running-saves";
+import { useSessionState } from "./session-state";
 
 export interface ApiMutationOptions<V, T> {
   /** Sends the request. */
@@ -41,6 +41,8 @@ export interface ApiMutationOptions<V, T> {
    * to say so. What it throws is not a failed save.
    */
   onSuccess?: (data: T, variables: V) => void;
+  /** Whether they may do this at all. Until it says so nothing is sent; the API checks again. */
+  isPermitted?: () => boolean;
 }
 
 /** A record as the API gives it. */
@@ -68,7 +70,7 @@ export interface ApiMutation<V> {
   readonly waitsFor: "saving" | "reading" | undefined;
   /** The record of the box that is open was there, and is not any more. */
   readonly isGone: boolean;
-  /** Whether saving is not possible now: no session, or isHeld. */
+  /** Whether saving is not possible now: no session, not permitted, or isHeld. */
   readonly isBlocked: boolean;
   readonly error: Error | null;
   /** Forgets the last error. */
@@ -149,7 +151,8 @@ function fingerprint(variables: unknown): string | undefined {
  */
 export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMutation<V> {
   const cache = useQueryClient();
-  const { state } = useSession();
+  const state = useSessionState();
+  const text = useText();
   // ownedWrite: closing a box calls back what waits in it.
   const [isPending, setPending] = createSignal(false, { ownedWrite: true });
   const [waitsFor, setWaitsFor] = createSignal<"saving" | "reading" | undefined>(undefined, {
@@ -245,7 +248,9 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
   );
 
   const isClosed = (): boolean =>
-    (options.record !== undefined && options.record() === undefined) || state() !== "signed-in";
+    (options.record !== undefined && options.record() === undefined) ||
+    state() !== "signed-in" ||
+    options.isPermitted?.() === false;
   const isBlocked = (): boolean => isClosed() || isHeld();
 
   /** Another save changes this record, or it is being read again after one. */
@@ -281,7 +286,7 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
     let close: (() => void) | undefined;
     // Mostly it is over by then.
     const timer = setTimeout(() => {
-      close = showWait(t(why === "saving" ? "ui.stillSaving" : "ui.readingAgain"));
+      close = showWait(why === "saving" ? text.stillSaving : text.readingAgain);
     }, 400);
     return () => {
       clearTimeout(timer);

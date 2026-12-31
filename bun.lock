@@ -14,6 +14,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@qp/api-client": "workspace:*",
+        "@qp/app": "workspace:*",
         "@qp/ui": "workspace:*",
         "@solidjs/meta": "catalog:",
         "@solidjs/router": "catalog:",
@@ -44,6 +45,7 @@
       "dependencies": {
         "@fontsource-variable/noto-sans-sc": "catalog:",
         "@qp/api-client": "workspace:*",
+        "@qp/app": "workspace:*",
         "@qp/ui": "workspace:*",
         "@solidjs/meta": "catalog:",
         "@solidjs/router": "catalog:",
@@ -79,6 +81,33 @@
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/app": {
+      "name": "@qp/app",
+      "version": "0.0.0",
+      "dependencies": {
+        "@qp/api-client": "workspace:*",
+        "@qp/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@solidjs/router": "catalog:",
+        "@solidjs/vite-plugin": "catalog:",
+        "@solidjs/web": "catalog:",
+        "@tanstack/solid-query": "catalog:",
+        "jsdom": "catalog:",
+        "oxlint": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "solid-js": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "@solidjs/router": "^2.0.0",
+        "@solidjs/web": "^2.0.0",
+        "@tanstack/solid-query": "*",
+        "solid-js": "^2.0.0",
       },
     },
     "packages/start": {
@@ -418,6 +447,8 @@
     "@qp/admin": ["@qp/admin@workspace:apps/admin"],
 
     "@qp/api-client": ["@qp/api-client@workspace:packages/api-client"],
+
+    "@qp/app": ["@qp/app@workspace:packages/app"],
 
     "@qp/start": ["@qp/start@workspace:packages/start"],
 

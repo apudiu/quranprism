@@ -1,11 +1,12 @@
 import { ApiError, createGroup, listGroups } from "@qp/api-client";
-import { flush, untrack } from "solid-js";
+import { createSignal, flush, untrack } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { useApiMutation, type ApiMutation, type ApiMutationOptions } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
-import { NotSentError, UnclearSaveError, errorText } from "~/lib/errors";
-import { useSession } from "~/lib/session";
+import { useApiMutation, type ApiMutation, type ApiMutationOptions } from "./api-mutation";
+import { useApiQuery } from "./api-query";
+import { NoAnswerError } from "./query";
+import { NotSentError, UnclearSaveError } from "./save-errors";
+import { useSessionState } from "./session-state";
 import {
   fakeBrowser,
   openTab,
@@ -14,7 +15,7 @@ import {
   type FakeAPI,
   type Tab,
   listOf,
-} from "~/lib/testing";
+} from "./testing/tab";
 
 const SAVE = "POST /v1/admin/groups";
 let api: FakeAPI;
@@ -26,7 +27,7 @@ const LIST = "GET /v1/admin/groups";
 type Extra = Partial<ApiMutationOptions<string, unknown>>;
 
 function Form(props: { extra: Extra }) {
-  const { state } = useSession();
+  const state = useSessionState();
   const list = useApiQuery(() => ({
     queryKey: ["groups", "list"],
     queryFn: async () => (await listGroups()).items[0]!.name,
@@ -295,9 +296,7 @@ it("gives up after 30 seconds without an answer, but not on a file", async () =>
     flush();
     expect(untrack(() => save.error)).toBeInstanceOf(UnclearSaveError);
     // It took too long. Nobody said that there is no connection.
-    expect(errorText(untrack(() => save.error))).toBe(
-      "The server did not answer in time. It may have been saved all the same. Check before you save it again.",
-    );
+    expect(untrack(() => save.error)!.cause).toBeInstanceOf(NoAnswerError);
     let isOver = false;
     const upload = save as unknown as ApiMutation<{ file: File }>;
     void upload.mutate({ file: new File(["x"], "a.pdf") }).then(() => (isOver = true));
@@ -350,6 +349,18 @@ it("sends nothing without a session", async () => {
   await tab.shows("signed-out · no list · idle · blocked");
   expect(await save.mutate("one")).toBe(false);
   expect(api.times(SAVE)).toBe(0);
+});
+
+it("sends nothing while they may not, or nobody knows yet", async () => {
+  api.routes[SAVE] = () => Response.json({});
+  const [isPermitted, permit] = createSignal(false);
+  tab = openPage({ isPermitted });
+  await tab.shows("Editors · idle · blocked");
+  expect(await save.mutate("one")).toBe(false);
+  permit(true);
+  await tab.shows("Editors · idle · ready");
+  expect(await save.mutate("one")).toBe(true);
+  expect(api.times(SAVE)).toBe(1);
 });
 
 it("asks what somebody may do again when a save is refused", async () => {

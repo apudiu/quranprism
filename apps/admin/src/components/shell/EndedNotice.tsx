@@ -1,10 +1,10 @@
+import { NoAnswerError } from "@qp/app/query";
 import type { JSX } from "@solidjs/web";
 import { Show, createSignal, onSettled, untrack } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { ended, recallEnded } from "~/lib/ended";
 import { t } from "~/lib/i18n";
-import { NoAnswerError } from "~/lib/query";
 import { useSession } from "~/lib/session";
 
 /** Above the sign-in page: why somebody who had a session is here. */

@@ -5,6 +5,7 @@ import {
   type GroupView,
   type UserView,
 } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { Field, Form, FormActions, FormErrors, Select, SubmitButton, newRecord } from "@qp/ui/form";
 import { Button, Section } from "@qp/ui/foundation";
@@ -16,7 +17,6 @@ import { AppLink } from "~/components/AppLink";
 import { Loaded } from "~/components/Loaded";
 import { useMay } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
 import { LARGEST_PAGE, allOf } from "~/lib/pages";
 
 import { words } from "./messages.en";

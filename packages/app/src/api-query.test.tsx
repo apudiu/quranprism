@@ -4,7 +4,7 @@ import { Errored, For, Loading, Show, createEffect, createSignal, lazy } from "s
 import { attribution } from "solid-js/attribution";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useApiInfiniteQuery, useApiQuery, type ApiQueryOptions } from "~/lib/api-query";
+import { useApiInfiniteQuery, useApiQuery, type ApiQueryOptions } from "./api-query";
 import {
   fakeBrowser,
   openTab,
@@ -13,7 +13,7 @@ import {
   type FakeAPI,
   type Tab,
   listOf,
-} from "~/lib/testing";
+} from "./testing/tab";
 
 const LIST = "GET /v1/admin/groups";
 const answerWith = (name: string): Response => listOf([{ id: "1", name }]);
@@ -396,7 +396,8 @@ it.each([
   warn.mockRestore();
 });
 
-it("shows the next person nothing on the page of the last one: theirs is another document", async () => {
+it("shows the next person nothing of the last one", async () => {
+  api.routes[LIST] = (req) => answerWith(`what ${api.who(req)} sees`);
   const seen: string[] = [];
   function Watched() {
     const me = useName();
@@ -407,17 +408,13 @@ it("shows the next person nothing on the page of the last one: theirs is another
     return <p>{me.data}</p>;
   }
   tab = openTab(() => <Watched />);
-  await tab.shows("Editors");
+  await tab.shows("what ann sees");
   await tab.session.signOut();
-  await settle();
+  await until(() => expect(tab.root.textContent).toBe(""));
   seen.length = 0;
-
-  const before = api.times(LIST);
-  await tab.session.signIn("bob@example.com", "x", "/");
-  await settle();
-  expect(tab.root.textContent).toBe("");
-  expect(api.times(LIST)).toBe(before);
-  expect(seen).not.toContain("Editors");
+  await tab.session.signIn("bob@example.com");
+  await tab.shows("what bob sees");
+  expect(seen).not.toContain("what ann sees");
 });
 
 it.each(["one answer", "pages"])(

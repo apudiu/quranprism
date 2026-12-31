@@ -14,6 +14,7 @@
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "catalog:",
     "@qp/api-client": "workspace:*",
+    "@qp/app": "workspace:*",
     "@qp/ui": "workspace:*",
     "@solidjs/meta": "catalog:",
     "@solidjs/router": "catalog:",

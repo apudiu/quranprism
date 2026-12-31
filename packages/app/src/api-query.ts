@@ -8,8 +8,8 @@ import {
   untrack,
 } from "solid-js";
 
-import { inTime } from "~/lib/in-time";
-import { useSession } from "~/lib/session";
+import { inTime } from "./in-time";
+import { useSessionState } from "./session-state";
 
 interface CommonOptions {
   queryKey: readonly unknown[];
@@ -114,7 +114,7 @@ function answers<D, T>(
   keepPrevious: () => boolean,
   read: (data: D) => T,
 ): ApiQuery<T> {
-  const { state } = useSession();
+  const state = useSessionState();
   const coming = (): boolean => state() === "signed-in" || state() === "unknown";
   const cache = useQueryClient();
 
@@ -214,7 +214,7 @@ function answers<D, T>(
  * before there is a session.
  */
 export function useApiQuery<T>(options: () => ApiQueryOptions<T>): ApiQuery<T> {
-  const { state } = useSession();
+  const state = useSessionState();
   const query = useQuery(() => {
     const { queryKey, queryFn, enabled, pollEvery, isAlwaysOld } = options();
     return {
@@ -277,7 +277,7 @@ function rowsOf<T>(pages: readonly ApiPage<T>[]): T[] {
 export function useApiInfiniteQuery<T>(
   options: () => ApiInfiniteQueryOptions<T>,
 ): ApiInfiniteQuery<T> {
-  const { state } = useSession();
+  const state = useSessionState();
   const query = useInfiniteQuery(() => {
     const { queryKey, queryFn, enabled } = options();
     return {

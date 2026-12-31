@@ -1,8 +1,9 @@
+import { UnclearSaveError } from "@qp/app/save-errors";
 import { CircleAlert } from "@qp/ui/icons";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import { UnclearSaveError, canRetry, errorText } from "~/lib/errors";
+import { canRetry, errorText } from "~/lib/errors";
 import { t } from "~/lib/i18n/t";
 
 /**

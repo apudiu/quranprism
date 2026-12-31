@@ -1,3 +1,4 @@
+import { replacePage } from "@qp/app/page";
 import { NoAccess } from "@qp/ui/feedback";
 import { Button } from "@qp/ui/foundation";
 import type { JSX } from "@solidjs/web";
@@ -6,7 +7,6 @@ import { Show, createEffect, createSignal } from "solid-js";
 import { Page } from "~/components/Page";
 import { useMe } from "~/lib/account";
 import { t } from "~/lib/i18n";
-import { replacePage } from "~/lib/page";
 import { webApp } from "~/lib/paths";
 
 const LEAVE_AFTER_MS = 10_000;

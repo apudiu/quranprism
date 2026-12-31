@@ -1,4 +1,5 @@
 import { disableUser, enableUser, getUser, type UserView } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { Button, DateText, Definition, DefinitionList, type PageAction } from "@qp/ui/foundation";
 import { FileText } from "@qp/ui/icons";
@@ -10,7 +11,6 @@ import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { useMay, useMe } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
 
 import { Memberships } from "./Memberships";
 import { State } from "./State";

@@ -1,0 +1,47 @@
+{
+  "name": "@qp/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api-mutation": "./src/api-mutation.ts",
+    "./api-query": "./src/api-query.ts",
+    "./focus": "./src/focus.ts",
+    "./in-time": "./src/in-time.ts",
+    "./keyboard": "./src/keyboard.ts",
+    "./menu": "./src/menu.ts",
+    "./page": "./src/page.ts",
+    "./query": "./src/query.ts",
+    "./save-errors": "./src/save-errors.ts",
+    "./session-state": "./src/session-state.ts",
+    "./testing": "./src/testing/fake-api.ts"
+  },
+  "scripts": {
+    "typecheck": "bun --bun tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@qp/api-client": "workspace:*",
+    "@qp/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "@solidjs/router": "^2.0.0",
+    "@solidjs/web": "^2.0.0",
+    "@tanstack/solid-query": "*",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/router": "catalog:",
+    "@solidjs/vite-plugin": "catalog:",
+    "@solidjs/web": "catalog:",
+    "@tanstack/solid-query": "catalog:",
+    "jsdom": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

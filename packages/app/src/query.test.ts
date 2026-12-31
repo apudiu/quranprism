@@ -1,7 +1,7 @@
 import { ApiError } from "@qp/api-client";
 import { expect, test } from "vitest";
 
-import { createQueryClient } from "~/lib/query";
+import { createQueryClient } from "./query";
 
 test.each([
   ["a refusal", new ApiError(404, {}), 1],

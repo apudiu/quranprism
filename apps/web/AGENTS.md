@@ -11,6 +11,8 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 
 ## Data
 
+- What both apps read and save with is in **`packages/app`** (`@qp/app/api-query`, `api-mutation`, `query`, `in-time`, `menu`, `page`, `focus`, `testing`). An app gives it the state of its session
+  (`SessionStateContext`). The admin app adds `permission` to saves: there take `~/lib/api-mutation`.
 - **Read** with `useApiQuery` or `useApiInfiniteQuery`, the client's functions inside `queryFn`, with its `signal`. **Write** with `useApiMutation`, inside `mutationFn`.
   A `POST` that ends in `/preview` or `/verify` saves nothing and may be read. Import the functions by name. No `fetch`, no query cache and no client of your own outside `src/lib`.
 - `invalidates` is a function and names what has to be read again before "Saved" shows, mostly nothing: after each save all answers count as old, and what is on
@@ -36,7 +38,10 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 - **Texts**: a folder with `messages.<language>.ts` is an area, and `const t = texts<typeof en>("modules/listening/home")` reads it. `t.plural("found", 3)` takes the form. The five files say
   the same (`messages.test.ts`), and new ones go into `docs/i18n-review.md`.
 - Nothing dynamic inside `<noscript>`, and nothing between the parts of `<head>`: Solid would not find the page of the server again. The console of the development server says so.
-- **Its weight is tested**: `/en` stays under 120 kB without fonts. What only some need is loaded when they need it.
+- **Its weight is tested in real browsers**: what `/en` loads before anybody touches it stays under 120 kB, without fonts. Menus come with the first sign of use (`useBox`, `whenUsed`), as does the service worker.
+- **Nothing loads the page anew while something plays** (`LSN-12`): ask `isPlaying` of `src/lib/playing.ts`. The player says there whether it plays.
+- **Colours written out** outside the kit (`plain.ts`, the manifest, `theme-color`, `favicon.svg`) are compared with `tokens.css` by a test. After a change of `favicon.svg`: `bun --bun tools/icons.ts`.
+- The API gives an account without a chosen language `en`. So the page to sign up has to send `ui_language`, or a new device would lead its owner from `/fa` to `/en`.
 - `src/sw.ts` keeps the files of the app and the offline page, and nothing else. `src/server/stand-in` goes when the catalog is there.
 
 ## Forms
@@ -63,6 +68,7 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 
 ## Checks
 
-- `bun run typecheck`, `lint` and `test` in the workspace you touched. `test` of the web app also builds it and asks the server (`e2e/`). Lint has no warnings: a finding is an error, or the rule is off.
+- `bun run typecheck`, `lint` and `test` in the workspace you touched. `test` of the web app also builds it, once more with pages that ask the API,
+  and asks the server and real browsers (`e2e/`; how to get them: `docs/RUNNING.md`). Lint has no warnings: a finding is an error, or the rule is off.
 - Test what a person sees and does, by role and name. A test that never failed proves nothing: break the code once.
 - Look at a screen on a phone and a desktop width, light and dark, with the keyboard, and in Persian.

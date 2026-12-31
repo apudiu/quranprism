@@ -2,8 +2,8 @@ import { ASKS_TO_CLOSE, atRiskIn } from "@qp/ui/overlay";
 import { useBeforeLeave, useLocation } from "@solidjs/router";
 import { createEffect, createSignal, onSettled, untrack, type Accessor } from "solid-js";
 
-import { focusHeading } from "~/lib/focus";
-import { isPageHidden } from "~/lib/page";
+import { focusHeading } from "./focus";
+import { isPageHidden } from "./page";
 
 /**
  * Below this a sheet covers the page, and Back is what people press to get rid of

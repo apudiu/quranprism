@@ -1,9 +1,9 @@
 // Leaving a form that holds something unsaved, through this app's router.
+import { hidePage } from "@qp/app/page";
 import { Field, Form } from "@qp/ui/form";
 import { createRouter } from "@solidjs/router";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { hidePage } from "~/lib/page";
 import { fakeBrowser, openTab, signedInAs, until, type Tab } from "~/lib/testing";
 
 const idle = { isPending: false, isBlocked: false, error: null };

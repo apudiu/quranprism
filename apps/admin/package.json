@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@qp/api-client": "workspace:*",
+    "@qp/app": "workspace:*",
     "@qp/ui": "workspace:*",
     "@solidjs/meta": "catalog:",
     "@solidjs/router": "catalog:",

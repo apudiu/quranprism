@@ -1,3 +1,4 @@
+import { createQueryClient } from "@qp/app/query";
 import { Toaster } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
@@ -7,7 +8,6 @@ import { PlayerPlace } from "~/components/player/PlayerPlace";
 import { PageBroken } from "~/components/shell/Broken";
 import { Frame } from "~/components/shell/Frame";
 import { AccountProvider } from "~/lib/account";
-import { createQueryClient } from "~/lib/query";
 import { SessionProvider } from "~/lib/session";
 import { AppUi } from "~/lib/ui";
 import { Router } from "~/router";

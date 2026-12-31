@@ -1,4 +1,4 @@
-import { NoAnswerError } from "~/lib/query";
+import { NoAnswerError } from "./query";
 
 /**
  * What `ask` brings, or NoAnswerError after so long. The request ends then as well, and when

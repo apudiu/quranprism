@@ -1,8 +1,8 @@
 import { getMe, type Me } from "@qp/api-client";
+import { useApiQuery, type ApiQuery } from "@qp/app/api-query";
 import type { JSX } from "@solidjs/web";
 import { createContext, createEffect, useContext } from "solid-js";
 
-import { useApiQuery, type ApiQuery } from "~/lib/api-query";
 import { useSession } from "~/lib/session";
 
 export const ME = ["me"];

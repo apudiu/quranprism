@@ -1,10 +1,10 @@
+import { takesFocus } from "@qp/app/focus";
 import { BackToTop, PageHeader, type PageAction } from "@qp/ui/foundation";
 import { Head, Link, Meta, Title } from "@solidjs/meta";
 import { useLocation } from "@solidjs/router";
 import { getRequestEvent, isServer, type JSX } from "@solidjs/web";
 import { For, Show, createEffect } from "solid-js";
 
-import { takesFocus } from "~/lib/focus";
 import { LANGUAGES } from "~/lib/i18n/languages";
 import { t } from "~/lib/i18n/t";
 import { inLanguage, languageOf, withoutLanguage } from "~/lib/paths";

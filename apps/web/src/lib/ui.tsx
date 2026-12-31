@@ -1,3 +1,4 @@
+import { guardLeave, onLayer } from "@qp/app/menu";
 import { UiProvider, type UiText } from "@qp/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onSettled } from "solid-js";
@@ -5,7 +6,6 @@ import { createMemo, createSignal, onSettled } from "solid-js";
 import { canRetry, errorText } from "~/lib/errors";
 import { locale, regionOf } from "~/lib/i18n";
 import { t } from "~/lib/i18n/t";
-import { guardLeave, onLayer } from "~/lib/menu";
 import { isPlaying } from "~/lib/playing";
 import { appTheme } from "~/lib/theme";
 

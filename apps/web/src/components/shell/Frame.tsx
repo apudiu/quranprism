@@ -1,3 +1,5 @@
+import { useKeyboard } from "@qp/app/keyboard";
+import { toHeading, useMenu } from "@qp/app/menu";
 import { IconButton } from "@qp/ui/foundation";
 import { Menu } from "@qp/ui/icons";
 import type { JSX } from "@solidjs/web";
@@ -12,9 +14,7 @@ import { TabBar } from "~/components/shell/TabBar";
 import { useBox } from "~/lib/box";
 import { useChineseFont } from "~/lib/chinese";
 import { t } from "~/lib/i18n/t";
-import { useKeyboard } from "~/lib/keyboard";
 import { useLanguageInStep } from "~/lib/language";
-import { toHeading, useMenu } from "~/lib/menu";
 import { aboutPlaces, mainPlaces, useCurrent } from "~/lib/navigation";
 import { pathTo } from "~/lib/pages";
 

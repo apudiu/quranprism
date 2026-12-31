@@ -4,8 +4,8 @@ import type { JSX } from "@solidjs/web";
 import { Show, createSignal, flush, lazy, untrack } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { guardLeave, toHeading, useMenu } from "~/lib/menu";
-import { fakeBrowser, signedInAs, onScreen, openTab, until, type Tab } from "~/lib/testing";
+import { guardLeave, toHeading, useMenu } from "./menu";
+import { fakeBrowser, signedInAs, onScreen, openTab, until, type Tab } from "./testing/tab";
 
 let tab: Tab;
 let go: ReturnType<typeof useNavigate>;
