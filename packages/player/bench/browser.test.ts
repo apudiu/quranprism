@@ -433,10 +433,12 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       "no tap, no sound, and the page says so",
       async (me) => {
         await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
-        // Sent by a script: nobody has touched the page.
-        await me.send({ type: "play" });
-        await me.sees("paused");
-        expect((await me.view()).playing).toBe(false);
+        // Sent by a script: nobody has touched the page. First without an answer, then with a file.
+        for (let tries = 0; tries < 2; tries++) {
+          await me.send({ type: "play" });
+          await Bun.sleep(300);
+          expect(await me.view()).toMatchObject({ status: "paused", playing: false });
+        }
         expect(await me.heard()).toEqual([]);
         await me.press("play");
         await me.sees("finished");
@@ -533,6 +535,26 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     );
 
     listen(
+      "a page that is left keeps the place, and does not play on",
+      async (me) => {
+        await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
+        await me.press("play");
+        await me.reads("ar/112/2-2");
+        await Bun.sleep(800);
+        await me.page.goto(`${me.bench.origin}/away`);
+        const kept = await me.page.evaluate(() => localStorage.getItem("qp.bench.position"));
+        // By the clock alone it would be written only after five seconds.
+        expect(JSON.parse(kept ?? "null")).toMatchObject({ surah: 112, ayah: 2, reciter: "ar" });
+        expect((JSON.parse(kept ?? "null") as { offset_ms: number }).offset_ms).toBeGreaterThan(
+          400,
+        );
+        await Bun.sleep(1_500);
+        expect(names(await me.heard())).toEqual(arabic(112, 2));
+      },
+      { file_ms: 2_000 },
+    );
+
+    listen(
       "a page that was left and comes back is at rest",
       async (me) => {
         await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
@@ -599,7 +621,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await me.sees("finished");
         const heard = await me.heard();
         expect(names(heard)).toEqual(arabic(112, 2, 3));
-        expect(heard[1]?.gain).toBeCloseTo(0.25, 1);
+        for (const { gain } of heard) expect(gain).toBeCloseTo(0.25, 1);
       },
       { file_ms: 1_500 },
     );
@@ -628,7 +650,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         expect((await lock()).icon).toEndWith("/icon.png");
         expect((await lock()).place).toMatchObject({ duration: 2, playbackRate: 1 });
         await press("nexttrack");
-        await me.reads("ar/112/3-3");
+        await me.reads("ar/112/3-3", 1_000);
         expect((await lock()).title).toBe("112:3");
         await press("pause");
         await me.sees("paused");
@@ -638,7 +660,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await press("play");
         await me.reads("ar/112/3-3");
         await press("previoustrack");
-        await me.reads("ar/112/2-2");
+        await me.reads("ar/112/2-2", 1_000);
         expect(
           await me.page.evaluate(() => {
             const { buttons } = window as unknown as Controls;

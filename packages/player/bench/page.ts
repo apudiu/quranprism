@@ -1,6 +1,6 @@
 import { createBrowserOutput, createLockScreen } from "../src/browser";
 import { createPlayer } from "../src/index";
-import type { Position, Setup, SurahAnswer, View } from "../src/index";
+import type { Setup, SurahAnswer, View } from "../src/index";
 
 /** What a test can reach from outside. The buttons are pressed as a listener presses them. */
 export interface BenchPage {
@@ -8,11 +8,12 @@ export interface BenchPage {
   view: () => View;
   /** Every change of what the page shows. */
   shown: { at: number; status: View["status"]; playing: boolean; of: string | null }[];
-  written: Position[];
   setupOf: typeof setupOf;
 }
 
 const LINES = "qp.bench.lines";
+/** Where the last position is kept, as the web app will keep it. */
+const POSITION = "qp.bench.position";
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** Each language has one Reciter, who is called like the language. */
@@ -63,7 +64,6 @@ const nameOf = ({ surah, reading }: View): string | null =>
 
 const output = await createBrowserOutput();
 const shown: BenchPage["shown"] = [];
-const written: Position[] = [];
 const player = createPlayer({
   output,
   async ask({ surah, language }) {
@@ -73,7 +73,7 @@ const player = createPlayer({
     });
     return (await answer.json()) as SurahAnswer;
   },
-  write: ({ position }) => written.push(position),
+  write: ({ position }) => localStorage.setItem(POSITION, JSON.stringify(position)),
   now: () => Date.now(),
   changed: show,
   report: (error) => line(`FAULT ${String(error)}`),
@@ -144,6 +144,5 @@ if (first && !location.search.includes("empty")) player.send({ type: "open", set
   send: player.send,
   view: player.view,
   shown,
-  written,
   setupOf,
 };

@@ -189,10 +189,9 @@ export class BrowserOutput implements AudioOutput {
       audio.load();
       audio.currentTime = at_ms / 1_000;
     }
-    audio.play().catch((error: unknown) => {
-      if (!this.#wants || this.#held?.n !== n || this.#held.over) return;
-      if (error instanceof DOMException && error.name === "NotAllowedError") this.#interrupted();
-      else this.#look();
+    // Refused for want of a tap, or because the file is broken. The element rests, or has an error.
+    audio.play().catch(() => {
+      if (this.#wants && this.#held?.n === n && !this.#held.over) this.#look();
     });
   }
 
