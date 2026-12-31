@@ -855,7 +855,7 @@ func (q *Queries) ListLanguages(ctx context.Context, arg ListLanguagesParams) ([
 
 const listPermissionRecords = `-- name: ListPermissionRecords :many
 
-SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.ending, p.edition_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
+SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.ending, p.edition_ids, p.reciter_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
 FROM permission_record_list p
 JOIN sources s ON s.id = p.source_id
 LEFT JOIN users c ON c.id = p.created_by AND c.deleted_at IS NULL
@@ -936,6 +936,7 @@ func (q *Queries) ListPermissionRecords(ctx context.Context, arg ListPermissionR
 			&i.PermissionRecordList.DaysLeft,
 			&i.PermissionRecordList.Ending,
 			&i.PermissionRecordList.EditionIds,
+			&i.PermissionRecordList.ReciterIds,
 			&i.SourceSlug,
 			&i.CreatedByName,
 			&i.WithdrawnByName,

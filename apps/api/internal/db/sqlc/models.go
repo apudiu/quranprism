@@ -27,6 +27,68 @@ type ArabicSource struct {
 	OverdueSince   pgtype.Timestamptz `json:"overdue_since"`
 }
 
+type AudioFile struct {
+	ID               uuid.UUID          `json:"id"`
+	ReciterID        uuid.UUID          `json:"reciter_id"`
+	Kind             string             `json:"kind"`
+	SurahID          int16              `json:"surah_id"`
+	AyahFrom         int16              `json:"ayah_from"`
+	AyahTo           int16              `json:"ayah_to"`
+	UploadID         pgtype.UUID        `json:"upload_id"`
+	ObjectKey        *string            `json:"object_key"`
+	Url              *string            `json:"url"`
+	Sha256           string             `json:"sha256"`
+	Bytes            int64              `json:"bytes"`
+	DurationMs       int32              `json:"duration_ms"`
+	LoudnessLufs     float64            `json:"loudness_lufs"`
+	TruePeakDb       float64            `json:"true_peak_db"`
+	BitRate          int32              `json:"bit_rate"`
+	SampleRate       int32              `json:"sample_rate"`
+	Channels         int16              `json:"channels"`
+	SilenceStartMs   int32              `json:"silence_start_ms"`
+	SilenceEndMs     int32              `json:"silence_end_ms"`
+	SilenceInsideMs  int32              `json:"silence_inside_ms"`
+	FullScaleSamples int32              `json:"full_scale_samples"`
+	NoiseDb          float64            `json:"noise_db"`
+	AbruptEnd        bool               `json:"abrupt_end"`
+	TagBytes         int32              `json:"tag_bytes"`
+	StrayBytes       int32              `json:"stray_bytes"`
+	Findings         []string           `json:"findings"`
+	TextVersionID    pgtype.UUID        `json:"text_version_id"`
+	Evidence         string             `json:"evidence"`
+	EvidenceNote     string             `json:"evidence_note"`
+	TextSha256       string             `json:"text_sha256"`
+	IsCurrent        bool               `json:"is_current"`
+	SupersededAt     pgtype.Timestamptz `json:"superseded_at"`
+	CreatedAt        time.Time          `json:"created_at"`
+}
+
+type AudioUpload struct {
+	ID            uuid.UUID          `json:"id"`
+	Number        int64              `json:"number"`
+	BatchID       uuid.UUID          `json:"batch_id"`
+	ReciterID     uuid.UUID          `json:"reciter_id"`
+	SurahID       int16              `json:"surah_id"`
+	AyahFrom      int16              `json:"ayah_from"`
+	AyahTo        int16              `json:"ayah_to"`
+	ObjectKey     string             `json:"object_key"`
+	Bytes         int64              `json:"bytes"`
+	Sha256        string             `json:"sha256"`
+	TextVersionID pgtype.UUID        `json:"text_version_id"`
+	Evidence      string             `json:"evidence"`
+	EvidenceNote  string             `json:"evidence_note"`
+	RecordedOn    pgtype.Date        `json:"recorded_on"`
+	TextSha256    string             `json:"text_sha256"`
+	State         string             `json:"state"`
+	Measures      []byte             `json:"measures"`
+	ProblemCode   string             `json:"problem_code"`
+	Problem       string             `json:"problem"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     time.Time          `json:"created_at"`
+	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
+	LetGoAt       pgtype.Timestamptz `json:"let_go_at"`
+}
+
 type AuditLog struct {
 	ID          uuid.UUID   `json:"id"`
 	ActorUserID pgtype.UUID `json:"actor_user_id"`
@@ -178,6 +240,41 @@ type Language struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type ListeningCheck struct {
+	ID               uuid.UUID          `json:"id"`
+	ReciterID        uuid.UUID          `json:"reciter_id"`
+	SurahID          int16              `json:"surah_id"`
+	TextVersionID    pgtype.UUID        `json:"text_version_id"`
+	ListenedBy       string             `json:"listened_by"`
+	IsNotTheNarrator bool               `json:"is_not_the_narrator"`
+	ListenedToAll    bool               `json:"listened_to_all"`
+	FilesSha256      string             `json:"files_sha256"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	WithdrawnAt      pgtype.Timestamptz `json:"withdrawn_at"`
+	WithdrawnReason  string             `json:"withdrawn_reason"`
+	WithdrawnBy      pgtype.UUID        `json:"withdrawn_by"`
+}
+
+type ListeningCheckList struct {
+	ID               uuid.UUID          `json:"id"`
+	ReciterID        uuid.UUID          `json:"reciter_id"`
+	SurahID          int16              `json:"surah_id"`
+	TextVersionID    pgtype.UUID        `json:"text_version_id"`
+	ListenedBy       string             `json:"listened_by"`
+	IsNotTheNarrator bool               `json:"is_not_the_narrator"`
+	ListenedToAll    bool               `json:"listened_to_all"`
+	FilesSha256      string             `json:"files_sha256"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	WithdrawnAt      pgtype.Timestamptz `json:"withdrawn_at"`
+	WithdrawnReason  string             `json:"withdrawn_reason"`
+	WithdrawnBy      pgtype.UUID        `json:"withdrawn_by"`
+	Holds            bool               `json:"holds"`
+}
+
 type LoginAttempt struct {
 	ID        uuid.UUID `json:"id"`
 	Email     string    `json:"email"`
@@ -304,6 +401,7 @@ type PermissionRecordList struct {
 	DaysLeft              *int32             `json:"days_left"`
 	Ending                []byte             `json:"ending"`
 	EditionIds            []uuid.UUID        `json:"edition_ids"`
+	ReciterIds            []uuid.UUID        `json:"reciter_ids"`
 }
 
 type PermissionScope struct {
@@ -311,6 +409,27 @@ type PermissionScope struct {
 	SourceID  uuid.UUID   `json:"source_id"`
 	EditionID pgtype.UUID `json:"edition_id"`
 	ReciterID pgtype.UUID `json:"reciter_id"`
+}
+
+type Reciter struct {
+	ID             uuid.UUID          `json:"id"`
+	Slug           string             `json:"slug"`
+	Name           *string            `json:"name"`
+	LanguageID     uuid.UUID          `json:"language_id"`
+	SourceID       uuid.UUID          `json:"source_id"`
+	EditionID      pgtype.UUID        `json:"edition_id"`
+	Kind           string             `json:"kind"`
+	Commissioned   bool               `json:"commissioned"`
+	Style          *string            `json:"style"`
+	Riwayah        *string            `json:"riwayah"`
+	ReadByAMan     *bool              `json:"read_by_a_man"`
+	ReadsAdded     *bool              `json:"reads_added"`
+	ReadsNotes     *bool              `json:"reads_notes"`
+	ReadsBismillah *bool              `json:"reads_bismillah"`
+	ReadingFixedAt pgtype.Timestamptz `json:"reading_fixed_at"`
+	State          string             `json:"state"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
 type RefreshSession struct {
@@ -445,4 +564,23 @@ type User struct {
 	UpdatedAt           time.Time          `json:"updated_at"`
 	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
 	UiLanguage          string             `json:"ui_language"`
+}
+
+type VoiceConfirmation struct {
+	ID              uuid.UUID          `json:"id"`
+	ReciterID       uuid.UUID          `json:"reciter_id"`
+	Commissioned    bool               `json:"commissioned"`
+	ConfirmedBy     string             `json:"confirmed_by"`
+	ConfirmedOn     pgtype.Date        `json:"confirmed_on"`
+	DocumentKey     string             `json:"document_key"`
+	DocumentName    string             `json:"document_name"`
+	DocumentType    string             `json:"document_type"`
+	DocumentBytes   int64              `json:"document_bytes"`
+	DocumentSha256  string             `json:"document_sha256"`
+	TakeKeys        []string           `json:"take_keys"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CreatedAt       time.Time          `json:"created_at"`
+	WithdrawnAt     pgtype.Timestamptz `json:"withdrawn_at"`
+	WithdrawnReason string             `json:"withdrawn_reason"`
+	WithdrawnBy     pgtype.UUID        `json:"withdrawn_by"`
 }
