@@ -18,6 +18,8 @@ const place = (more: Partial<Position> = {}): Position => ({
   language: "en",
   reciter: "en-1",
   offset_ms: 400,
+  passage_from: 3,
+  passage_to: 3,
   updated_at: "2026-12-31T00:00:00.000Z",
   ...more,
 });

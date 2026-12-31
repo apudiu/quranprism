@@ -154,6 +154,8 @@ export interface Target {
   language: string | null;
   reciter: string | null;
   offset_ms: number;
+  /** The passage that the file was in (S70). */
+  passage: { from: number; to: number } | null;
   pause_ms: number;
   /** Whoever begins with Ayah 1 hears the Bismillah before it (`PB-21`). */
   head: boolean;
@@ -173,7 +175,10 @@ export interface State {
   part: number;
   here: Surah | null;
   ahead: Surah | null;
-  /** The part as it is planned from the answers. Null until they are there. */
+  /**
+   * The part as it is planned from the answers. Null until they are there, and while no language
+   * is left: `passage` and what follows it then keep the place and what was heard of it.
+   */
   plan: Plan | null;
   /** The passage that is playing. While it plays it may grow, but never shrinks. */
   passage: { from: number; to: number } | null;
@@ -199,6 +204,8 @@ export interface State {
   effort: Effort;
   repeat: Repeat;
   sleep: { until_ms: number } | "surah" | null;
+  /** The Ayah that the end of the time broke into, if its passage had to start again. */
+  awake_to: number;
   volume: number;
   can_set_volume: boolean;
   /** The last number that was given out. */
@@ -229,6 +236,7 @@ export const initial = (device: { volume: number; can_set_volume: boolean }): St
   effort: EFFORT,
   repeat: { mode: "off", left: null },
   sleep: null,
+  awake_to: 0,
   can_set_volume: device.can_set_volume,
   volume: readVolume(device.volume),
   n: 0,

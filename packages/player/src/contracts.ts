@@ -75,5 +75,11 @@ export interface Position {
   /** Whose file the offset belongs to. Null if nobody knows: then the passage starts anew. */
   reciter: string | null;
   offset_ms: number;
+  /**
+   * The passage it was taken in (S70). Null if nobody knows: then the passage starts anew, since
+   * nobody can tell what of it was heard.
+   */
+  passage_from: number | null;
+  passage_to: number | null;
   updated_at: string;
 }

@@ -220,6 +220,8 @@ describe("what comes in", () => {
       language: "ar",
       reciter: "ar-1",
       offset_ms: 1_200,
+      passage_from: 255,
+      passage_to: 257,
       updated_at: "2026-12-31T00:00:00.000Z",
     };
     expect(readPosition({ ...position, more: 1 })).toEqual(position);
@@ -227,6 +229,18 @@ describe("what comes in", () => {
       ...position,
       reciter: null,
     });
+    // Half a passage, or one without its Ayah, is none: the passage starts anew (S70).
+    const without = { ...position, passage_from: null, passage_to: null };
+    for (const wrong of [
+      { passage_from: undefined },
+      { passage_to: undefined },
+      { passage_from: 256 },
+      { passage_from: 0 },
+      { passage_to: 254 },
+      { passage_to: 287 },
+      { passage_from: "255" },
+    ])
+      expect(readPosition({ ...position, ...wrong })).toEqual(without);
     expect(readPosition({ ...position, ayah: 287 })).toBeNull();
     expect(readPosition({ ...position, offset_ms: -1 })).toBeNull();
     expect(readPosition("2:255")).toBeNull();

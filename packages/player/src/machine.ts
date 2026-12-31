@@ -1,9 +1,9 @@
-import { faultIn, isAyah, readPosition, readSetup, readVolume } from "./check";
+import { ayahsOf, faultIn, isAyah, readPosition, readSetup, readVolume } from "./check";
 import type { Position, Setup, SurahAnswer } from "./contracts";
 import { gainOf } from "./gain";
 import { partsOf, pauseBetween, planOf, soundsIn, voiceOf, whole } from "./plan";
 import type { Part, Passage, Sound } from "./plan";
-import { placeOf, positionOf } from "./position";
+import { positionOf } from "./position";
 import { EFFORT } from "./state";
 import type {
   AskCommand,
@@ -136,6 +136,7 @@ const startOf = (pause_ms = 0): Target => ({
   language: null,
   reciter: null,
   offset_ms: 0,
+  passage: null,
   pause_ms,
   head: true,
 });
@@ -148,29 +149,36 @@ function open(d: Draft, position: Position | null): void {
   if (d.repeat.mode === "range") d.repeat = { mode: "off", left: null };
   againFromHere(d);
   if (!position) return enterPart(d, 0, startOf());
-  const { item_index, surah, ayah, language, reciter, offset_ms } = position;
-  const part = findPart(d.parts, item_index, surah, ayah, ayah, true);
+  const { surah, ayah, language, reciter, offset_ms, passage_from, passage_to } = position;
+  const passage =
+    passage_from === null || passage_to === null ? null : { from: passage_from, to: passage_to };
+  const part = partOf(d.parts, position, passage ?? { from: 1, to: ayahsOf(surah) });
   if (part < 0) return enterPart(d, 0, startOf());
-  enterPart(d, part, { ayah, language, reciter, offset_ms, pause_ms: 0, head: true });
+  enterPart(d, part, { ...startOf(), ayah, language, reciter, offset_ms, passage });
 }
 
 /**
- * The part with these Ayahs, in this item if it has them. With `nearby`, the item also counts if
- * it only has the Surah: joined Ayahs may have brought them in, which the answers will tell.
+ * The part that a position belongs to. Its item, if that has something of the passage: joined
+ * Ayahs may have brought the Ayah in. If not, the items were changed since, and another one may
+ * have it. This is the only place where the player looks for another item by itself.
  */
-function findPart(
+function partOf(
   parts: Part[],
-  item: number,
-  surah: number,
-  from: number,
-  to: number,
-  nearby = false,
+  { item_index, surah, ayah }: Position,
+  passage: { from: number; to: number },
 ): number {
+  const found = findPart(parts, item_index, surah, passage.from, passage.to);
+  if (parts[found]?.item === item_index) return found;
+  const other = findPart(parts, item_index, surah, ayah, ayah);
+  if (other >= 0) return other;
+  return parts.findIndex((part) => part.item === item_index && part.surah === surah);
+}
+
+/** The part with one of these Ayahs, in this item if it has them. */
+function findPart(parts: Part[], item: number, surah: number, from: number, to: number): number {
   const has = (part: Part): boolean => part.surah === surah && part.from <= to && part.to >= from;
   const found = parts.findIndex((part) => part.item === item && has(part));
-  if (found >= 0) return found;
-  const near = nearby ? parts.findIndex((p) => p.item === item && p.surah === surah) : -1;
-  return near >= 0 ? near : parts.findIndex(has);
+  return found >= 0 ? found : parts.findIndex(has);
 }
 
 /** The setup was changed while it is in use: the player stays at the passage. */
@@ -244,7 +252,8 @@ function pause(d: Draft): boolean {
 /** The listener jumps to a passage of this part. */
 function jump(d: Draft, passage: Run): boolean {
   againFromHere(d);
-  d.heard = {};
+  forget(d);
+  leaveRange(d, passage);
   // While an answer is missing, the plan still has the languages of before.
   if (d.here && isSettled(d.setup, d.here)) begin(d, passage, 0);
   else {
@@ -254,6 +263,19 @@ function jump(d: Draft, passage: Run): boolean {
   }
   askSkipped(d);
   return true;
+}
+
+/** What was heard before a jump says nothing about what comes after it. */
+function forget(d: Draft): void {
+  d.heard = {};
+  d.awake_to = 0;
+}
+
+/** Whoever leaves the range by hand is done with it (S58). */
+function leaveRange(d: Draft, { from, to }: { from: number; to: number }): void {
+  if (d.repeat.mode !== "range") return;
+  const run = rangeIn(d, d.repeat);
+  if (!run || to < run.first.from || from > run.last.to) d.repeat = { mode: "off", left: null };
 }
 
 /** After a jump the passage counts anew. */
@@ -316,7 +338,7 @@ function seekSurah(d: Draft, ms: number): boolean {
 
 function seekFile(d: Draft, ms: number): boolean {
   const current = d.queue[d.at];
-  if (!current || !d.here || !Number.isFinite(ms)) return false;
+  if (!current || !d.here || !d.plan || !Number.isFinite(ms)) return false;
   if (d.doing.kind !== "sound" && !isSettled(d.setup, d.here)) return false;
   d.offset_ms = Math.min(current.track.duration_ms, Math.max(0, ms));
   start(d, 0);
@@ -364,6 +386,7 @@ function setSleep(d: Draft, sleep: { minutes: number } | "surah" | null): boolea
   else if (sleep.minutes >= 5 && sleep.minutes <= 120)
     d.sleep = { until_ms: d.io.now + sleep.minutes * 60_000 };
   else return false;
+  d.awake_to = 0;
   return true;
 }
 
@@ -375,8 +398,13 @@ function retry(d: Draft): boolean {
     const isOther = slotsOf(d.setup, d.here).some(
       ({ slot }) => slot?.state === "missing" && slot.why === "other_version",
     );
+    const { surah } = d.here;
     d.here = null;
-    enterPart(d, d.part, (!isOther && d.target) || startOf());
+    if (isOther || !d.passage) enterPart(d, d.part, (!isOther && d.target) || startOf());
+    else {
+      d.here = { surah, slots: {} };
+      hold(d);
+    }
   } else if (!isSettled(d.setup, d.here)) hold(d);
   else start(d, 0);
   return true;
@@ -423,7 +451,7 @@ function enterPart(d: Draft, part: number, target: Target): void {
   d.plan = null;
   d.passage = null;
   d.queue = [];
-  d.heard = {};
+  forget(d);
   d.at = 0;
   d.offset_ms = 0;
   d.effort = EFFORT;
@@ -537,24 +565,19 @@ function settle(d: Draft): void {
   if (!d.here || !part) return;
   const voices = voicesOf(d.setup, d.here);
   if (voices.length === 0) {
-    // The Surah is not left out in silence: the listener says how to go on.
-    // The place stays as it is, for the moment when there is one again.
+    // The Surah is not left out in silence: the listener says how to go on. The passage stays
+    // as it is, with what was heard of it, for the moment when there is a language again.
     stop(d);
-    const place = placeOf(d);
-    if (d.passage && place) d.target = { ...startOf(), ...place, head: d.passage.from === 0 };
     d.plan = null;
-    d.passage = null;
-    d.queue = [];
-    d.heard = {};
-    d.at = 0;
-    d.offset_ms = 0;
     d.doing = { kind: "stuck" };
     d.trouble = trouble(d, "nothing_to_play", true);
     return;
   }
+  const wasLost = d.plan === null;
   d.plan = planOf(voices, part, d.setup);
   if (d.doing.kind === "finished") return;
-  if (d.passage) refit(d);
+  if (d.passage && wasLost) comeBack(d, d.passage);
+  else if (d.passage) refit(d);
   else arrive(d);
 }
 
@@ -563,15 +586,12 @@ function arrive(d: Draft): void {
   const { ayah, language, reciter, offset_ms, pause_ms, head } = target;
   const passages = d.plan?.passages ?? [];
   let passage = passages.at(ayah === "last" ? -1 : 0);
-  let at = -1;
   if (typeof ayah === "number") {
-    const inside = passages.find(({ from, to }) => from > 0 && from <= ayah && ayah <= to);
-    const other = inside ? -1 : findPart(d.parts, -1, d.here?.surah ?? 0, ayah, ayah);
-    // The setup was changed since the position was written.
-    if (other >= 0 && other !== d.part) return enterPart(d, other, target);
-    passage = inside ?? passages.find(({ from }) => from > ayah) ?? passages.at(-1);
-    // An offset is only good for the file it was taken from (`PB-12`).
-    at = (inside?.sounds ?? []).findIndex(
+    passage = passageAt(d, target.passage?.from ?? ayah);
+    const isSame = passage?.from === target.passage?.from && passage?.to === target.passage?.to;
+    // An offset is only good for the file it was taken from (`PB-12`), and only in the same
+    // passage was everything before it heard (S70).
+    const at = (isSame ? (passage?.sounds ?? []) : []).findIndex(
       (sound) =>
         sound.language === language &&
         sound.reciter === reciter &&
@@ -579,10 +599,45 @@ function arrive(d: Draft): void {
         ayah <= sound.to &&
         offset_ms < sound.track.duration_ms,
     );
+    if (passage && (at > 0 || (at === 0 && offset_ms > 0)))
+      return begin(d, passage, 0, at, offset_ms);
   }
   if (!passage) return;
-  if (at > 0 || (at === 0 && offset_ms > 0)) begin(d, passage, 0, at, offset_ms);
-  else begin(d, (head && passage.from === 1 && passages[0]) || passage, pause_ms);
+  leaveRange(d, passage);
+  begin(d, (head && passage.from === 1 && passages[0]) || passage, pause_ms);
+}
+
+/** The passage of this part that holds an Ayah, or the nearest one. */
+const passageAt = (d: Draft, ayah: number): Passage | undefined =>
+  d.plan?.passages.find(({ from, to }) => from > 0 && to >= ayah) ?? d.plan?.passages.at(-1);
+
+/**
+ * There is a language again. It goes on in the same file of the same passage; if one of the two
+ * is another now, the passage starts again (`PB-12`, S70). It stays in its item.
+ */
+function comeBack(d: Draft, old: { from: number; to: number }): void {
+  const current = d.queue[d.at];
+  const natural = passageAt(d, old.from);
+  if (old.from === 0 || !natural) return refit(d);
+  const isSame = natural.from === old.from && natural.to === old.to;
+  const isThere = !current || natural.sounds.some((sound) => isSameFile(sound, current));
+  if (isSame && isThere) refit(d);
+  else startAgain(d, natural);
+}
+
+const isSameFile = (a: Sound, b: Sound): boolean =>
+  a.language === b.language && a.track.url === b.track.url;
+
+/** From the first Ayah of a passage, because something of it was not heard (S65, S70). */
+function startAgain(d: Draft, passage: Passage): void {
+  const last = d.queue[d.at] ?? d.queue[d.at - 1];
+  const part = d.parts[d.part];
+  const isTimeUp = typeof d.sleep === "object" && d.sleep && d.io.now >= d.sleep.until_ms;
+  const head = passage.from === 1 ? d.plan?.passages[0] : undefined;
+  const isHeadHeard = Object.keys(d.heard).some((language) => sounded(d, language, 0));
+  forget(d);
+  if (isTimeUp && last && part) d.awake_to = Math.min(part.to, last.to);
+  begin(d, (!isHeadHeard && head) || passage, 0);
 }
 
 /** What the item itself has of a passage: joined Ayahs and the Bismillah may lie outside of it. */
@@ -603,9 +658,7 @@ function refit(d: Draft): void {
   const passed = d.queue.slice(0, d.at);
   const current = d.queue[d.at];
   const isCurrent = (sound: Sound | undefined): boolean =>
-    sound !== undefined &&
-    sound.language === current?.language &&
-    sound.track.url === current.track.url;
+    sound !== undefined && current !== undefined && isSameFile(sound, current);
   const begun = d.offset_ms > 0 || (d.playing && d.doing.kind === "sound");
   const isRead = begun && soundsIn(voices, old.from, old.to).some(isCurrent);
 
@@ -623,12 +676,7 @@ function refit(d: Draft): void {
   const last = current ?? passed.at(-1);
   const isHeardSoFar =
     last && ayahsIn(run.from, last.from - 1).every((ayah) => sounded(d, last.language, ayah));
-  if (isLarger && natural && !isHeardSoFar) {
-    const head = natural.from === 1 ? d.plan.passages[0] : undefined;
-    const isHeadHeard = Object.keys(d.heard).some((language) => sounded(d, language, 0));
-    d.heard = {};
-    return begin(d, (!isHeadHeard && head) || natural, 0);
-  }
+  if (isLarger && natural && !isHeardSoFar) return startAgain(d, natural);
 
   const isOver = ({ language, from, to }: Sound): boolean =>
     ayahsIn(from, to).every(
@@ -703,11 +751,6 @@ function begin(d: Draft, { from, to, sounds }: Run, pause_ms: number, at = 0, of
   d.languages = d.here ? voicesOf(d.setup, d.here).map(({ language }) => language) : [];
   d.at = at;
   d.offset_ms = offset_ms;
-  // Whoever leaves the range by hand is done with it.
-  if (d.repeat.mode === "range") {
-    const run = rangeIn(d, d.repeat);
-    if (!run || to < run.first.from || from > run.last.to) d.repeat = { mode: "off", left: null };
-  }
   start(d, pause_ms);
   askAhead(d);
 }
@@ -826,8 +869,9 @@ function onward(d: Draft): void {
   const stops = fallAsleep(d, leavesSurah);
   const pause_ms = stops ? 0 : d.setup.pause_passage_ms;
   if (run) {
-    // What repeats is heard again.
-    if (d.passage && run.from <= d.passage.from) d.heard = {};
+    // What repeats is heard again. What follows begins after this passage; a range may begin
+    // again inside of it, if joined Ayahs had made it larger.
+    if (d.passage && run.from <= d.passage.to) d.heard = {};
     begin(d, run, pause_ms);
     askSkipped(d);
   } else if (part !== null) enterPart(d, part, startOf(pause_ms));
@@ -847,8 +891,10 @@ function leavePart(d: Draft): void {
 /** `PB-30`, `CMP-17`: only ever asked between two passages. */
 function fallAsleep(d: Draft, leavesSurah: boolean): boolean {
   const { sleep } = d;
-  if (sleep === null || !(sleep === "surah" ? leavesSurah : d.io.now >= sleep.until_ms))
-    return false;
+  if (sleep === null) return false;
+  if (sleep === "surah" ? !leavesSurah : d.io.now < sleep.until_ms) return false;
+  // It broke into an Ayah whose passage had to start again: that Ayah is heard to its end.
+  if (sleep !== "surah" && d.passage && d.passage.to < d.awake_to) return false;
   d.sleep = null;
   d.playing = false;
   d.io.out.push({ type: "pause" });

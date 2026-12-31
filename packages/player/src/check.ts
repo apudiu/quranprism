@@ -73,9 +73,12 @@ export function readSetup(value: unknown): Setup | null {
 export function readPosition(value: unknown): Position | null {
   if (!isObject(value)) return null;
   const { item_index, surah, ayah, language, reciter, offset_ms, updated_at } = value;
+  const { passage_from: from, passage_to: to } = value;
   if (!isWhole(item_index, 0, Number.MAX_SAFE_INTEGER) || !isAyah(surah, ayah)) return null;
   if (typeof language !== "string" || typeof updated_at !== "string") return null;
   if (!isWhole(offset_ms, 0, Number.MAX_SAFE_INTEGER)) return null;
+  const hasPassage =
+    isWhole(from, 1, ayah as number) && isWhole(to, ayah as number, ayahsOf(surah as number));
   return {
     item_index,
     surah: surah as number,
@@ -83,6 +86,8 @@ export function readPosition(value: unknown): Position | null {
     language,
     reciter: typeof reciter === "string" ? reciter : null,
     offset_ms,
+    passage_from: hasPassage ? from : null,
+    passage_to: hasPassage ? to : null,
     updated_at,
   };
 }

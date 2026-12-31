@@ -5,33 +5,42 @@ import { reciterFor } from "./surah";
 /** The Ayah and the file somebody is at, in the part that is playing. */
 export function placeOf(
   state: State,
-): Pick<Position, "ayah" | "language" | "reciter" | "offset_ms"> | null {
+): Omit<Position, "item_index" | "surah" | "updated_at"> | null {
   const { setup, passage, queue, at, target } = state;
   const part = state.parts[state.part];
   if (!setup || !part) return null;
   const language = setup.layers[0]?.language ?? "";
-  const startOf = (ayah: number): ReturnType<typeof placeOf> => ({
+  const startOf = (
+    ayah: number,
+    { from, to } = { from: ayah, to: ayah },
+  ): ReturnType<typeof placeOf> => ({
     ayah,
     language,
     reciter: reciterFor(setup, part.surah, language),
     offset_ms: 0,
+    passage_from: from,
+    passage_to: to,
   });
   if (passage) {
     const current = queue[at];
     // The Bismillah is no Ayah: who stops in it begins with the head of the Surah again.
-    if (!current || current.from === 0) return startOf(Math.max(1, passage.from));
+    if (passage.from === 0) return startOf(part.from);
+    if (!current) return startOf(passage.from, passage);
     return {
       ayah: current.from,
       language: current.language,
       reciter: current.reciter,
       offset_ms: Math.round(state.offset_ms),
+      passage_from: passage.from,
+      passage_to: passage.to,
     };
   }
   if (!target || target.ayah === "first") return startOf(part.from);
   if (target.ayah === "last") return startOf(part.to);
-  if (target.language === null) return startOf(target.ayah);
-  const { ayah, reciter, offset_ms } = target;
-  return { ayah, language: target.language, reciter, offset_ms };
+  const { ayah, reciter, offset_ms, passage: known } = target;
+  if (target.language === null || !known) return startOf(ayah);
+  const { from: passage_from, to: passage_to } = known;
+  return { ayah, language: target.language, reciter, offset_ms, passage_from, passage_to };
 }
 
 /** Where somebody goes on later (`PB-11`). After the end it is the beginning again. */

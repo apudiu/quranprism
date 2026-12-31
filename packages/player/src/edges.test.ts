@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SurahAnswer } from "./contracts";
+import type { Position, SurahAnswer } from "./contracts";
 import { faultIn } from "./check";
 import type { AskCommand } from "./state";
 import { fakeAnswer } from "./testing";
@@ -245,19 +245,32 @@ it("hears again what somebody goes back to, also if something is changed then", 
   expect(listen(room).slice(-4)).toEqual(["ar 2-2", "en 2-2", "ar 3-3", "en 3-3"]);
 });
 
-it("finds an Ayah in the item that has it when no joined Ayahs bring it in any more", () => {
+describe("a position whose item does not have its Ayah", () => {
   const items: Parameters<typeof setupOf>[1] = [
     [108, 3, 108, 3],
     [108, 1, 108, 2],
   ];
-  const room = new Room();
-  const position = {
-    ...{ item_index: 0, surah: 108, ayah: 2, language: "ar", reciter: "ar-1", offset_ms: 300 },
-    updated_at: new Date(0).toISOString(),
+  const heardFrom = (passage: Pick<Position, "passage_from" | "passage_to">) => {
+    const room = new Room();
+    const position: Position = {
+      ...{ item_index: 0, surah: 108, ayah: 2, language: "ar", reciter: "ar-1", offset_ms: 300 },
+      ...passage,
+      updated_at: new Date(0).toISOString(),
+    };
+    room.send({ type: "open", setup: setupOf(["ar"], items), position });
+    room.send({ type: "play" });
+    return listen(room);
   };
-  room.send({ type: "open", setup: setupOf(["ar"], items), position });
-  room.send({ type: "play" });
-  expect(listen(room)).toEqual(["ar 2-2[300-1002]"]);
+
+  it("goes on in the item that has it, if the items were changed since", () => {
+    expect(heardFrom({ passage_from: 2, passage_to: 2 })).toEqual(["ar 2-2[300-1002]"]);
+  });
+
+  it("stays in its item if joined Ayahs had brought it in, or if nobody knows", () => {
+    const all = ["ar 3-3", "ar 0-0", "ar 1-1", "ar 2-2"];
+    expect(heardFrom({ passage_from: 1, passage_to: 3 })).toEqual(all);
+    expect(heardFrom({ passage_from: null, passage_to: null })).toEqual(all);
+  });
 });
 
 it("stays in its item when somebody seeks while an answer is missing", () => {
@@ -511,4 +524,227 @@ it("stops with the passage in which the time runs out, to the second, and begins
   room.send({ type: "play" });
   room.output.advance(100);
   expect(room.output.heard.slice(length)).toMatchObject([{ from_ms: 0, to_ms: 100 }]);
+});
+
+describe("coming back to a passage (S70)", () => {
+  type Joined = Record<string, { from: number; to: number }[]>;
+  /** `de` was withdrawn; of the others, each joins its own Ayahs. */
+  const api = (joined: Joined) => (c: AskCommand) =>
+    c.language === "de"
+      ? "withdrawn"
+      : fakeAnswer({
+          surah: c.surah,
+          language: c.language,
+          slug: c.reciter,
+          joined: joined[c.language] ?? [],
+        });
+  const switchTo = (room: Room, languages: string[], items: Parameters<typeof setupOf>[1]) =>
+    room.send({ type: "setup", setup: setupOf(languages, items) });
+  /** Everything is switched off for a moment, and these languages after it. */
+  const loseAndSwitchTo: typeof switchTo = (room, languages, items) => {
+    switchTo(room, ["de"], items);
+    expect(room.view).toMatchObject({ status: "stuck", trouble: { kind: "nothing_to_play" } });
+    switchTo(room, languages, items);
+  };
+  const playUntil = (room: Room, name: string) => {
+    while (!room.output.file?.url.startsWith(name)) room.output.advance(room.output.left_ms);
+    room.output.advance(300);
+  };
+  const reopen = (
+    room: Room,
+    languages: string[],
+    items: Parameters<typeof setupOf>[1],
+  ): string[] => {
+    room.send({ type: "pause" });
+    const { position } = room.written.at(-1)!;
+    const later = new Room(room.api);
+    later.send({ type: "open", setup: setupOf(languages, items), position });
+    later.send({ type: "play" });
+    return listen(later);
+  };
+
+  it("leaves out no item after a moment without any language", () => {
+    const items: Parameters<typeof setupOf>[1] = [
+      [108, 3, 108, 3],
+      [108, 1, 108, 2],
+    ];
+    for (const place of ["ar-1/108/0", "ar-1/108/1"]) {
+      const room = new Room(api({ en: [{ from: 1, to: 3 }] })).start(setupOf(["ar", "en"], items));
+      playUntil(room, place);
+      loseAndSwitchTo(room, ["ar"], items);
+      expect(room.view.item).toBe(0);
+      expect(listen(room).slice(-4)).toEqual(["ar 3-3", "ar 0-0", "ar 1-1", "ar 2-2"]);
+    }
+  });
+
+  const from2: Parameters<typeof setupOf>[1] = [[112, 2, 112, 4]];
+  const joined12 = api({ en: [{ from: 1, to: 2 }] });
+  const all = ["ar 0-0", "en 0-0", "ar 1-1", "ar 2-2", "en 1-2", "ar 3-3", "en 3-3", "ar 4-4"];
+
+  it("starts the passage again if joined Ayahs came in before it", () => {
+    // Not played yet.
+    const kept = new Room(joined12);
+    kept.send({ type: "open", setup: setupOf(["ar"], from2) });
+    loseAndSwitchTo(kept, ["ar", "en"], from2);
+    kept.send({ type: "play" });
+    expect(listen(kept)).toEqual([...all, "en 4-4"]);
+
+    const room = new Room(joined12).start(setupOf(["ar"], from2));
+    playUntil(room, "ar-1/112/2");
+    expect(reopen(room, ["ar", "en"], from2)).toEqual([...all, "en 4-4"]);
+  });
+
+  it("starts it again if joined Ayahs came in after it, while a translation was read", () => {
+    const joined23 = api({ bn: [{ from: 2, to: 3 }] });
+    const after = ["ar 2-2", "ar 3-3", "en 2-2", "en 3-3", "bn 2-3", "ar 4-4", "en 4-4", "bn 4-4"];
+    const start = () => {
+      const room = new Room(joined23).start(setupOf(["ar", "en"], from2));
+      playUntil(room, "en-1/112/2");
+      return room;
+    };
+    expect(reopen(start(), ["ar", "en", "bn"], from2)).toEqual(after);
+    const kept = start();
+    loseAndSwitchTo(kept, ["ar", "en", "bn"], from2);
+    expect(listen(kept)).toEqual(["ar 2-2", "en 2-2[0-300]", ...after]);
+  });
+
+  it("starts at the first Ayah of the old passage if that fell apart", () => {
+    // English was still to read 1 and 2.
+    const items: Parameters<typeof setupOf>[1] = [[1, 1, 1, 3]];
+    const joined13 = api({ fr: [{ from: 1, to: 3 }] });
+    const singly = ["ar 1-1", "en 1-1", "ar 2-2", "en 2-2", "ar 3-3", "en 3-3"];
+    const start = () => {
+      const room = new Room(joined13).start(setupOf(["ar", "en", "fr"], items));
+      playUntil(room, "ar-1/1/3");
+      return room;
+    };
+    expect(reopen(start(), ["ar", "en"], items)).toEqual(singly);
+    const kept = start();
+    loseAndSwitchTo(kept, ["ar", "en"], items);
+    expect(listen(kept)).toEqual(["ar 1-1", "ar 2-2", "ar 3-3[0-300]", ...singly]);
+  });
+
+  it("goes on in the same file of the same passage, and takes the others for heard", () => {
+    const room = new Room(joined12).start(setupOf(["ar", "en"], from2));
+    playUntil(room, "en-1/112/3");
+    expect(reopen(room, ["ar", "en"], from2)).toEqual(["en 3-3[300-1003]", "ar 4-4", "en 4-4"]);
+    room.send({ type: "play" });
+    loseAndSwitchTo(room, ["ar", "en"], from2);
+    expect(listen(room).slice(-5)).toEqual(["en 1-2", "ar 3-3", "en 3-3", "ar 4-4", "en 4-4"]);
+  });
+
+  it("still reads a language that stands before the place now and was not heard", () => {
+    const items: Parameters<typeof setupOf>[1] = [[112, 2, 112, 3]];
+    const room = new Room(api({})).start(setupOf(["en", "fr"], items));
+    playUntil(room, "en-1/112/2");
+    loseAndSwitchTo(room, ["fr", "en"], items);
+    expect(listen(room)).toEqual(["en 2-2", "fr 2-2", "fr 3-3", "en 3-3"]);
+  });
+
+  it("reads one that was not there before in its turn, or from the next passage (S61)", () => {
+    const items: Parameters<typeof setupOf>[1] = [[112, 2, 112, 3]];
+    const start = () => new Room(api({})).start(setupOf(["en"], items));
+    const reading = start();
+    playUntil(reading, "en-1/112/2");
+    loseAndSwitchTo(reading, ["fr", "en"], items);
+    expect(listen(reading)).toEqual(["en 2-2", "fr 3-3", "en 3-3"]);
+    const waiting = new Room(api({}));
+    waiting.send({ type: "open", setup: setupOf(["en"], items) });
+    loseAndSwitchTo(waiting, ["fr", "en"], items);
+    waiting.send({ type: "play" });
+    expect(listen(waiting)).toEqual(["fr 2-2", "en 2-2", "fr 3-3", "en 3-3"]);
+  });
+
+  it("cannot be moved in while no language is left", () => {
+    const room = new Room(api({})).start(setupOf(["ar"], from2));
+    playUntil(room, "ar-1/112/3");
+    switchTo(room, ["de"], from2);
+    const { length } = room.output.commands;
+    room.send({ type: "seek_file", ms: 10 });
+    room.send({ type: "seek_surah", ms: 10 });
+    expect(room.output.commands).toHaveLength(length);
+  });
+});
+
+describe("a passage that starts again", () => {
+  const items: Parameters<typeof setupOf>[1] = [[112, 1, 112, 4]];
+  const start = () => {
+    const room = new Room(joining([{ from: 1, to: 3 }], "en")).start(setupOf(["ar"], items));
+    room.send({ type: "go", item: 0, surah: 112, ayah: 3 });
+    room.output.heard.length = 0;
+    return room;
+  };
+  const both = { type: "setup", setup: setupOf(["ar", "en"], items) } as const;
+  const again = ["ar 0-0", "en 0-0", "ar 1-1", "ar 2-2", "ar 3-3", "en 1-3"];
+
+  it("keeps the range that repeats, also with the Bismillah before it", () => {
+    const room = start();
+    room.send({ type: "repeat", repeat: { mode: "range", from: 3, to: 4, times: 3 } });
+    room.output.advance(300);
+    room.send(both);
+    expect(room.view.repeat).toMatchObject({ mode: "range", left: 3 });
+    const round = [...again.slice(2), "ar 4-4", "en 4-4"];
+    expect(listen(room)).toEqual([
+      ...["ar 3-3[0-300]", "ar 0-0", "en 0-0"],
+      ...[...round, ...round, ...round],
+    ]);
+  });
+
+  it("lets the Ayah end that the end of the time broke into (PB-30)", () => {
+    const room = start();
+    room.send({ type: "repeat", repeat: { mode: "passage", times: null } });
+    room.send({ type: "sleep", sleep: { minutes: 5 } });
+    room.output.advance(5 * 60_000);
+    while ((room.output.file?.at_ms ?? 0) < 300) room.output.advance(50);
+    room.send({ type: "repeat", repeat: { mode: "off" } });
+    room.output.heard.length = 0;
+    room.send(both);
+    expect(listen(room).filter((file) => !file.includes("["))).toEqual(again);
+    expect(room.view).toMatchObject({ status: "paused", sleep: null, passage: { from: 4 } });
+  });
+
+  it("does not keep awake whoever jumps then", () => {
+    const room = start();
+    room.send({ type: "repeat", repeat: { mode: "passage", times: null } });
+    room.send({ type: "sleep", sleep: { minutes: 5 } });
+    room.output.advance(5 * 60_000);
+    room.send({ type: "repeat", repeat: { mode: "off" } });
+    room.send(both);
+    room.send({ type: "setup", setup: setupOf(["ar"], items) });
+    room.output.heard.length = 0;
+    room.send({ type: "go", item: 0, surah: 112, ayah: 2 });
+    expect(listen(room)).toEqual(["ar 2-2"]);
+  });
+});
+
+it("plays every round of a range, also if the passage was larger when it began", () => {
+  const items: Parameters<typeof setupOf>[1] = [[108, 3, 108, 3]];
+  const setup = setupOf(["ar"], items);
+  const room = new Room(joining([{ from: 2, to: 3 }], "en")).start(setupOf(["ar", "en"], items));
+  room.send({ type: "repeat", repeat: { mode: "range", from: 3, to: 3, times: 3 } });
+  while (!room.output.sounding?.startsWith("en-1")) room.output.advance(50);
+  room.send({ type: "setup", setup });
+  expect(room.output.sounding).toBeNull();
+  room.send({
+    type: "setup",
+    setup: { ...setup, layers: setup.layers.map((layer) => ({ ...layer, volume_pct: 50 })) },
+  });
+  expect(listen(room).filter((file) => file === "ar 3-3")).toHaveLength(3);
+  expect(room.view.repeat).toMatchObject({ mode: "off" });
+});
+
+it("starts nothing when an answer comes after the end", () => {
+  const room = new Room((c) => (c.language === "en" ? "network" : answerOf(c)));
+  room.start(setupOf(["ar", "en"], [[112, 2, 112, 2]]));
+  room.send({ type: "skip" });
+  room.output.advance(200);
+  room.slow = true;
+  room.send({ type: "online" });
+  room.output.advance(HOUR);
+  expect(room.view.status).toBe("finished");
+  const { length } = room.output.commands;
+  room.api = answerOf;
+  room.answer();
+  expect(room.output.commands).toHaveLength(length);
+  expect(room.view).toMatchObject({ status: "finished", playing: false });
 });
