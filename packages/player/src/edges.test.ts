@@ -289,6 +289,15 @@ it("stays in its item when somebody seeks while an answer is missing", () => {
 });
 
 describe("a range", () => {
+  it("is left by going to an Ayah outside of it, not by going to one inside (S58)", () => {
+    const room = new Room().start(setupOf(["ar"], [[112, 1, 112, 4]]));
+    room.send(range);
+    room.send({ type: "go", item: 0, surah: 112, ayah: 1 });
+    expect(room.view).toMatchObject({ passage: { from: 0 }, repeat: { mode: "range" } });
+    room.send({ type: "go", item: 0, surah: 112, ayah: 3 });
+    expect(room.view.repeat).toMatchObject({ mode: "off" });
+  });
+
   const range = { type: "repeat", repeat: { mode: "range", from: 1, to: 2, times: 2 } } as const;
 
   it("begins with its first Ayah, also while an answer is missing", () => {
@@ -653,6 +662,22 @@ describe("coming back to a passage (S70)", () => {
     loseAndSwitchTo(waiting, ["fr", "en"], items);
     waiting.send({ type: "play" });
     expect(listen(waiting)).toEqual(["fr 2-2", "en 2-2", "fr 3-3", "en 3-3"]);
+  });
+
+  it("begins at the head again, in the same item, whoever stopped in its Bismillah", () => {
+    const items: Parameters<typeof setupOf>[1] = [
+      [108, 3, 108, 3],
+      [108, 1, 108, 2],
+    ];
+    const joined13 = api({ en: [{ from: 1, to: 3 }] });
+    const start = () => {
+      const room = new Room(joined13).start(setupOf(["ar", "en"], items));
+      room.output.advance(300);
+      return room;
+    };
+    const first = ["ar 0-0", "en 0-0", "ar 1-1", "ar 2-2", "ar 3-3", "en 1-3"];
+    expect(reopen(start(), ["ar", "en"], items).slice(0, 6)).toEqual(first);
+    expect(reopen(start(), ["ar"], items)[0]).toBe("ar 3-3");
   });
 
   it("starts it again if the order was changed and one before the file is still to come", () => {

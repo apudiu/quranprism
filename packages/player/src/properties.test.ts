@@ -277,7 +277,7 @@ describe("against the model that follows the PRD by hand", () => {
       arbitrary: fc.option(voices, { freq: 3 }).map((stack) => ({ do: "blink" as const, stack })),
     },
     {
-      weight: 2,
+      weight: 4,
       arbitrary: fc.record({
         do: fc.constant("repeat" as const),
         range: fc.option(fc.tuple(fc.nat(20), fc.nat(2)), { freq: 3 }),
@@ -393,14 +393,21 @@ describe("against the model that follows the PRD by hand", () => {
           const { file } = room.output;
           return file && (file.plays || file.at_ms > 0) ? file.at_ms : null;
         };
+        /** Whoever waits for a player that does nothing any more waits forever. */
+        const mayWait = (turn: number): void => {
+          if (turn > 1_000) throw new Error("the player stands still");
+        };
         const listen = (): void => {
           const { ended } = room.output;
+          let turn = 0;
           while (
             room.output.ended === ended &&
             room.view.status !== "stuck" &&
             room.view.status !== "finished"
-          )
+          ) {
+            mayWait(turn++);
             room.output.advance(room.output.left_ms);
+          }
           model.listen();
         };
         const doIt = (what: typeof act extends fc.Arbitrary<infer T> ? T : never): void => {
@@ -509,9 +516,12 @@ describe("against the model that follows the PRD by hand", () => {
         };
         /** A file that does not come is noticed at once if it is its turn. */
         const settle = (): void => {
+          let turn = 0;
           while (room.state.playing && room.output.broken.has(room.view.reading?.track.url ?? "")) {
-            do room.output.advance(room.output.left_ms || 1);
-            while (room.view.trouble && !room.view.trouble.stuck);
+            do {
+              mayWait(turn++);
+              room.output.advance(room.output.left_ms || 1);
+            } while (room.view.trouble && !room.view.trouble.stuck);
             model.notice();
           }
         };
@@ -538,14 +548,17 @@ describe("against the model that follows the PRD by hand", () => {
             settle();
           }
         }
-        while (!model.isOver && !model.isLost) listen();
+        for (let turn = 0; !model.isOver && !model.isLost; turn++) {
+          mayWait(turn);
+          listen();
+        }
         while (room.output.busy_with !== null) room.output.advance(room.output.left_ms);
         note();
         expect(owed.missing(room.view.status === "finished")).toEqual([]);
         compare();
         expect(room.view.status).toBe(model.isOver ? "finished" : "stuck");
       }),
-      { numRuns: 2_000 * TIMES },
+      { numRuns: Math.max(5_000, 2_000 * TIMES) },
     );
   });
 });
