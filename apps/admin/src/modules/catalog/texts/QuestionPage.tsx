@@ -2,7 +2,6 @@ import { getEdition, type EditionView, type TextFindingView } from "@qp/api-clie
 import { useApiQuery } from "@qp/app/api-query";
 import { EmptyState, Note } from "@qp/ui/feedback";
 import { Button } from "@qp/ui/foundation";
-import { showToast } from "@qp/ui/overlay";
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -18,7 +17,7 @@ import { format } from "~/lib/i18n";
 import { AnswerForm } from "./AnswerForm";
 import { AnswerWas } from "./AnswerWas";
 import { Around, Finding, isLost } from "./Finding";
-import { useNextOpen, useQuestion } from "./question-queries";
+import { useAnyOpen, useNextOpen, useQuestion } from "./question-queries";
 import { askedIn, placeText, q, questionHref, type Question } from "./questions";
 
 /** One question, by its place among those that are alike. */
@@ -40,6 +39,7 @@ export default function QuestionPage() {
   const asked = createMemo(() => askedIn(location.search));
   const question = useQuestion(() => params.id, asked);
   const findNext = useNextOpen();
+  const findOther = useAnyOpen();
   const list = (): string => `/texts/${params.id}/questions`;
   const surahName = (one: TextFindingView): string =>
     surahs.data?.find(({ number }) => number === one.surah)?.name ?? "";
@@ -48,16 +48,23 @@ export default function QuestionPage() {
   const goOn = async (done: Question): Promise<void> => {
     const { id } = untrack(() => ({ id: params.id }));
     const { kind, pattern } = done.finding;
-    showToast(q("saved"));
     const at = await findNext({ version: id, group: { kind, pattern }, at: done.at }).catch(
       () => done.at + 1,
     );
     // They may have gone elsewhere meanwhile, and stay there.
-    if (untrack(() => question.data)?.finding.id !== done.finding.id) return;
-    if (at === null) {
-      showToast(q("groupDone"));
-      navigate(`/texts/${id}/questions`);
-    } else navigate(questionHref(id, { kind, pattern, at }));
+    const isStillHere = (): boolean => untrack(() => question.data)?.finding.id === done.finding.id;
+    if (!isStillHere()) return;
+    if (at !== null) {
+      navigate(questionHref(id, { kind, pattern, at }));
+      return;
+    }
+    const other = await findOther(id).catch(() => null);
+    if (!isStillHere()) return;
+    navigate(
+      other
+        ? questionHref(id, { kind: other.kind, pattern: other.pattern, finding: other.id })
+        : `/texts/${id}/questions`,
+    );
   };
 
   let heading: HTMLHeadingElement | undefined;

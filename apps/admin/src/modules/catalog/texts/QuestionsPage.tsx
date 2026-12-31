@@ -37,7 +37,7 @@ import {
 type Row = TextFindingCount & { id: string; kind: Kind };
 
 const nameOf = (one: { kind: Kind; pattern: string }): JSX.Element => (
-  <>
+  <span class="block min-w-0">
     {q(`kinds.${one.kind}`)}
     <Show when={patternText(one)}>
       {(pattern) => (
@@ -46,7 +46,7 @@ const nameOf = (one: { kind: Kind; pattern: string }): JSX.Element => (
         </span>
       )}
     </Show>
-  </>
+  </span>
 );
 
 const kinds: Column<Row>[] = [

@@ -201,7 +201,7 @@ describe("what is shown of a question", () => {
     ]);
     await until(() => expect(marks()).toEqual(["\u200b", "\ufffd", "\u200b"]));
     expect(tags()).toEqual(["zero-width blank", "broken character", "zero-width blank"]);
-    expect(text()).toContain("zero-width blank, 2 times here");
+    expect(text()).toContain("zero-width blank: 2 here");
     expect(raws()).toEqual(["Ba\u200blo zumi\ufffd", "x\u200b"]);
   });
 
@@ -295,6 +295,17 @@ describe("answering", () => {
       route: answerTo(all[1]!),
       body: { answer: "read", choices: ["note"], reason: "As in the book." },
     });
+  });
+
+  it("goes on with another kind when all that are alike are answered", async () => {
+    const all = [...two().slice(0, 1), aFinding("length", { texts: [received(3, "Ba")] })];
+    open(all, URL);
+    await choose(PLACE, "The sign of a note");
+    await fill("Reason", "The book.");
+    await press("Save the answer");
+    await at(`${BASE}/one?kind=length&finding=${all[1]!.id}`);
+    await shows("Far too short or too long");
+    expect(main().querySelector("textarea")!.value).toBe("");
   });
 
   it("sends the answers in the order of the places", async () => {

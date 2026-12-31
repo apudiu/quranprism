@@ -32,11 +32,17 @@ export interface Group {
 
 const isWhy = (one: string): one is UnclearPlace["why"] => Object.hasOwn(words.why, one);
 
+const isJoinedBy = (one: string): one is keyof typeof words.joinedBy =>
+  Object.hasOwn(words.joinedBy, one);
+
 /** What the findings of a group have in common; "" where the kind says it all. */
 export function patternText({ kind, pattern }: Group): string {
   const parts = pattern.split(" ").filter(Boolean);
   if (kind === "reading") {
     return parts.map((one) => (isWhy(one) ? q(`why.${one}`) : one)).join("; ");
+  }
+  if (kind === "joined") {
+    return parts.map((one) => (isJoinedBy(one) ? q(`joinedBy.${one}`) : one)).join("; ");
   }
   if (kind === "characters") return parts.map(unseenName).join(", ");
   return kind === "markup" ? pattern : "";
@@ -179,6 +185,12 @@ export async function nextOpen(read: Read, group: Group, at: number): Promise<nu
   const isOpen = (one: TextFindingView): boolean => one.answered_at === null;
   const found = (await search(read, group, isOpen, at + 1)) ?? (await search(read, group, isOpen));
   return found?.at ?? null;
+}
+
+/** The first one of the text that nobody has answered, whatever it asks. */
+export async function anyOpen(read: Read): Promise<TextFindingView | null> {
+  const { items } = await read({ open: "true", offset: 0, limit: 1 });
+  return items?.[0] ?? null;
 }
 
 /** The address of a question. */

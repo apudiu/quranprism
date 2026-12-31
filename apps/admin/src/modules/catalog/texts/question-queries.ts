@@ -3,7 +3,14 @@ import { useApiQuery, type ApiQuery } from "@qp/app/api-query";
 
 import { useAskNow } from "~/lib/ask-now";
 
-import { findQuestion, nextOpen, type Asked, type Group, type Question } from "./questions";
+import {
+  anyOpen,
+  findQuestion,
+  nextOpen,
+  type Asked,
+  type Group,
+  type Question,
+} from "./questions";
 
 const question = (version: string, asked: Asked) => ({
   queryKey: ["text-versions", version, "question", asked],
@@ -25,4 +32,12 @@ export const useNextOpen = () =>
     queryKey: ["text-versions", version, "next open", group, at],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       nextOpen((part) => listTextFindings(version, part, { signal }), group, at),
+  }));
+
+/** The first one of the text that is open; null when all are answered. */
+export const useAnyOpen = () =>
+  useAskNow((version: string) => ({
+    queryKey: ["text-versions", version, "any open"],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      anyOpen((part) => listTextFindings(version, part, { signal })),
   }));

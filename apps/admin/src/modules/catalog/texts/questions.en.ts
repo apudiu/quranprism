@@ -93,7 +93,15 @@ export const words = {
   },
   otherEditions: "Other Editions whose files have the same name",
   otherVersions: "Texts of this Edition with the same version",
-  foundTimes: message<{ sign: string; count: string }>("{{ sign }}, {{ count }} times here"),
+  foundTimes: message<{ sign: string; count: string }>("{{ sign }}: {{ count }} here"),
+  // The same in a few words, for lists.
+  joinedBy: {
+    same_words: "the same words",
+    contained: "one within the other",
+    printed_range: "several numbers printed",
+    sign: "only a sign",
+    sign_with_notes: "notes beside the sign",
+  },
   whyJoined: {
     same_words: "They have the same words.",
     contained: "One text contains the other.",
@@ -266,7 +274,6 @@ export const words = {
   reasonHint: "How you know it: the page, the preface, who told you. Staff read it in the history.",
   reasonNeeded: "Say how you know it.",
   save: "Save the answer",
-  saved: "Saved",
   chooseAnswer: "Choose an answer.",
   wasAnswered: message<{ answer: string }>("Answered: {{ answer }}"),
   by: message<{ name: string }>("by {{ name }}"),
@@ -287,7 +294,6 @@ export const words = {
   previous: "Previous",
   next: "Next",
   nextOpen: "Next open question",
-  groupDone: "All questions of this kind are answered",
   arabicFailed: "The Arabic could not be read.",
   received: "Text as received",
   notes: "Notes as received",

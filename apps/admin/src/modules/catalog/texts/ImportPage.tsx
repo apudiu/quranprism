@@ -124,7 +124,7 @@ function ImportForm(props: { edition: EditionView; back: string }): JSX.Element 
   };
   return (
     <>
-      <p class="max-w-prose text-ink-2">{w("importIntro")}</p>
+      <p class="mb-6 max-w-prose text-ink-2">{w("importIntro")}</p>
       <Form
         record={newRecord("text", props.edition.id)}
         save={save}

@@ -1,4 +1,4 @@
-import type { AboutFile, ReceivedText, TextFindingView } from "@qp/api-client";
+import type { ReceivedText, TextFindingView } from "@qp/api-client";
 import { Note } from "@qp/ui/feedback";
 import { Section } from "@qp/ui/foundation";
 import type { JSX } from "@solidjs/web";
@@ -8,6 +8,7 @@ import { signText } from "~/lib/catalog/marks";
 import { ayahText, useSegments, type Segment } from "~/lib/catalog/texts";
 import { format } from "~/lib/i18n";
 
+import { AboutFile } from "./AboutFile";
 import { Arabic, AyahHead } from "./Ayahs";
 import { Raw, unseenName } from "./Raw";
 import { isSame, marksOf, q } from "./questions";
@@ -73,11 +74,6 @@ function Received(props: {
   );
 }
 
-const says = (about: AboutFile): string[] =>
-  [about.id, about.title, about.language, about.version, about.released, about.url].filter(
-    (one): one is string => Boolean(one),
-  );
-
 const found = (table: Record<string, string>, key: string): string =>
   Object.hasOwn(table, key) ? table[key]! : key;
 
@@ -126,15 +122,7 @@ function Facts(props: { finding: TextFindingView }): JSX.Element {
         {(about) => (
           <div class="mt-2">
             <p class="text-small text-ink-2">{q("saysOfItself")}</p>
-            <ul class="list-disc ps-5">
-              <For each={says(about())}>
-                {(one) => (
-                  <li>
-                    <bdi>{one}</bdi>
-                  </li>
-                )}
-              </For>
-            </ul>
+            <AboutFile about={about()} />
           </div>
         )}
       </Show>
