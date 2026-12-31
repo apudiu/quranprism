@@ -52,7 +52,7 @@ export function Frame(props: { children: JSX.Element }): JSX.Element {
       >
         {t("shell.skipToContent")}
       </a>
-      <header class="border-b border-line bg-surface">
+      <header class="cover border-b-2 border-gold">
         <div class={[COLUMN, "flex h-14 items-center gap-4 px-4 md:px-7"]}>
           <a href={pathTo("/")} class="touch-target font-semibold">
             {t("shell.brand")}

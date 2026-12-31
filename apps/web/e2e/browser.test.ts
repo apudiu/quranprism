@@ -104,24 +104,41 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await close();
   }, 30_000);
 
-  test("shows the kept theme before anything else, also in the bar of the browser", async () => {
+  test("shows the kept theme before anything else", async () => {
     const { page, close } = await visit(browser, is, { colorScheme: "light" });
-    const bar = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")]
-          .filter((one) => !one.media || matchMedia(one.media).matches)
-          .map((one) => one.content),
-      );
     await page.goto(`${web.base}/en`);
     await isReady(page);
-    expect(await bar()).toEqual(["#ffffff"]);
     await page.evaluate(() => localStorage.setItem("qp.web.theme", "dark"));
     // The app never comes: only what is in the page itself can have done it.
     await page.route("**/assets/*.js", () => {});
     await page.reload({ waitUntil: "commit" });
     await page.locator("footer").waitFor();
     expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
-    expect(await bar()).toEqual(["#161d19"]);
+    await close();
+  }, 30_000);
+
+  test("the icons have the colours of favicon.svg (tools/icons.ts)", async () => {
+    const { page, close } = await visit(browser, is);
+    await page.goto(`${web.base}/en/offline`);
+    const grounds = await page.evaluate(async () => {
+      const groundOf = async (path: string): Promise<string> => {
+        const icon = new Image();
+        icon.src = path;
+        await icon.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 100;
+        const pen = canvas.getContext("2d")!;
+        pen.drawImage(icon, 0, 0, 100, 100);
+        // Below the top edge, in the middle.
+        return pen.getImageData(50, 6, 1, 1).data.join();
+      };
+      const icons = ["app-192", "app-512", "app-maskable-512", "apple-180"];
+      // The test tool holds back /favicon.ico itself.
+      const paths = ["/favicon.svg", "/favicon.ico?1", ...icons.map((one) => `/icons/${one}.png`)];
+      return Promise.all(paths.map(groundOf));
+    });
+    expect(grounds).toHaveLength(6);
+    expect(new Set(grounds).size).toBe(1);
     await close();
   }, 30_000);
 

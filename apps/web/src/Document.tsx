@@ -29,19 +29,8 @@ export default function Document(props: ParentProps) {
         {/* cover: only then does the browser say how much of the bottom a phone needs itself. */}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="color-scheme" content="light dark" />
-        {/* In the theme that somebody chose: showTheme of @qp/ui. */}
-        <meta
-          name="theme-color"
-          content="#ffffff"
-          media="(prefers-color-scheme: light)"
-          data-theme-bar="light"
-        />
-        <meta
-          name="theme-color"
-          content="#161d19"
-          media="(prefers-color-scheme: dark)"
-          data-theme-bar="dark"
-        />
+        {/* The cover, which the bar at the top stands on by day and by night. */}
+        <meta name="theme-color" content="#12382a" />
         {/* oxlint-disable-next-line solid/no-innerhtml -- our own script, put in by the build */}
         <script nonce={nonce} innerHTML={startScript} />
         <For each={[FONT[locale()]].filter((href) => href !== undefined)}>

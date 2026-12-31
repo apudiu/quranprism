@@ -261,6 +261,41 @@ test("sends a page small, and once", async () => {
   expect(await again.text()).toBe("");
 });
 
+test("writes out no colour that the kit does not have", async () => {
+  const css = await Bun.file(join(HOME, "../../packages/ui/src/tokens.css")).text();
+  const colours = (rule: string): Record<string, string> => {
+    const at = css.indexOf(`${rule} {`);
+    expect(at, rule).toBeGreaterThan(-1);
+    const found = css.slice(at, css.indexOf("}", at)).matchAll(/--([\w-]+): (#\w{6});/g);
+    return Object.fromEntries([...found].map(([, name, value]) => [name, value]));
+  };
+  const light = colours("\n:root");
+  const dark = colours('  :root[data-theme="dark"]');
+  const cover = colours("\n.cover");
+
+  // By day, when the device is dark, and when dark was chosen.
+  const plain = await textOf("/en/offline");
+  const written = [...plain.matchAll(/\{([^{}]*--page:[^{}]*)\}/g)].map(([, rule]) =>
+    Object.fromEntries(
+      [...rule!.matchAll(/--([\w-]+):(#\w+)/g)].map(([, name, value]) => [name, value]),
+    ),
+  );
+  expect(written).toHaveLength(3);
+  for (const [at, theme] of [light, dark, dark].entries()) {
+    expect(Object.keys(written[at])).toEqual(["page", "ink", "ink-2", "brand"]);
+    expect(theme).toMatchObject(written[at]);
+  }
+  expect(await (await ask("/en/app.webmanifest")).json()).toMatchObject({
+    background_color: light.page,
+    theme_color: cover.page,
+  });
+  const bars = [...(await textOf("/en")).matchAll(/<meta name="theme-color"[^>]*>/g)].map(String);
+  expect(bars).toHaveLength(1);
+  expect(bars[0]).toContain(`content="${cover.page}"`);
+  const icon = [...(await textOf("/favicon.svg")).matchAll(/"(#\w+)"/g)].map(([, value]) => value!);
+  expect(icon).toEqual([cover.page!, cover.ink!, cover.gold!]);
+});
+
 test("loads the texts of the page beside the app, in one language alone", async () => {
   const html = await textOf("/fa");
   const texts = [

@@ -119,23 +119,3 @@ it("is chosen for each app apart, also where they share their storage", () => {
   press();
   expect([savedTheme("test"), savedTheme("other")]).toEqual(["dark", "system"]);
 });
-
-it("gives the bar of the browser the color of the theme that was chosen", () => {
-  for (const mine of ["light", "dark"]) {
-    document.head.insertAdjacentHTML(
-      "beforeend",
-      `<meta name="theme-color" media="(prefers-color-scheme: ${mine})" data-theme-bar="${mine}">`,
-    );
-  }
-  const media = () =>
-    [...document.querySelectorAll<HTMLMetaElement>("[data-theme-bar]")].map((bar) => bar.media);
-  saveTheme("test", "dark");
-  showSavedTheme("test");
-  expect(media()).toEqual(["not all", "all"]);
-  saveTheme("test", "light");
-  showSavedTheme("test");
-  expect(media()).toEqual(["all", "not all"]);
-  saveTheme("test", "system");
-  showSavedTheme("test");
-  expect(media()).toEqual(["(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"]);
-});

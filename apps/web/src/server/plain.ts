@@ -12,10 +12,10 @@ import type { texts as en } from "./messages.en";
 export const t = texts<typeof en>("server");
 
 /** The colours of packages/ui/src/tokens.css, and the fonts of the device: nothing else is loaded. */
-const STYLE = `:root{color-scheme:light dark;--page:#fff;--ink:#15201b;--ink-2:#46544d;--brand:#00573f}
+const STYLE = `:root{color-scheme:light dark;--page:#fffdf8;--ink:#1b211a;--ink-2:#4a5046;--brand:#14452f}
 :root[data-theme=light]{color-scheme:light}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#161d19;--ink:#e8eeea;--ink-2:#b4c0b9;--brand:#63c49e}}
-:root[data-theme=dark]{color-scheme:dark;--page:#161d19;--ink:#e8eeea;--ink-2:#b4c0b9;--brand:#63c49e}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#121d16;--ink:#f3ecdb;--ink-2:#c6c0ac;--brand:#dcb867}}
+:root[data-theme=dark]{color-scheme:dark;--page:#121d16;--ink:#f3ecdb;--ink-2:#c6c0ac;--brand:#dcb867}
 body{margin:0;padding:3rem 1.5rem;background:var(--page);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
 main{max-width:32rem;margin:auto}h1{margin:0 0 1rem;font-size:1.625rem;line-height:1.4}
 p{margin:0 0 1rem;color:var(--ink-2)}ul{margin:0;padding:0;list-style:none}
@@ -106,8 +106,8 @@ export const appManifest = (language: Language) => ({
   lang: language,
   dir: directionOf(language),
   display: "standalone",
-  background_color: "#ffffff",
-  theme_color: "#ffffff",
+  background_color: "#fffdf8",
+  theme_color: "#12382a",
   icons: [
     { src: "/icons/app-192.png", sizes: "192x192", type: "image/png" },
     { src: "/icons/app-512.png", sizes: "512x512", type: "image/png" },

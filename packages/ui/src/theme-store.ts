@@ -34,12 +34,6 @@ export function showTheme(theme: Theme): void {
   document
     .querySelector('meta[name="color-scheme"]')
     ?.setAttribute("content", theme === "system" ? "light dark" : theme);
-  // The bar of the browser: there is a color for each theme (data-theme-bar), and the device chooses.
-  for (const bar of document.querySelectorAll<HTMLMetaElement>("meta[data-theme-bar]")) {
-    const { themeBar: mine } = bar.dataset;
-    const device = `(prefers-color-scheme: ${mine})`;
-    bar.media = theme === "system" ? device : theme === mine ? "all" : "not all";
-  }
 }
 
 export const showSavedTheme = (app: string): void => showTheme(savedTheme(app));
