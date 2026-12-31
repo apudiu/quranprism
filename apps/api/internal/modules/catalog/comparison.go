@@ -2,11 +2,11 @@ package catalog
 
 import (
 	"context"
-	"github.com/apudiu/quranprism/api/internal/modules/staff"
 
 	"github.com/google/uuid"
 
 	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
 )

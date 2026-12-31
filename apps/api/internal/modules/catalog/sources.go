@@ -1,9 +1,12 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,12 +268,46 @@ func (s *Service) changeSource(ctx context.Context, who audit.Actor, id uuid.UUI
 // purge was asked for. Whoever brings a text or a recording calls this first, too, and stores
 // the file while the row is held: else it could come after the purge has looked.
 func openSource(ctx context.Context, tx db.Tx, id uuid.UUID, missing error) error {
+	_, err := lockOpen(ctx, tx, id, missing)
+	return err
+}
+
+func lockOpen(ctx context.Context, tx db.Tx, id uuid.UUID, missing error) (sqlcdb.Source, error) {
 	row, err := tx.LockSource(ctx, id)
 	if row, err = staff.Held(row, err, missing); err != nil {
-		return err
+		return row, err
 	}
 	if row.PurgeAskedAt.Valid {
-		return errPurged
+		return row, errPurged
+	}
+	return row, nil
+}
+
+// OpenSources is openSource for what hangs on several, as a recording does whose text is of
+// another publisher. They are held in one order, so that no two wait for each other.
+func OpenSources(ctx context.Context, tx db.Tx, missing error, ids ...uuid.UUID) error {
+	return openInOrder(ctx, tx, missing, ids, false)
+}
+
+// SourcesToTakeFrom is OpenSources for whoever brings a text or a recording: nothing is taken
+// from a Source that was refused or withdrawn.
+func SourcesToTakeFrom(ctx context.Context, tx db.Tx, missing error, ids ...uuid.UUID) error {
+	return openInOrder(ctx, tx, missing, ids, true)
+}
+
+func openInOrder(ctx context.Context, tx db.Tx, missing error, ids []uuid.UUID, toTake bool) error {
+	ids = slices.SortedFunc(slices.Values(ids), func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	for _, id := range slices.Compact(ids) {
+		row, err := lockOpen(ctx, tx, id, missing)
+		if err != nil {
+			return err
+		}
+		if toTake && (row.State == refused || row.State == withdrawn) {
+			return staff.StateConflict("a Source", row.State)
+		}
 	}
 	return nil
 }
+
+// IsPurged says that a write failed because the Source is being purged.
+func IsPurged(err error) bool { return errors.Is(err, errPurged) }

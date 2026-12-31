@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/apudiu/quranprism/api/internal/modules/staff"
+	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
 // TextCheckArgs is the job of each day that looks at the texts, beside that of the Arabic.
@@ -128,6 +131,38 @@ func wrongInText(ctx context.Context, q *sqlcdb.Queries, v sqlcdb.TextVersion) (
 		wrong = append(wrong, "the fingerprint over all segments is another one")
 	}
 	return wrong, nil
+}
+
+// SurahIsSound computes the text of one Surah anew before a recording is bound to its
+// fingerprints, together with the Bismillah of 1:1, which is read before most of them.
+func SurahIsSound(ctx context.Context, q *sqlcdb.Queries, version uuid.UUID, surah int16) error {
+	v, err := q.GetTextVersion(ctx, version)
+	if v, err = staff.Held(v, err, errTextNotFound); err != nil {
+		return err
+	}
+	if !texts.KnowsRules(int(v.Rules)) {
+		return errUnknownRules
+	}
+	var wrong []string
+	for _, n := range slices.Compact([]int16{1, surah}) {
+		segments, err := segmentsOf(ctx, q, version, &n)
+		if broken := new(damaged); errors.As(err, &broken) {
+			wrong = append(wrong, broken.what)
+		} else if err != nil {
+			return err
+		}
+		for _, g := range segments {
+			wrong = append(wrong, texts.Verify(g, int(v.Rules))...)
+		}
+	}
+	if len(wrong) > 0 {
+		return textDamaged(wrong)
+	}
+	return nil
+}
+
+func textDamaged(wrong []string) error {
+	return &httperr.E{Status: http.StatusConflict, Code: "text_damaged", Message: "this text is not as it was imported: " + summary(wrong)}
 }
 
 // summary is for the log and the audit log.

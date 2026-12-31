@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
@@ -52,6 +55,9 @@ func StoreError(err error) error {
 	return err
 }
 
+// DocumentFor is how long the address of a document works.
+const DocumentFor = 5 * time.Minute
+
 // DocumentAddress leads to a file for a few minutes. Whoever has it can read the file.
 type DocumentAddress struct {
 	URL       string    `json:"url"`
@@ -64,4 +70,23 @@ func AddressOf(ctx context.Context, files *storage.Store, key string, valid time
 	ends := time.Now().Add(valid)
 	url, err := files.SignedURL(ctx, key, valid, download)
 	return DocumentAddress{URL: url, ExpiresAt: ends}, err
+}
+
+// FileName leaves out what is not seen in a name, or shows another one than there is: line
+// breaks, control characters and marks of direction.
+func FileName(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// DownloadName ends in what the file is, whatever its sender called it.
+func DownloadName(name, ending string) string {
+	if is := strings.ToLower(path.Ext(name)); is == ending || is == ".jpeg" && ending == ".jpg" {
+		return name
+	}
+	return name + ending
 }

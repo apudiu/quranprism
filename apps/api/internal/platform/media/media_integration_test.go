@@ -249,10 +249,10 @@ func TestRefusals(t *testing.T) {
 			t.Errorf("%s: %+v, without %+v", name, a, plain)
 		}
 	}
-	if p, err := New().CoverOf(mediatest.File(t, picture)); err != nil || p == nil || p.Type != "image/png" || !bytes.HasSuffix(p.Data, []byte("IEND\xaeB\x60\x82")) {
+	if p, err := CoverOf(mediatest.File(t, picture)); err != nil || p == nil || p.Type != "image/png" || !bytes.HasSuffix(p.Data, []byte("IEND\xaeB\x60\x82")) {
 		t.Errorf("the cover: %v, %v", p, err)
 	}
-	if p, err := New().CoverOf(in); err != nil || p != nil {
+	if p, err := CoverOf(in); err != nil || p != nil {
 		t.Errorf("there is none: %v, %v", p, err)
 	}
 }

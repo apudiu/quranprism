@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"image"
 	_ "image/jpeg" // to look into pictures
 	_ "image/png"
@@ -14,23 +13,18 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
-	"time"
-	"unicode"
 
 	"github.com/google/uuid"
 
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
 
 // The documents behind the permissions: letters, mails and saved pages. They lie in the
 // private bucket under their fingerprints, and nobody reads one but through an address that
 // ends after a few minutes.
-const (
-	maxDocument = 20 << 20
-	documentFor = 5 * time.Minute
-)
+const maxDocument = 20 << 20
 
 // PermissionDocument names an uploaded document for the record that is written next.
 type PermissionDocument struct {
@@ -69,9 +63,9 @@ func (s *Service) ReceiveDocument(ctx context.Context, source uuid.UUID, body io
 	return PermissionDocument{Document: name, ContentType: contentType, Bytes: f.Size}, nil
 }
 
-// document looks up what was uploaded. The Source is part of the key, so nobody can take the
+// Document looks up what was uploaded. The Source is part of the key, so nobody can take the
 // letter of one for the permission of another.
-func (s *Service) document(ctx context.Context, source uuid.UUID, name string) (storage.Object, error) {
+func (s *Service) Document(ctx context.Context, source uuid.UUID, name string) (storage.Object, error) {
 	if !documentName.MatchString(name) {
 		return storage.Object{}, errDocumentMissing
 	}
@@ -88,7 +82,7 @@ func (s *Service) DocumentOf(ctx context.Context, record uuid.UUID) (staff.Docum
 	if row, err = staff.Held(row, err, errRecordNotFound); err != nil {
 		return staff.DocumentAddress{}, err
 	}
-	return staff.AddressOf(ctx, s.files, row.DocumentKey, documentFor, downloadName(row.DocumentName, path.Ext(row.DocumentKey)))
+	return staff.AddressOf(ctx, s.files, row.DocumentKey, staff.DocumentFor, staff.DownloadName(row.DocumentName, path.Ext(row.DocumentKey)))
 }
 
 // Decoding takes up to eight bytes for each point, so a picture has a limit, and only one is
@@ -105,25 +99,6 @@ func isWholePicture(raw []byte, size image.Config) bool {
 	defer decoding.Unlock()
 	_, _, err := image.Decode(bytes.NewReader(raw))
 	return err == nil
-}
-
-// fileNameOf leaves out what is not seen in a name, or shows another one than there is: line
-// breaks, control characters and marks of direction.
-func fileNameOf(s string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
-			return -1
-		}
-		return r
-	}, s))
-}
-
-// downloadName ends in what the file is, whatever its sender called it.
-func downloadName(name, ending string) string {
-	if is := strings.ToLower(path.Ext(name)); is == ending || is == ".jpeg" && ending == ".jpg" {
-		return name
-	}
-	return name + ending
 }
 
 // kindOf says what a file is by what is in it, whatever its sender called it.

@@ -288,17 +288,7 @@ func lockEditionFirst(ctx context.Context, tx db.Tx, id uuid.UUID) (sqlcdb.Editi
 	if e, err = staff.Held(e, err, errEditionNotFound); err != nil {
 		return e, err
 	}
-	if err := openSource(ctx, tx, e.SourceID, errSourceNotFound); err != nil {
-		return e, err
-	}
-	src, err := tx.GetSource(ctx, e.SourceID)
-	if err != nil {
-		return e, err
-	}
-	if src.State == refused || src.State == withdrawn {
-		return e, staff.StateConflict("a Source", src.State)
-	}
-	return e, nil
+	return e, SourcesToTakeFrom(ctx, tx, errSourceNotFound, e.SourceID)
 }
 
 // lockText locks the Source of a text version and then its row.
@@ -386,7 +376,7 @@ func (s *Service) PublishText(ctx context.Context, who audit.Actor, id uuid.UUID
 			return nil, err
 		}
 		if len(wrong) > 0 {
-			return nil, &httperr.E{Status: http.StatusConflict, Code: "text_damaged", Message: "this text is not as it was imported: " + summary(wrong)}
+			return nil, textDamaged(wrong)
 		}
 		if err := tx.MarkTextChecked(ctx, id); err != nil {
 			return nil, err
@@ -428,7 +418,7 @@ func (s *Service) OriginalOf(ctx context.Context, id uuid.UUID) (staff.DocumentA
 	if row, err = staff.Held(row, err, errTextNotFound); err != nil {
 		return staff.DocumentAddress{}, err
 	}
-	return staff.AddressOf(ctx, s.files, row.FileKey, documentFor, v.EditionSlug+"-"+row.FileSha256[:8]+path.Ext(row.FileKey))
+	return staff.AddressOf(ctx, s.files, row.FileKey, staff.DocumentFor, v.EditionSlug+"-"+row.FileSha256[:8]+path.Ext(row.FileKey))
 }
 
 // SegmentView is what the translator wrote for one Ayah, or for several together.

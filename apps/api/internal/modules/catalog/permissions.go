@@ -144,7 +144,7 @@ func (s *Service) CreatePermissionRecord(ctx context.Context, who audit.Actor, s
 	}
 	staff.Put(&p.Credit, &req.Credit)
 	staff.Put(&p.UpdateDuties, &req.UpdateDuties)
-	p.DocumentName = fileNameOf(req.DocumentName)
+	p.DocumentName = staff.FileName(req.DocumentName)
 	var err error
 	if p.ValidFrom, err = staff.DayOf("valid_from", req.ValidFrom); err != nil {
 		return PermissionRecordView{}, err
@@ -157,7 +157,7 @@ func (s *Service) CreatePermissionRecord(ctx context.Context, who audit.Actor, s
 	if _, err := s.Source(ctx, source); err != nil {
 		return PermissionRecordView{}, err
 	}
-	doc, err := s.document(ctx, source, req.Document)
+	doc, err := s.Document(ctx, source, req.Document)
 	if err != nil {
 		return PermissionRecordView{}, err
 	}
