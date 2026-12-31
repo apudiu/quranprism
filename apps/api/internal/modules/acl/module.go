@@ -6,6 +6,7 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/personal"
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
@@ -28,6 +29,7 @@ var Module = fx.Module("acl",
 		func(s *Service) httpmw.PermissionLister { return s },
 	),
 	fx.Invoke(runSeedOnStart),
+	personal.Provide(newPersonalData),
 )
 
 // runSeedOnStart binds Seed to the fx lifecycle. Running it on OnStart

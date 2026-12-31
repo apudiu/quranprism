@@ -41,17 +41,25 @@ type Querier interface {
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) error
 	CreateSurahs(ctx context.Context, arg []CreateSurahsParams) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteConsentsOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteEmailChange(ctx context.Context, userID uuid.UUID) error
 	DeleteEmailVerificationTokens(ctx context.Context, userID uuid.UUID) error
 	DeleteExpiredEmailVerificationTokens(ctx context.Context) error
 	DeleteExpiredPasswordResetTokens(ctx context.Context) error
 	DeleteExpiredRefreshSessions(ctx context.Context) error
 	DeleteGroup(ctx context.Context, id uuid.UUID) error
+	// They are kept by address, so this works only as long as the row of the user is there.
+	DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) error
 	// Keeps the table from growing without end. Safe to run at any time.
 	DeleteOldLoginAttempts(ctx context.Context) error
 	DeletePasswordResetTokens(ctx context.Context, userID uuid.UUID) error
 	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
+	DeleteSessionsOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
+	// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
+	EraseUser(ctx context.Context, id uuid.UUID) error
+	// PRV-8: the row stays and names nobody. The one change that the trigger lets through.
+	ForgetAuditActor(ctx context.Context, userID uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
@@ -84,9 +92,11 @@ type Querier interface {
 	// then its names, or every row of the log would be joined to count them.
 	ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error)
 	ListAyahsOfSurah(ctx context.Context, arg ListAyahsOfSurahParams) ([]ListAyahsOfSurahRow, error)
+	ListConsentsOfUser(ctx context.Context, userID uuid.UUID) ([]ListConsentsOfUserRow, error)
 	ListGroups(ctx context.Context, arg ListGroupsParams) ([]ListGroupsRow, error)
 	ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]Group, error)
 	ListJuz(ctx context.Context) ([]ListJuzRow, error)
+	ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error)
 	// Returns the soft-delete-filtered users who belong to a group, ordered
 	// by email. Used by GET /v1/admin/groups/:id detail.
 	ListMembersOfGroup(ctx context.Context, groupID uuid.UUID) ([]ListMembersOfGroupRow, error)
@@ -94,6 +104,8 @@ type Querier interface {
 	ListPermissionsForGroup(ctx context.Context, groupID uuid.UUID) ([]Permission, error)
 	// A disabled account has none, from the next request on (ACC-7).
 	ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]Permission, error)
+	// One line for each sign-in, for the export (PRV-2). Never a hash.
+	ListSessionsOfUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsOfUserRow, error)
 	ListStoredAyahs(ctx context.Context) ([]Ayah, error)
 	ListStoredMeanings(ctx context.Context) ([]SurahMeaning, error)
 	ListStoredSajdahNotes(ctx context.Context) ([]SajdahNote, error)
@@ -123,6 +135,7 @@ type Querier interface {
 	RecordConsents(ctx context.Context, arg RecordConsentsParams) error
 	RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error)
 	RefuseArabic(ctx context.Context, findings []string) error
+	RemoveUserFromAllGroups(ctx context.Context, userID uuid.UUID) error
 	RemoveUserFromGroup(ctx context.Context, arg RemoveUserFromGroupParams) error
 	RenameSurah(ctx context.Context, arg RenameSurahParams) (int64, error)
 	RevokeAllRefreshSessionsForUser(ctx context.Context, userID uuid.UUID) error

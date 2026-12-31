@@ -82,6 +82,16 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const eraseUser = `-- name: EraseUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
+func (q *Queries) EraseUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, eraseUser, id)
+	return err
+}
+
 const getAccountState = `-- name: GetAccountState :one
 SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled
 FROM users

@@ -79,3 +79,7 @@ WHERE deleted_at IS NULL
                   WHERE gu.user_id = users.id AND gu.group_id = sqlc.narg('group_id')))
 ORDER BY email
 LIMIT $1 OFFSET $2;
+
+-- name: EraseUser :exec
+-- PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
+DELETE FROM users WHERE id = $1;

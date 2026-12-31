@@ -37,3 +37,15 @@ WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL;
 -- name: DeleteExpiredRefreshSessions :exec
 DELETE FROM refresh_sessions
 WHERE expires_at < NOW() OR (revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '7 days');
+
+-- name: ListSessionsOfUser :many
+-- One line for each sign-in, for the export (PRV-2). Never a hash.
+SELECT COALESCE(MAX(user_agent), '')::TEXT AS user_agent, MIN(created_at)::TIMESTAMPTZ AS signed_in_at,
+       MAX(created_at)::TIMESTAMPTZ AS last_used_at
+FROM refresh_sessions
+WHERE user_id = $1
+GROUP BY family_id
+ORDER BY MIN(created_at);
+
+-- name: DeleteSessionsOfUser :exec
+DELETE FROM refresh_sessions WHERE user_id = $1;

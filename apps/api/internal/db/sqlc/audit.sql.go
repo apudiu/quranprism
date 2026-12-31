@@ -13,6 +13,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const forgetAuditActor = `-- name: ForgetAuditActor :exec
+UPDATE audit_log SET actor_user_id = NULL WHERE actor_user_id = $1::UUID
+`
+
+// PRV-8: the row stays and names nobody. The one change that the trigger lets through.
+func (q *Queries) ForgetAuditActor(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetAuditActor, userID)
+	return err
+}
+
 const listAuditLog = `-- name: ListAuditLog :many
 WITH page AS (
     SELECT a.id, a.actor_user_id, a.actor_kind, a.action, a.subject_type, a.subject_id, a.changes, a.created_at, COUNT(*) OVER() AS total

@@ -1,0 +1,202 @@
+//go:build integration
+
+package app_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"go.uber.org/fx"
+
+	"github.com/apudiu/quranprism/api/internal/apptest"
+	"github.com/apudiu/quranprism/api/internal/personal"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
+)
+
+func everythingPersonal(a *apptest.App) *personal.All {
+	var all *personal.All
+	a.Process(fx.Populate(&all))
+	return all
+}
+
+// Whoever adds a table about people and forgets export and deletion is told here. Besides the
+// foreign keys to users it looks at what has none: columns named like an id of a user, and
+// those that hold addresses.
+func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
+	a := apptest.Start(t)
+	claimed := map[string]personal.Fate{}
+	for _, p := range everythingPersonal(a).Places() {
+		name := p.Table + "." + p.Column
+		if _, twice := claimed[name]; twice {
+			t.Errorf("%s is claimed twice", name)
+		}
+		claimed[name] = p.Fate
+		if a.Count(`SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, p.Table, p.Column) != 1 {
+			t.Errorf("%s is claimed and does not exist", name)
+		}
+	}
+
+	keys := a.Rows(`SELECT c.conrelid::REGCLASS::TEXT, a.attname::TEXT, c.confdeltype::TEXT
+		FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+		WHERE c.contype = 'f' AND c.confrelid = 'users'::REGCLASS`)
+	if len(keys) < 7 {
+		t.Fatalf("only %d foreign keys to users were found", len(keys))
+	}
+	onDelete := map[personal.Fate]string{personal.Goes: "c", personal.Stays: "n"}
+	for _, k := range keys {
+		name := k[0] + "." + k[1]
+		fate, ok := claimed[name]
+		if !ok {
+			t.Errorf("%s refers to users, and no module claims it: see internal/personal", name)
+		} else if onDelete[fate] != k[2] {
+			t.Errorf("%s %s with the person, and its ON DELETE is %q", name, fate, k[2])
+		}
+	}
+
+	for _, c := range a.Rows(`SELECT table_name::TEXT, column_name::TEXT FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name NOT LIKE 'river%'
+		  AND (column_name ~ '(^|_)user_id$' OR udt_name = 'citext')`) {
+		if _, ok := claimed[c[0]+"."+c[1]]; !ok {
+			t.Errorf("%s.%s looks like personal data, and no module claims it", c[0], c[1])
+		}
+	}
+}
+
+// tables are all of ours.
+func tables(a *apptest.App) []string {
+	var names []string
+	for _, r := range a.Rows(`SELECT table_name::TEXT FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'river%'`) {
+		names = append(names, r[0])
+	}
+	return names
+}
+
+// traces counts the rows of each table in which a text stands anywhere.
+func traces(a *apptest.App, text string) map[string]int {
+	found := map[string]int{}
+	for _, table := range tables(a) {
+		if n := a.Count(fmt.Sprintf(`SELECT COUNT(*) FROM %s t WHERE to_jsonb(t)::TEXT ILIKE '%%' || $1 || '%%'`, table), text); n > 0 {
+			found[table] = n
+		}
+	}
+	return found
+}
+
+// leaveTraces makes somebody whom every table knows.
+func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser, uuid.UUID) {
+	t.Helper()
+	b := a.SignUp(address, password)
+	b.Send(202, "POST", "/v1/auth/forgot-password", fields{"email": address})
+	a.Mail.Token(t, address)
+	b.Send(202, "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": "new-" + address})
+	name, _, _ := strings.Cut(address, "@")
+	a.Grant(address, "staff of "+name, "group:create", "group:view")
+	b.Send(200, "GET", "/v1/admin/groups", nil)
+	b.Send(201, "POST", "/v1/admin/groups", fields{"name": "made by " + name})
+	id := uuid.MustParse(b.Send(200, "GET", "/v1/me", nil)["id"].(string))
+	return b, id
+}
+
+// PRV-5: after the deletion no table knows the person, and nothing of anybody else is gone.
+func TestErasingAPerson(t *testing.T) {
+	a := apptest.Start(t)
+	amina, id := leaveTraces(t, a, "amina@b.test")
+	yusuf, other := leaveTraces(t, a, "yusuf@b.test")
+	all := everythingPersonal(a)
+
+	before := traces(a, id.String())
+	for table, n := range traces(a, "amina@b.test") {
+		before[table] += n
+	}
+	for _, p := range all.Places() {
+		if before[p.Table] == 0 {
+			t.Errorf("leaveTraces leaves none in %s, so this test proves nothing about it", p.Table)
+		}
+	}
+	yusufBefore, log := traces(a, other.String()), a.Count(`SELECT COUNT(*) FROM audit_log`)
+
+	erase := func() error {
+		return db.InTx(t.Context(), a.Pool, func(tx db.Tx) error { return all.Erase(t.Context(), tx, id) })
+	}
+	if err := erase(); err != nil {
+		t.Fatal(err)
+	}
+	for _, trace := range []string{id.String(), "amina@b.test"} {
+		if left := traces(a, trace); len(left) != 0 {
+			t.Errorf("%q still stands in %v", trace, left)
+		}
+	}
+	if after := traces(a, other.String()); fmt.Sprint(after) != fmt.Sprint(yusufBefore) {
+		t.Errorf("of somebody else there was %v and is %v", yusufBefore, after)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM audit_log`); n != log {
+		t.Errorf("the audit log had %d rows and has %d", log, n)
+	}
+	if err := erase(); err != nil {
+		t.Errorf("a job that runs twice: %v", err)
+	}
+	amina.Send(404, "GET", "/v1/me", nil)
+	yusuf.Send(200, "GET", "/v1/me", nil)
+}
+
+// Each module deletes its own rows. Without this test ON DELETE CASCADE would hide that one
+// forgot some.
+func TestErasingDoesNotLeanOnTheForeignKeys(t *testing.T) {
+	a := apptest.Start(t)
+	_, id := leaveTraces(t, a, "amina@b.test")
+	all := everythingPersonal(a)
+	err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
+		// The triggers that carry out ON DELETE are off for this transaction.
+		if _, err := tx.Pgx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		return all.Erase(t.Context(), tx, id)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := traces(a, id.String()); len(left) != 0 {
+		t.Errorf("left to ON DELETE: %v", left)
+	}
+}
+
+// PRV-2: what somebody gets is their own, and holds no hash and no token.
+func TestExportingAPerson(t *testing.T) {
+	a := apptest.Start(t)
+	_, id := leaveTraces(t, a, "amina@b.test")
+	leaveTraces(t, a, "yusuf@b.test")
+	out, err := everythingPersonal(a).Export(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parts []string
+	for name := range out {
+		parts = append(parts, name)
+	}
+	slices.Sort(parts)
+	if want := []string{"account", "groups", "sign_in"}; !slices.Equal(parts, want) {
+		t.Errorf("parts %v, want %v", parts, want)
+	}
+	for _, needed := range []string{`"email":"amina@b.test"`, `"name":"Amina"`, "privacy", "staff of amina", "new-amina@b.test", "signed_in_at", "succeeded"} {
+		if !strings.Contains(string(raw), needed) {
+			t.Errorf("no %s in %s", needed, raw)
+		}
+	}
+	secrets := a.Rows(`SELECT password_hash FROM users UNION ALL SELECT token_hash FROM refresh_sessions
+		UNION ALL SELECT token_hash FROM password_reset_tokens UNION ALL SELECT token_hash FROM email_verification_tokens
+		UNION ALL SELECT new_token_hash FROM email_changes`)
+	for _, never := range append([]string{"yusuf", "hash"}, slices.Concat(secrets...)...) {
+		if strings.Contains(string(raw), never) {
+			t.Errorf("%q in %s", never, raw)
+		}
+	}
+}

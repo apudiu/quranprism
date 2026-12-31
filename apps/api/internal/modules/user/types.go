@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 )
@@ -55,10 +56,15 @@ func FromRow(r sqlcdb.User) *User {
 		UILanguage: UILanguage(r.UiLanguage),
 		CreatedAt:  r.CreatedAt,
 	}
-	if r.EmailVerifiedAt.Valid {
-		u.EmailVerifiedAt = &r.EmailVerifiedAt.Time
-	}
+	u.EmailVerifiedAt = timeOrNil(r.EmailVerifiedAt)
 	return u
+}
+
+func timeOrNil(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
 }
 
 // Me is what a signed-in user gets to know about their own account.

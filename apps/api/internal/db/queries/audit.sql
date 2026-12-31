@@ -27,3 +27,7 @@ LEFT JOIN users  su ON su.id = p.subject_id AND p.subject_type = 'user' AND su.d
 LEFT JOIN groups sg ON sg.id = p.subject_id AND p.subject_type = 'group'
 LEFT JOIN groups cg ON cg.id::TEXT = p.changes ->> 'group_id'
 ORDER BY p.created_at DESC, p.id;
+
+-- name: ForgetAuditActor :exec
+-- PRV-8: the row stays and names nobody. The one change that the trigger lets through.
+UPDATE audit_log SET actor_user_id = NULL WHERE actor_user_id = sqlc.arg('user_id')::UUID;
