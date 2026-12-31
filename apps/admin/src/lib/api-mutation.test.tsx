@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useApiMutation, type ApiMutation, type ApiMutationOptions } from "~/lib/api-mutation";
 import { useApiQuery } from "~/lib/api-query";
-import { NotSentError, UnclearSaveError } from "~/lib/errors";
+import { NotSentError, UnclearSaveError, errorText } from "~/lib/errors";
 import { useSession } from "~/lib/session";
 import {
   fakeBrowser,
@@ -296,6 +296,10 @@ it("gives up after 30 seconds without an answer, but not on a file", async () =>
     expect(await first).toBe(false);
     flush();
     expect(untrack(() => save.error)).toBeInstanceOf(UnclearSaveError);
+    // It took too long. Nobody said that there is no connection.
+    expect(errorText(untrack(() => save.error))).toBe(
+      "The server did not answer in time. It may have been saved all the same. Check before you save it again.",
+    );
     let isOver = false;
     const upload = save as unknown as ApiMutation<{ file: File }>;
     void upload.mutate({ file: new File(["x"], "a.pdf") }).then(() => (isOver = true));
@@ -373,4 +377,12 @@ it("asks what somebody may do again when a save is refused", async () => {
   api.fail(SAVE, 403, { code: "insufficient_permissions" });
   expect(await save.mutate("one")).toBe(false);
   await until(() => expect(api.times("GET /v1/me")).toBe(2));
+});
+
+it("ends the session when a save is refused because the account is disabled (ACC-7)", async () => {
+  tab = openPage();
+  await tab.shows("signed-in · Editors · idle · ready");
+  api.fail(SAVE, 403, { code: "account_disabled" });
+  expect(await save.mutate("one")).toBe(false);
+  await tab.shows("signed-out · no list");
 });

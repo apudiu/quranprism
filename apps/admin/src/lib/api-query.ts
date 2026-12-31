@@ -8,7 +8,7 @@ import {
   untrack,
 } from "solid-js";
 
-import { NoAnswerError } from "~/lib/query";
+import { inTime } from "~/lib/in-time";
 import { useSession } from "~/lib/session";
 
 interface CommonOptions {
@@ -53,33 +53,11 @@ interface Result<D> {
   refetch(): unknown;
 }
 
-/** After this long nobody is waiting any more. */
-const LONGEST_READ = 30_000;
-
 /**
- * Ends a read that gets no answer. Without an end a list says for ever that it is
+ * After this long nobody is waiting any more. Without an end a list says for ever that it is
  * loading, and a form that waits for its record can never be saved.
  */
-function inTime<T>(
-  left: AbortSignal,
-  read: (context: { signal: AbortSignal }) => Promise<T>,
-): Promise<T> {
-  const end = new AbortController();
-  const leave = (): void => end.abort(left.reason);
-  if (left.aborted) leave();
-  left.addEventListener("abort", leave);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const tooLong = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => {
-      fail(new NoAnswerError());
-      end.abort();
-    }, LONGEST_READ);
-  });
-  return Promise.race([(async () => read({ signal: end.signal }))(), tooLong]).finally(() => {
-    clearTimeout(timer);
-    left.removeEventListener("abort", leave);
-  });
-}
+const LONGEST_READ = 30_000;
 
 /**
  * Rows that cannot be told apart are matched by place: what someone typed in
@@ -242,7 +220,8 @@ export function useApiQuery<T>(options: () => ApiQueryOptions<T>): ApiQuery<T> {
     return {
       queryKey,
       ...(isAlwaysOld && { staleTime: 0 }),
-      queryFn: ({ signal }: { signal: AbortSignal }) => inTime(signal, queryFn),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        inTime(LONGEST_READ, (end) => queryFn({ signal: end }), signal),
       enabled: state() === "signed-in" && enabled !== false,
       refetchInterval:
         typeof pollEvery === "function"
@@ -304,7 +283,7 @@ export function useApiInfiniteQuery<T>(
     return {
       queryKey,
       queryFn: ({ signal, pageParam }: { signal: AbortSignal; pageParam: number }) =>
-        inTime(signal, (context) => queryFn({ ...context, offset: pageParam })),
+        inTime(LONGEST_READ, (end) => queryFn({ signal: end, offset: pageParam }), signal),
       initialPageParam: 0,
       getNextPageParam: ({ items, offset, total }: ApiPage<T>) => {
         const next = offset + (items?.length ?? 0);

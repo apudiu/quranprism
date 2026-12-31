@@ -74,13 +74,43 @@ it("asks the browser to fill it in, and leads to a new password on the web app",
   expect((await field("Email address")).autocomplete).toBe("username");
   expect((await field("Password")).autocomplete).toBe("current-password");
   const link = [...main().querySelectorAll("a")].find((a) => a.textContent === "Forgot password?");
-  expect(link?.getAttribute("href")).toMatch(/\/forgot-password$/);
+  expect(link?.getAttribute("href")).toBe("https://quranprism.test/forgot-password");
 });
 
 it("says why somebody who had a session is here", async () => {
   sessionStorage.setItem("qp.admin.ended", JSON.stringify({ hadTyped: true }));
   openApp("/login");
   await shows("What you had typed and not saved yet is gone");
+});
+
+it("says that the account was disabled, and what became of the text (ACC-7)", async () => {
+  sessionStorage.setItem("qp.admin.ended", JSON.stringify({ hadTyped: true, isDisabled: true }));
+  openApp("/login");
+  await shows("This account has been disabled, and you are signed out. What you had typed");
+});
+
+it("says that a sign-out was not confirmed, and tries it again", async () => {
+  localStorage.setItem("qp.admin.left-open", "1");
+  signedInAs("ann");
+  api.routes["POST /v1/auth/logout"] = () => Promise.reject(new TypeError("Failed to fetch"));
+  openApp("/login");
+  await shows("so this could not be confirmed");
+  expect(api.asked).toEqual([]);
+  await press("Try again");
+  await shows("The server did not answer in time.");
+  delete api.routes["POST /v1/auth/logout"];
+  await press("Try again");
+  await shows("You are signed out.");
+  expect(main().parentElement?.textContent).not.toContain("could not be confirmed");
+  expect(api.cookie).toBeUndefined();
+});
+
+it("offers no new password when the address of the web app leads here", async () => {
+  vi.stubEnv("VITE_WEB_URL", location.origin);
+  openApp("/login");
+  await shows("Sign in");
+  expect(main().querySelector("a")).toBeNull();
+  vi.unstubAllEnvs();
 });
 
 it("waits with the button while a session may still turn up", async () => {

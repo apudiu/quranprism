@@ -1,11 +1,13 @@
 import { createSignal } from "solid-js";
 
 /**
- * A session ran out, and somebody who was inside a moment ago is at the sign-in page.
+ * A session ended, and somebody who was inside a moment ago is at the sign-in page.
  * `hadTyped`: something was typed and not saved, which goes with the page.
  */
 export interface Ended {
   hadTyped: boolean;
+  /** Not run out: somebody disabled the account (ACC-7). */
+  isDisabled?: boolean;
 }
 
 /**

@@ -5,7 +5,7 @@ import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { mayDo, useMe } from "~/lib/account";
 import { ChangedError, NotSentError, UnclearSaveError, isUnclear } from "~/lib/errors";
 import { t } from "~/lib/i18n";
-import { noticeRefusal } from "~/lib/query";
+import { NoAnswerError, noticeRefusal } from "~/lib/query";
 import {
   isBeingSaved,
   isLoaded,
@@ -399,7 +399,7 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
         const tooLong = new Promise<never>((_, fail) => {
           if (hasFile(variables)) return;
           timer = setTimeout(() => {
-            fail(new Error("no answer in time"));
+            fail(new NoAnswerError());
             // It may still come, and what was read by then is old again.
             sending?.then(
               () => markAllOld(cache),

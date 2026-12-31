@@ -157,8 +157,11 @@ export const en = {
     wrong: "Email or password is wrong.",
     waitSeconds: message<{ count: string }>("Try again in {{ count }} s."),
     signInAgain: "Sign in again to continue.",
-    signInAgainTyped:
-      "Sign in again to continue. What you had typed and not saved yet is gone, so nobody else can read it here.",
+    typedIsGone: "What you had typed and not saved yet is gone, so nobody else can read it here.",
+    disabled: "This account has been disabled, and you are signed out.",
+    leftOpen:
+      "You are signed out here, but the server did not answer, so this could not be confirmed. Try again before somebody else uses this browser.",
+    signedOut: "You are signed out.",
   },
   notFound: {
     title: "Not found",

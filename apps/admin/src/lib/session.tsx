@@ -17,8 +17,10 @@ import {
 } from "solid-js";
 
 import { forgetEnded, noteEnded } from "~/lib/ended";
+import { inTime } from "~/lib/in-time";
 import { hidePage, replacePage } from "~/lib/page";
 import { LOGIN, isPublicPath, loginPath } from "~/lib/paths";
+import { isDisabled, whenDisabled } from "~/lib/query";
 
 /** "unknown" until the cookie was tried; "unreachable" when nobody answered: it may be good. */
 export type SessionState = "unknown" | "signed-in" | "signed-out" | "unreachable";
@@ -32,8 +34,13 @@ interface SessionContextValue {
    * this page before; otherwise the caller goes there.
    */
   signIn: (email: string, password: string, to: string) => Promise<void>;
-  /** Throws when the server did not hear of it: they are still signed in then. */
-  signOut: () => Promise<void>;
+  /**
+   * Whether the server confirmed it. Without an answer the session is forgotten here all the same,
+   * and `isLeftOpen` says so. Throws when the server said no: they are still signed in then.
+   */
+  signOut: () => Promise<boolean>;
+  /** The last sign-out in this browser got no answer: the refresh cookie may still be good. */
+  isLeftOpen: Accessor<boolean>;
   /** Whose session it is, as the API says. When it is somebody else by now, the page goes. */
   identify: (user: string) => void;
 }
@@ -42,7 +49,14 @@ const SessionContext = createContext<SessionContextValue>();
 
 /** Who is signed in in this browser, by id: how one tab tells the others. Nothing secret. */
 const KEY = "qp.admin.user";
+/**
+ * A sign-out got no answer. No script can delete the refresh cookie, so until somebody signs in or
+ * out again nothing here may use it: it would bring back the person who left.
+ */
+const LEFT_OPEN = "qp.admin.left-open";
 const RETRY_MS = 15_000;
+/** Longer than a slow phone needs to sign in or out, and shorter than a person waits. */
+const LONGEST_MS = 10_000;
 
 function readUser(): string | null {
   try {
@@ -62,6 +76,25 @@ function writeUser(user: string | null): void {
   }
 }
 
+function readLeftOpen(): boolean {
+  try {
+    return localStorage.getItem(LEFT_OPEN) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether it is written down. */
+function writeLeftOpen(is: boolean): boolean {
+  try {
+    if (is) localStorage.setItem(LEFT_OPEN, "1");
+    else localStorage.removeItem(LEFT_OPEN);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Holds the session, and moves a person without one to the sign-in page.
  *
@@ -72,6 +105,7 @@ function writeUser(user: string | null): void {
  */
 export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
   const [state, setState] = createSignal<SessionState>("unknown");
+  const [isLeftOpen, setLeftOpen] = createSignal(readLeftOpen());
   const cache = useQueryClient();
   /** The account of this document; undefined until the API has said it. */
   let mine: string | undefined;
@@ -95,13 +129,15 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
   };
 
   /** `isWanted`: they signed out, here or in another tab, and are not to come back here. */
-  const end = (isWanted: boolean): void => {
+  const end = (isWanted: boolean, isBarred = false): void => {
     if (isLeaving) return;
     round++;
     mine = undefined;
     setAccessToken(undefined);
     if (!isPublicPath(location.pathname)) {
-      if (!isWanted && hasServed) noteEnded({ hadTyped: atRiskIn(document) !== undefined });
+      if (!isWanted && hasServed) {
+        noteEnded({ hadTyped: atRiskIn(document) !== undefined, isDisabled: isBarred });
+      }
       leaveFor(isWanted ? LOGIN : loginPath(location.pathname + location.search));
     }
     // Also where the page goes: until it has, nothing asks the API any more.
@@ -109,7 +145,16 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
     cache.clear();
   };
 
+  /** The account is disabled: its access token lasts some minutes more, and nothing is to use it. */
+  const bar = (): void => {
+    if (isLeaving) return;
+    writeUser(null);
+    end(false, true);
+  };
+  whenDisabled(bar);
+
   const restore = async (): Promise<void> => {
+    if (readLeftOpen()) return end(false);
     const asked = round;
     try {
       const isIn = await restoreSession();
@@ -119,8 +164,10 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
         writeUser(null);
         end(false);
       }
-    } catch {
-      if (!isLeaving && asked === round) setState("unreachable");
+    } catch (error) {
+      if (isLeaving || asked !== round) return;
+      if (isDisabled(error)) bar();
+      else setState("unreachable");
     }
   };
 
@@ -147,7 +194,9 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
     /** Another tab signed out, or somebody signed in there. */
     const onStorage = (e: StorageEvent): void => {
       // null: all of the storage was emptied.
-      if (isLeaving || (e.key !== KEY && e.key !== null)) return;
+      if (isLeaving) return;
+      setLeftOpen(readLeftOpen());
+      if (e.key !== KEY && e.key !== null) return;
       const user = readUser();
       if (user === null) {
         if (hasServed) end(true);
@@ -180,8 +229,14 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
   const value: SessionContextValue = {
     state,
     restore,
+    isLeftOpen,
     signIn: async (email, password, to) => {
-      const { user, access_token } = await logIn({ email, password });
+      const { user, access_token } = await inTime(LONGEST_MS, (signal) =>
+        logIn({ email, password }, { signal }),
+      );
+      // Before the other tabs hear of it: they try the cookie, which is a new one now.
+      writeLeftOpen(false);
+      setLeftOpen(false);
       if (hasServed) {
         writeUser(user.id);
         leaveFor(to);
@@ -194,14 +249,21 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
       begin();
     },
     signOut: async () => {
+      let isConfirmed = true;
       try {
-        await logOut();
+        await inTime(LONGEST_MS, (signal) => logOut({ signal }));
       } catch (error) {
-        // Ended already, which is what they want.
-        if (!(error instanceof ApiError && error.status === 401)) throw error;
+        // A 401: ended already, which is what they want.
+        if (error instanceof ApiError && error.status !== 401) throw error;
+        isConfirmed = error instanceof ApiError;
+        // Not written down, the next page would sign them in again.
+        if (!isConfirmed && !writeLeftOpen(true)) throw error;
       }
+      if (isConfirmed) writeLeftOpen(false);
+      setLeftOpen(!isConfirmed);
       writeUser(null);
       end(true);
+      return isConfirmed;
     },
     identify: (user) => {
       if (isLeaving) return;
