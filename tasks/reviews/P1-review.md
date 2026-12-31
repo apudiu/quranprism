@@ -37,3 +37,32 @@
 - "Previous" counts only the file that plays, not the passage; the volume is not kept within 0 to 100; the sleep timer is a second late; after the sleep timer "play" begins with a pause.
 
 **Not checked:** a real output, sound, phone or WebKit; the images; the use in `apps/web`; whether the tests themselves are well written, beyond the faults above.
+
+## Second look (at `add730c`)
+
+**Not to be merged yet: 14, 15 and 18 leave out what somebody should hear.** Serious 1 to 4 are gone and so are the nine small ones, but 14 and 15 are their relatives. Each fix is a few lines. Every row below was run and can become a test. Lines are those of `machine.ts`; "→ X" is a change of the setup; de is a translation whose Reciter was withdrawn.
+
+**Serious**
+
+14. **An item is left out after a moment without any language** (`:571`). Items 108:3–3 and 108:1–2, Arabic and English, English joined 1–3; play; during the Bismillah (or Arabic 1) → de → Arabic. The player is in the second item, and 108:3 of the first is never heard. Wanted: only `open` may look for another item; a kept place goes to the nearest passage of its own item.
+15. **Coming back inside a passage leaves out what stands before the place** (`:584`, `at > 0`).
+    - Kept place: 112:2–4, Arabic, not played yet; → de → Arabic and English, English joined 1–2; play. Heard: Arabic 2, English 1–2. Arabic 1 never.
+    - With another order a whole language is lost: stopped in the only language, → de → another language before it: the new one is not read in this passage at all.
+    - `open`: 112:2–4, Arabic, 300 ms into 2, `pause`; open with that position and English, joined 1–2, switched on since. The same is heard.
+    - Wanted for a kept place: note which files of the passage were heard, else start it anew. For `open` the position cannot tell this case from "nothing changed, Arabic 1 was heard yesterday". By the rule that twice is the lesser harm, the passage starts anew whenever something stands before the place; the offset is then only used in the first file of a passage. If that is too much, the position needs the first Ayah of its passage, and that is a change of contracts 5.
+18. **A round of a range is lost** (`:830`, `run.from <= d.passage.from`). 108:3–3, Arabic and English, English joined 2–3; play, range 3–3 three times; after Arabic 3 → Arabic alone; then change the mix during the pause before the next round. That round counts as heard: 3 is heard twice, not three times. Tried: `run.from <= d.passage.to`. The row is right then, and nothing is marked any more in 60,000 random rows.
+
+**Small**
+
+16. S65 with the Bismillah turns a range off (`:630`, `:707`). 112:1–4, Arabic; play, `go` 3, range 3–4 three times; → Arabic and English, joined 1–3. The range is "off". Without the Bismillah (joined 2–4) it is kept.
+17. S65 after the time has run out. The same with a timer of 5 minutes that ends during 3: the Bismillah is read, then it stops; 3 is not heard to its end. Without the Bismillah the passage is read whole, then it stops, which is right.
+
+**Right, looked at one by one:** S65 with "previous" (at once: the passage before; after three files: this passage again; after the end), with "next", with a passage twice, with a range, and with the end of the Surah as timer, also with two items of one Surah.
+
+**Random rows of my own** (setups that change many times while something plays, waits, is paused or has ended, with repeats, timers and "previous"): 110,000. No stand-still, "play" always works, no voice that is off is heard. The 90 rows that were marked in the first part are explained: slips of my check, 15, or 18.
+
+**Is `testing-model.ts` independent?** Only partly: passages and order it works out by itself, but for coming back it takes the decisions of `arrive` in the same words, `at > 0 || (at === 0 && place.at_ms > 0)` (`:318`) and the move to another item (`:308`), so it can notice neither 14 nor 15. It knows no repeats, so not 18 either.
+
+**Faults put in: 15 in the changed places, noticed 14.** Not noticed: without `if (d.doing.kind === "finished") return` in `settle`, a late answer after the end starts something.
+
+**Not checked:** what the first look names as well.
