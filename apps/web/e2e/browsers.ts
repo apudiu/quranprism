@@ -14,27 +14,36 @@ import {
 
 interface Kind {
   name: string;
-  open: () => Promise<Browser>;
+  /** With the fonts of this machine, or with those that a fontconfig file names. */
+  open: (fonts?: string) => Promise<Browser>;
   is: BrowserContextOptions;
 }
+const envWith = (fonts?: string): Record<string, string> => ({
+  ...(process.env as Record<string, string>),
+  ...(fonts && { FONTCONFIG_FILE: fonts }),
+});
 const installed = (path: string): boolean => existsSync(path);
 
 const KINDS: (Kind | string)[] = [
   installed(chromium.executablePath())
     ? {
         name: "Chrome",
-        open: () => chromium.launch(),
+        open: (fonts) => chromium.launch({ env: envWith(fonts) }),
         is: { viewport: { width: 1280, height: 800 } },
       }
     : installed("/usr/bin/google-chrome")
       ? {
           name: "Chrome",
-          open: () => chromium.launch({ channel: "chrome" }),
+          open: (fonts) => chromium.launch({ channel: "chrome", env: envWith(fonts) }),
           is: { viewport: { width: 1280, height: 800 } },
         }
       : "Chrome",
   installed(webkit.executablePath())
-    ? { name: "WebKit", open: () => webkit.launch(), is: devices["iPhone 14"] }
+    ? {
+        name: "WebKit",
+        open: (fonts) => webkit.launch({ env: envWith(fonts) }),
+        is: devices["iPhone 14"],
+      }
     : "WebKit",
 ];
 

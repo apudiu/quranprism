@@ -17,13 +17,13 @@
 }
 
 /*
- * Chinese in the face that the page loads for it (Document.tsx), and before that in the one of the
- * device. Latin letters and digits stay in ours.
+ * Chinese in the font of the device (S56), and in ours where that has none (lib/chinese.ts). Latin
+ * letters and digits stay in our own.
  */
 [lang|="zh"] {
   font-family:
-    "Anek", "Noto Sans SC Variable", "Anek Fallback", "PingFang SC", "Microsoft YaHei",
-    "Noto Sans CJK SC", system-ui, sans-serif;
+    "Anek", "Anek Fallback", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Noto Sans SC Variable", system-ui, sans-serif;
 }
 
 /*

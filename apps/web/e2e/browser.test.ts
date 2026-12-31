@@ -1,5 +1,8 @@
 // The built app in real browsers: what jsdom does not have, such as a place on the page.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { Browser, Page } from "playwright-core";
 
@@ -96,6 +99,46 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await page.getByRole("dialog").waitFor();
     await close();
   }, 30_000);
+
+  test("a Chinese page stands in the font of the device, and in 300 kB of ours without one (S56)", async () => {
+    const home = await mkdtemp(join(tmpdir(), "qp-fonts-"));
+    const file = join(home, "fonts.conf");
+    // This machine, without the fonts that have a Chinese letter.
+    const chinese = await new Response(
+      Bun.spawn(["fc-list", ":charset=56fd", "--format", "<glob>%{file}</glob>\n"]).stdout,
+    ).text();
+    await Bun.write(
+      file,
+      `<fontconfig><dir>/usr/share/fonts</dir><cachedir>${home}/cache</cachedir>
+        <selectfont><rejectfont>${chinese}</rejectfont></selectfont></fontconfig>`,
+    );
+    const bare = await open(file);
+    for (const [machine, has] of [
+      [browser, true],
+      [bare, false],
+    ] as const) {
+      const { page, close } = await visit(machine, is);
+      let size = 0;
+      const asked: Promise<void>[] = [];
+      page.on("response", (answer) => {
+        if (!answer.url().includes("noto-sans-sc")) return;
+        asked.push(answer.body().then((body) => void (size += body.length)));
+      });
+      await page.goto(`${web.base}/zh-Hans`);
+      await isReady(page);
+      await page.waitForTimeout(500);
+      await Promise.all(asked);
+      if (has) expect(asked).toHaveLength(0);
+      else {
+        expect(asked.length).toBeGreaterThan(2);
+        expect(size).toBeLessThan(300_000);
+        console.log(`without a Chinese font: ${asked.length} files, ${size / 1000} kB`);
+      }
+      await close();
+    }
+    await bare.close();
+    await rm(home, { recursive: true });
+  }, 40_000);
 
   test("Back leads to where somebody was, without a step between", async () => {
     const { page, close } = await visit(browser, is);
