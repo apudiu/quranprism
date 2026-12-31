@@ -319,7 +319,7 @@ func (s *Service) PublishSurah(ctx context.Context, who audit.Actor, reciter uui
 		if err != nil {
 			return nil, err
 		}
-		return surahChange("reciter_surah.publish", before, after)
+		return surahChange("reciter.publish_surah", before, after)
 	})
 	if err != nil {
 		return SurahOffer{}, err
@@ -363,7 +363,7 @@ func (s *Service) WithdrawSurah(ctx context.Context, who audit.Actor, reciter uu
 		if err != nil {
 			return nil, err
 		}
-		return surahChange("reciter_surah.withdraw", before, after)
+		return surahChange("reciter.withdraw_surah", before, after)
 	})
 	if err != nil {
 		return SurahOffer{}, err

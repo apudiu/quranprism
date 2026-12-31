@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"go.uber.org/fx"
+
+	"github.com/apudiu/quranprism/api/internal/modules/recitation"
 	"github.com/apudiu/quranprism/api/internal/platform/media/mediatest"
 )
 
@@ -313,10 +316,21 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 		s.fails(why, sql, args...)
 	}
 	// The night finds what no trigger saw.
-	withoutTriggers(t, s.a, `UPDATE audio_files SET sha256 = repeat('0', 64) WHERE reciter_id = $1 AND is_current AND ayah_from = 2`, fr)
-	s.a.Exec(`SELECT 1`)
+	var svc *recitation.Service
+	s.a.Process(fx.Populate(&svc))
+	if n, err := svc.CheckOffers(t.Context()); n != 0 || err != nil {
+		t.Errorf("%d fell, %v", n, err)
+	}
+	withoutTriggers(t, s.a, `UPDATE audio_files SET is_current = FALSE, superseded_at = NOW() WHERE reciter_id = $1 AND is_current AND ayah_from = 2`, fr)
 	if !s.isOffered(fr, 112) {
 		t.Fatal("this proves nothing")
+	}
+	if n, err := svc.CheckOffers(t.Context()); n != 1 || err != nil {
+		t.Errorf("%d fell, %v", n, err)
+	}
+	quietly("a file is gone")
+	if n := s.a.Count(`SELECT COUNT(*) FROM audit_log WHERE action = 'reciter.check_fail' AND actor_kind = 'system' AND changes -> 'surahs_withdrawn' = '[112]'`); n != 1 {
+		t.Errorf("%d rows in the audit log", n)
 	}
 }
 

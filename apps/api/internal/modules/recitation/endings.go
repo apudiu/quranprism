@@ -42,7 +42,10 @@ type OfferListener interface {
 }
 
 // OffersArgs is the job that looks what is not offered any more.
-type OffersArgs struct{}
+type OffersArgs struct {
+	// Slot is set after a change by staff, and 0 for the job of every few minutes.
+	Slot int64 `json:"slot,omitempty"`
+}
 
 // Kind names the job in the queue.
 func (OffersArgs) Kind() string { return "offers_look" }
@@ -60,13 +63,24 @@ func (w *offersWorker) Work(ctx context.Context, _ *river.Job[OffersArgs]) error
 	return w.svc.LookAtOffers(ctx, w.listeners...)
 }
 
-// lookout is told about every change that staff make, and has the job look at once.
+// lookout is told about every change that staff make, and has the job look soon after.
 type lookout struct{ jobs *queue.Client }
 
 func newLookout(jobs *queue.Client) catalog.Withdrawals { return lookout{jobs} }
 
+const slot = 5 * time.Second
+
+// Check queues one job for all changes of the same few seconds, which begins when they are
+// over. One that is told while it already runs would miss the last of them.
 func (l lookout) Check(ctx context.Context, tx db.Tx) error {
-	return queue.Once(ctx, l.jobs, tx.Pgx, OffersArgs{})
+	n := time.Now().UnixNano()/int64(slot) + 1
+	_, err := l.jobs.InsertTx(ctx, tx.Pgx, OffersArgs{Slot: n}, &river.InsertOpts{
+		ScheduledAt: time.Unix(0, n*int64(slot)), UniqueOpts: river.UniqueOpts{ByArgs: true},
+	})
+	if err != nil {
+		return fmt.Errorf("recitation: look at offers soon: %w", err)
+	}
+	return nil
 }
 
 // LookAtOffers writes down what stopped being offered since it looked last, and tells the listeners.
@@ -169,7 +183,7 @@ func (s *Service) CheckOffers(ctx context.Context) (fallen int, err error) {
 			}
 			fallen += len(fell)
 			s.log.ErrorContext(ctx, "published Surahs do not hold and are withdrawn", "reciter_id", id, "surahs", fell)
-			return &staff.Change{Action: "reciter_surah.check_fail", Subject: "reciter", ID: id, Changes: map[string]any{"surahs_withdrawn": fell}}, nil
+			return &staff.Change{Action: "reciter.check_fail", Subject: "reciter", ID: id, Changes: map[string]any{"surahs_withdrawn": fell}}, nil
 		})
 		if err != nil && !catalog.IsPurged(err) {
 			failed = append(failed, fmt.Errorf("reciter %s: %w", id, err)) // the others are looked at all the same

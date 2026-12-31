@@ -170,7 +170,12 @@ func (s *Service) ClearFinding(ctx context.Context, who audit.Actor, file uuid.U
 			return nil, err
 		}
 		out = audioFindingView(found)
-		return staff.Changed("audio_file.clear", "audio_file", file, nil, row)
+		c, err := staff.Changed("audio_file.clear", "audio_file", file, nil, row)
+		if err != nil {
+			return nil, err
+		}
+		delete(c.Changes, "reason") // may quote the text, and the log outlives a purge
+		return c, nil
 	})
 	return out, err
 }
