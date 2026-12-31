@@ -812,6 +812,8 @@ func TestTheAuditLogSaysWhatWasBefore(t *testing.T) {
 // Two at once: one of them is told that somebody was first, and nothing is lost.
 func TestTwoAdminsAtOnce(t *testing.T) {
 	a, b := staff(t)
+	other := a.SignUp(email, password)
+	a.Grant(email, "Others", catalogPermissions...)
 	atOnce := func(requests ...func() (int, fields)) []string {
 		var wg sync.WaitGroup
 		out := make([]string, len(requests))
@@ -830,7 +832,7 @@ func TestTwoAdminsAtOnce(t *testing.T) {
 		at := "/v1/admin/sources/" + s
 		// Two decisions: after the first, the other one does not fit any more.
 		got := atOnce(func() (int, fields) { return b.Do("POST", at+"/refuse", fields{"reason": "r"}) },
-			func() (int, fields) { return b.Do("POST", at+"/refuse", fields{"reason": "other"}) })
+			func() (int, fields) { return other.Do("POST", at+"/refuse", fields{"reason": "other"}) })
 		if !slices.Equal(got, []string{"200 <nil>", "409 wrong_state"}) {
 			t.Errorf("two decisions: %v", got)
 		}
@@ -839,7 +841,7 @@ func TestTwoAdminsAtOnce(t *testing.T) {
 		old := permit(b, s, nil)["id"].(string)
 		one, two := permission(b, s, fields{"follows_id": old}), permission(b, s, fields{"follows_id": old, "uses": []string{"storage"}})
 		got = atOnce(func() (int, fields) { return b.Do("POST", at+"/permission-records", one) },
-			func() (int, fields) { return b.Do("POST", at+"/permission-records", two) })
+			func() (int, fields) { return other.Do("POST", at+"/permission-records", two) })
 		if !slices.Equal(got, []string{"201 <nil>", "409 permission_followed_already"}) {
 			t.Errorf("two changes of a permission: %v", got)
 		}
@@ -847,14 +849,14 @@ func TestTwoAdminsAtOnce(t *testing.T) {
 			return b.Do("POST", "/v1/admin/permission-records/"+old+"/withdraw", fields{"reason": "a"})
 		},
 			func() (int, fields) {
-				return b.Do("POST", "/v1/admin/permission-records/"+old+"/withdraw", fields{"reason": "b"})
+				return other.Do("POST", "/v1/admin/permission-records/"+old+"/withdraw", fields{"reason": "b"})
 			})
 		if !slices.Equal(got, []string{"200 <nil>", "409 permission_withdrawn"}) {
 			t.Errorf("two withdrawals: %v", got)
 		}
 		// Two fields of one Source: both changes stay.
 		got = atOnce(func() (int, fields) { return b.Do("PATCH", at, fields{"name": "New"}) },
-			func() (int, fields) { return b.Do("PATCH", at, fields{"url": "https://new.example"}) })
+			func() (int, fields) { return other.Do("PATCH", at, fields{"url": "https://new.example"}) })
 		if s := b.Send(200, "GET", at, nil); !slices.Equal(got, []string{"200 <nil>", "200 <nil>"}) || s["name"] != "New" || s["url"] != "https://new.example" {
 			t.Errorf("two fields: %v, %v", got, s)
 		}
