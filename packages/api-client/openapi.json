@@ -1586,7 +1586,7 @@
             "type": "string"
           },
           "only_while_text_is_latest": {
-            "description": "The publisher forbids keeping an older text: what was read from one is offered only while its words are those of the newest.",
+            "description": "The publisher forbids keeping an older text: what was read from one is offered only while its words and notes are those of the newest.",
             "type": "boolean"
           },
           "reciter_ids": {
@@ -5259,6 +5259,10 @@
           "before": {
             "$ref": "#/components/schemas/TextVersionView"
           },
+          "same_words_and_notes": {
+            "description": "Nothing differs that is read, and no note. Where a permission allows only the newest text, an older one still counts as that one.",
+            "type": "boolean"
+          },
           "surahs": {
             "description": "Those in which something differs.",
             "items": {
@@ -5275,7 +5279,8 @@
           "before",
           "after",
           "total",
-          "surahs"
+          "surahs",
+          "same_words_and_notes"
         ],
         "type": "object"
       },

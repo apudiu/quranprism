@@ -392,15 +392,18 @@ describe("a permission that counts only for the newest text (S15)", () => {
   const READY = "Nothing is missing. It can be published.";
   const newer = (): TextVersionView =>
     aText({ id: NEWER, version: "2.0", released_at: "2026-05-01T00:00:00Z" });
-  const compared = (spoken: number) => (req: Request) => {
-    expect(new URL(req.url).searchParams.get("before")).toBe(NEWER);
-    return Response.json({
-      before: newer(),
-      after: aText(),
-      total: { surah: 0, spoken, text: 4, notes: 0 },
-      surahs: [],
-    });
-  };
+  const compared =
+    (isSame: boolean, total = {}) =>
+    (req: Request) => {
+      expect(new URL(req.url).searchParams.get("before")).toBe(NEWER);
+      return Response.json({
+        before: newer(),
+        after: aText(),
+        total: { surah: 0, spoken: 0, text: 4, notes: 0, ...total },
+        same_words_and_notes: isSame,
+        surahs: [],
+      });
+    };
   /** The older one of two texts. */
   const openOlder = (over: Partial<TextVersionView> = {}, path = PAGE): void => {
     world.texts = [aText(over), newer()];
@@ -413,10 +416,10 @@ describe("a permission that counts only for the newest text (S15)", () => {
   });
 
   it("stands in the way of an older text with other words, and not of the newest", async () => {
-    api.routes[COMPARE] = compared(2);
+    api.routes[COMPARE] = compared(false, { spoken: 2 });
     openOlder();
     await shows("It cannot be published yet");
-    expect(text()).toContain("there is a newer one with other words");
+    expect(text()).toContain("there is a newer one with other words or notes");
     expect(text()).not.toContain(READY);
     expect(actions()).not.toContain("Publish");
     open({});
@@ -424,8 +427,16 @@ describe("a permission that counts only for the newest text (S15)", () => {
     expect(actions()).toContain("Publish");
   });
 
-  it("holds for an older text with the words of the newest", async () => {
-    api.routes[COMPARE] = compared(0);
+  it("stands in the way of one that differs in a note alone (S98)", async () => {
+    // The note may hide behind a blank in the text: what is counted does not tell.
+    api.routes[COMPARE] = compared(false);
+    openOlder();
+    await shows("there is a newer one with other words or notes");
+    expect(actions()).not.toContain("Publish");
+  });
+
+  it("holds for an older text with the words and notes of the newest", async () => {
+    api.routes[COMPARE] = compared(true);
     openOlder();
     await shows(READY);
     expect(actions()).toContain("Publish");
@@ -434,22 +445,24 @@ describe("a permission that counts only for the newest text (S15)", () => {
   it("is said to be unknown when it cannot be found out, and never to be in order", async () => {
     api.routes[COMPARE] = () => refusal("forbidden", 403);
     openOlder();
-    await shows("Whether this one still has the words of the newest could not be found out.");
+    await shows(
+      "Whether this one still has the words and notes of the newest could not be found out.",
+    );
     expect(text()).not.toContain(READY);
     expect(actions()).not.toContain("Publish");
-    api.routes[COMPARE] = compared(0);
+    api.routes[COMPARE] = compared(true);
     await press("Try again");
     await shows(READY);
   });
 
   it("says of a published text that listeners do not get it", async () => {
     world.editions = [anEdition({ state: "published" })];
-    api.routes[COMPARE] = compared(2);
+    api.routes[COMPARE] = compared(false, { spoken: 2 });
     openOlder({ state: "published" });
     await shows("It is published, but listeners do not get it, for this reason:");
-    expect(text()).toContain("there is a newer one with other words");
+    expect(text()).toContain("there is a newer one with other words or notes");
     openApp(`/editions/${BOOK}`);
-    await shows("what is published has other words. Listeners do not get it.");
+    await shows("what is published has other words or notes. Listeners do not get it.");
   });
 
   it("does not matter where another permission counts for the whole world", async () => {
@@ -461,7 +474,7 @@ describe("a permission that counts only for the newest text (S15)", () => {
 
   it("is said where another one counts for some countries only", async () => {
     world.records.push(aRecord({ id: id(66), worldwide: false, countries: ["FR"] }));
-    api.routes[COMPARE] = compared(2);
+    api.routes[COMPARE] = compared(false, { spoken: 2 });
     openOlder();
     await shows(READY);
     await shows("Where no other permission counts, listeners do not get this text.");

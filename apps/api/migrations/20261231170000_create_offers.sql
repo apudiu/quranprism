@@ -7,6 +7,22 @@
 -- Each point is written as CASE WHEN it is met THEN NULL ELSE its name END, and never the
 -- other way round: what is unknown (NULL) is then missing, and never a yes.
 
+-- S15 as before, and a note that differs counts as well (S98): the page shows them, and a
+-- publisher may have corrected one for a good reason.
+CREATE OR REPLACE FUNCTION text_is_latest(p_version UUID, p_surah SMALLINT) RETURNS BOOLEAN LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    WITH newest AS (
+        SELECT n.id FROM text_versions v JOIN text_versions n ON n.edition_id = v.edition_id
+        WHERE v.id = p_version AND n.passed_at IS NOT NULL AND n.state <> 'refused'
+        ORDER BY n.released_at DESC, n.created_at DESC, n.id LIMIT 1
+    )
+    SELECT EXISTS (SELECT FROM newest WHERE id = p_version) OR EXISTS (SELECT FROM newest) AND NOT EXISTS (
+        SELECT FROM (SELECT * FROM segments WHERE text_version_id = p_version AND (p_surah IS NULL OR surah_id = p_surah)) a
+        FULL JOIN (SELECT * FROM segments WHERE text_version_id = (SELECT id FROM newest) AND (p_surah IS NULL OR surah_id = p_surah)) b
+            USING (surah_id, ayah_from, ayah_to, spoken_sha256, spoken_without_added_sha256, notes_raw)
+        WHERE a.text_version_id IS NULL OR b.text_version_id IS NULL
+    )
+$$;
+
 -- As before, and a file for a passage that this voice does not read covers nothing: a Surah
 -- with one is never whole (S88). No such file is let in either, whoever brings it.
 CREATE OR REPLACE FUNCTION surah_files_sha256(p_reciter UUID, p_version UUID, p_surah SMALLINT) RETURNS TEXT LANGUAGE sql STABLE PARALLEL SAFE AS $$
@@ -520,4 +536,17 @@ CREATE OR REPLACE FUNCTION surah_files_sha256(p_reciter UUID, p_version UUID, p_
     FROM reciter_passages(p_reciter, p_version, p_surah) p
     LEFT JOIN audio_files f ON f.reciter_id = p_reciter AND f.surah_id = p_surah AND f.is_current
         AND (f.ayah_from, f.ayah_to, f.text_sha256) = (p.ayah_from, p.ayah_to, p.text_sha256)
+$$;
+CREATE OR REPLACE FUNCTION text_is_latest(p_version UUID, p_surah SMALLINT) RETURNS BOOLEAN LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    WITH newest AS (
+        SELECT n.id FROM text_versions v JOIN text_versions n ON n.edition_id = v.edition_id
+        WHERE v.id = p_version AND n.passed_at IS NOT NULL AND n.state <> 'refused'
+        ORDER BY n.released_at DESC, n.created_at DESC, n.id LIMIT 1
+    )
+    SELECT EXISTS (SELECT FROM newest WHERE id = p_version) OR EXISTS (SELECT FROM newest) AND NOT EXISTS (
+        SELECT FROM (SELECT * FROM segments WHERE text_version_id = p_version AND (p_surah IS NULL OR surah_id = p_surah)) a
+        FULL JOIN (SELECT * FROM segments WHERE text_version_id = (SELECT id FROM newest) AND (p_surah IS NULL OR surah_id = p_surah)) b
+            USING (surah_id, ayah_from, ayah_to, spoken_sha256, spoken_without_added_sha256)
+        WHERE a.text_version_id IS NULL OR b.text_version_id IS NULL
+    )
 $$;

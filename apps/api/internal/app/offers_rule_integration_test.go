@@ -48,6 +48,7 @@ type aText struct {
 	state       string // of those that passed their check
 	released    int    // later is newer
 	words       map[int16]string
+	notes       map[int16]string
 }
 
 type aVoice struct {
@@ -95,8 +96,8 @@ func (w *world) put(t *testing.T, a *apptest.App) {
 			VALUES ($1::UUID, $2, $3, 'k', 1, repeat(replace($1::UUID::TEXT, '-', ''), 2), '2026-01-01', '1', '2026-01-01'::TIMESTAMPTZ + $4::INTEGER * INTERVAL '1 day', 1, 1, NOW(), 'r')`, x.id, x.edition, x.state, x.released)
 		for surah, words := range x.words {
 			b.Queue(`INSERT INTO segments (text_version_id, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256)
-				SELECT $1, $2, 1, 1, w, '', jsonb_build_array(jsonb_build_object('k', 'text', 's', w)), '[]', w, encode(sha256(convert_to(w, 'UTF8') || '\x00'::BYTEA), 'hex'),
-				encode(sha256(convert_to(w, 'UTF8')), 'hex'), encode(sha256(convert_to(w, 'UTF8')), 'hex') FROM (SELECT $3::TEXT AS w) x`, x.id, surah, words)
+				SELECT $1, $2, 1, 1, w, $4, jsonb_build_array(jsonb_build_object('k', 'text', 's', w)), '[]', w, encode(sha256(convert_to(w, 'UTF8') || '\x00'::BYTEA || convert_to($4, 'UTF8')), 'hex'),
+				encode(sha256(convert_to(w, 'UTF8')), 'hex'), encode(sha256(convert_to(w, 'UTF8')), 'hex') FROM (SELECT $3::TEXT AS w) x`, x.id, surah, words, x.notes[surah])
 		}
 	}
 	for _, v := range w.voices {
@@ -145,7 +146,7 @@ func (w *world) languageOf(v *aVoice) string {
 	return w.editions[v.edition].language
 }
 
-// isLatest is S15: the newest text of the Edition that passed its check, or the same words.
+// isLatest is S15 and S98: the newest text of the Edition that passed its check, or the same words and notes.
 func (w *world) isLatest(text uuid.UUID, surah int16) bool {
 	var this, newest *aText
 	for i, x := range w.texts {
@@ -161,7 +162,7 @@ func (w *world) isLatest(text uuid.UUID, surah int16) bool {
 			newest = &w.texts[i]
 		}
 	}
-	return newest != nil && (this.id == newest.id || this.words[surah] == newest.words[surah])
+	return newest != nil && (this.id == newest.id || this.words[surah] == newest.words[surah] && this.notes[surah] == newest.notes[surah])
 }
 
 // needs are the uses of point 3, each with the Source that has to allow it.
@@ -314,7 +315,10 @@ func aWorld(r *rand.Rand, demo bool, voices int) *world {
 			}
 			w.editions[v.edition], texts = e, nil
 			for n := range 1 + r.IntN(3) {
-				x := aText{id: uuid.New(), edition: v.edition, state: "published", released: n, words: map[int16]string{108: "same", 112: fmt.Sprint("words ", r.IntN(2))}}
+				x := aText{id: uuid.New(), edition: v.edition, state: "published", released: n, words: map[int16]string{108: "same", 112: fmt.Sprint("words ", r.IntN(2))}, notes: map[int16]string{}}
+				if r.IntN(4) == 0 {
+					x.notes[108] = "a note"
+				}
 				if r.IntN(8) == 0 {
 					x.state = []string{"draft", "withdrawn", "refused"}[r.IntN(3)]
 				}
@@ -723,6 +727,10 @@ func TestEachPointAloneEndsAnOffer(t *testing.T) {
 	if a.Count(count, v.id) != 1 {
 		t.Error("the newest text has the same words here")
 	}
+	withoutTriggers(t, a, `UPDATE segments SET notes_raw = 'corrected', raw_sha256 = encode(sha256(convert_to(raw, 'UTF8') || '\x00'::BYTEA || convert_to('corrected', 'UTF8')), 'hex') WHERE text_version_id = $1`, newer)
+	if a.Count(count, v.id) != 0 {
+		t.Error("the newest text has another note here")
+	}
 }
 
 // Each column of the tables that the rule stands on. Whoever adds one has to say here
@@ -738,7 +746,7 @@ var askedByTheRule = map[string]string{ // the ones after the bar are not asked
 	"permission_scope":    "record_id edition_id reciter_id | source_id",
 	"country_blocks":      "source_id edition_id reciter_id country | id reason created_by created_at",
 	"text_versions":       "id edition_id state released_at passed_at created_at | file_key file_bytes file_sha256 mapping_key retrieved_on version format about rules rows_sha256 problems problem_count segment_count segments_sha256 reason decided_by decided_at checked_at created_by",
-	"segments":            "text_version_id surah_id ayah_from ayah_to spoken_sha256 spoken_without_added_sha256 | raw notes_raw runs notes spoken raw_sha256",
+	"segments":            "text_version_id surah_id ayah_from ayah_to spoken_sha256 spoken_without_added_sha256 notes_raw | raw runs notes spoken raw_sha256",
 	"reciters":            "id language_id source_id edition_id kind commissioned state | slug name style riwayah read_by_a_man reads_added reads_notes reads_bismillah reading_fixed_at read_since created_at updated_at",
 	"voice_confirmations": "reciter_id withdrawn_at | id commissioned confirmed_by confirmed_on document_key document_name document_type document_bytes document_sha256 take_keys created_by created_at withdrawn_reason withdrawn_by",
 	"listening_checks":    "reciter_id surah_id text_version_id files_sha256 ended_at withdrawn_at | id listened_by is_not_the_narrator listened_to_all created_by created_at withdrawn_reason withdrawn_by",

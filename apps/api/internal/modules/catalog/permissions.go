@@ -34,7 +34,7 @@ type CreatePermissionRecordRequest struct {
 	ValidUntil            *string     `json:"valid_until" format:"date" doc:"The last day, which still counts as a whole. Null when the permission has no end."`
 	Credit                string      `json:"credit" maxLength:"2000" doc:"The wording that the publisher asks for."`
 	UpdateDuties          string      `json:"update_duties,omitempty" maxLength:"2000" doc:"What we promised to do when the publisher changes something."`
-	OnlyWhileTextIsLatest bool        `json:"only_while_text_is_latest" doc:"The publisher forbids keeping an older text: what was read from one is offered only while its words are those of the newest."`
+	OnlyWhileTextIsLatest bool        `json:"only_while_text_is_latest" doc:"The publisher forbids keeping an older text: what was read from one is offered only while its words and notes are those of the newest."`
 	Document              string      `json:"document" maxLength:"80" doc:"The permission itself, as upload-permission-document called it."`
 	DocumentName          string      `json:"document_name" maxLength:"200" example:"Letter of 2026-12-01.pdf"`
 }

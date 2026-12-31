@@ -25,6 +25,8 @@ type TextComparison struct {
 	After  TextVersionView `json:"after"`
 	Total  ChangeCount     `json:"total" doc:"For all Surahs; its surah is 0."`
 	Surahs []ChangeCount   `json:"surahs" doc:"Those in which something differs."`
+	// The counts do not say it: a passage of which text and note differ is counted as text.
+	SameWordsAndNotes bool `json:"same_words_and_notes" doc:"Nothing differs that is read, and no note. Where a permission allows only the newest text, an older one still counts as that one."`
 }
 
 // TextChange is one passage of which two versions have not the same.
@@ -82,8 +84,12 @@ func (s *Service) CompareTexts(ctx context.Context, after, before uuid.UUID) (Te
 	if err != nil {
 		return TextComparison{}, err
 	}
-	out := TextComparison{Before: from, After: to, Surahs: []ChangeCount{}}
+	out := TextComparison{Before: from, After: to, Surahs: []ChangeCount{}, SameWordsAndNotes: true}
 	for _, c := range changes {
+		// As text_is_latest has it (S98).
+		if c.Kind == texts.ChangeSpoken || c.RangesDiffer || c.Before[0].NotesRaw != c.After[0].NotesRaw {
+			out.SameWordsAndNotes = false
+		}
 		if n := len(out.Surahs); n == 0 || out.Surahs[n-1].Surah != c.Surah {
 			out.Surahs = append(out.Surahs, ChangeCount{Surah: c.Surah})
 		}

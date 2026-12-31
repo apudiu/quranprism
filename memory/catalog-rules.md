@@ -28,7 +28,7 @@ metadata:
 **Texts** (`text_versions`, `import_checks`, `segments`, `surah_comparisons`; package `texts` has all rules, without a database)
 
 - Nothing but `texts.NewSegment` computes `spoken` and the fingerprints. That of `raw` is over `raw`, a NUL and `notes_raw`; the database computes it once more.
-- `text_is_latest(version, surah)` answers `S15`, for one Surah or with NULL for all. The newest is the one *released* last, among those that passed the import check and were not refused.
+- `text_is_latest(version, surah)` answers `S15`, for one Surah or with NULL for all: the same words and the same notes (`S98`). The newest is the one *released* last, among those that passed the import check and were not refused.
 - `changesBetween` (`comparison.go`) says which passages differ, and for which way of reading the added words: what decides whether a recording is touched.
 - Only a purge deletes a text: `AllowTextPurge` first, in the same transaction, and only for a Source that is refused or withdrawn.
 - When the rules of reading change, a text between its questions and its making ends as `refused` with `read_differently`: import it again. Texts that are made keep what they have.
