@@ -103,10 +103,14 @@ export async function sitDown(
       const files = await page.evaluate(
         () => (window as unknown as { bench: BenchPage }).bench.shown,
       );
-      const heard = new Set((await ears.heard()).map(({ pitch }) => pitch));
+      const heard = (await ears.heard()).map(({ pitch }) => pitch);
+      // Each time that a file was played has to be there, so what was found is used up.
       const silent = files.find(({ status, of, at }, i) => {
         const until = files[i + 1]?.at ?? at;
-        return status === "playing" && of && until - at > 400 && !heard.has(pitchOf(of));
+        if (status !== "playing" || !of || until - at < 400) return false;
+        const found = heard.indexOf(pitchOf(of));
+        if (found >= 0) heard.splice(found, 1);
+        return found < 0;
       });
       return silent ? `${silent.of} was played, and nothing came out` : null;
     },

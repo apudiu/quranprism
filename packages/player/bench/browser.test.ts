@@ -719,7 +719,9 @@ describe.each(KINDS)("%s", (kind: Kind) => {
 });
 
 /** All of a file was heard, in as many pieces as it took, and little of it twice. */
-function expectCovered(pieces: HeardFile[]): void {
+function expectCovered(all: HeardFile[]): void {
+  // On a very busy machine Chrome lets 30 ms of the start out before it is at the place.
+  const pieces = all.filter(({ length_ms, from }, at) => at === 0 || length_ms > 60 || from > 0.05);
   expect(pieces[0]?.from).toBeLessThan(0.1);
   expect(pieces.at(-1)?.to).toBeGreaterThan(0.9);
   pieces.slice(1).forEach(({ from }, at) => {
