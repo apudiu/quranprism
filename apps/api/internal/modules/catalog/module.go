@@ -12,7 +12,6 @@ var Module = fx.Module("catalog",
 	fx.Provide(
 		NewService,
 		NewHandler,
-		func() Withdrawals { return NoPlaylists{} },
 		fx.Annotate(
 			func(h *Handler) router.Registrar { return h },
 			fx.ResultTags(`group:"routes"`),

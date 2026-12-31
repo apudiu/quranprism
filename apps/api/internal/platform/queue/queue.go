@@ -113,17 +113,29 @@ func OnceEach(ctx context.Context, c *Client, tx pgx.Tx, jobs []river.JobArgs) e
 	}
 	many := make([]river.InsertManyParams, len(jobs))
 	for i, args := range jobs {
-		many[i] = river.InsertManyParams{Args: args, InsertOpts: &river.InsertOpts{UniqueOpts: river.UniqueOpts{
-			ByArgs: true,
-			ByState: []rivertype.JobState{
-				rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
-			},
-		}}}
+		many[i] = river.InsertManyParams{Args: args, InsertOpts: onceAtATime()}
 	}
 	if _, err := c.InsertManyTx(ctx, tx, many); err != nil {
 		return fmt.Errorf("queue: %s: %w", jobs[0].Kind(), err)
 	}
 	return nil
+}
+
+func onceAtATime() *river.InsertOpts {
+	return &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+		ByArgs: true,
+		ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+		},
+	}}
+}
+
+// EachFewMinutes is a job for what must not go unnoticed for long. It is not queued while
+// one is there that is about to run or runs.
+func EachFewMinutes(args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(3*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return args, onceAtATime()
+	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
 }
 
 // Hourly is a job for every hour, and for when a leader starts. It is queued once an hour.

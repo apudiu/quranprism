@@ -73,6 +73,7 @@ func (s *Service) TidyUp(ctx context.Context) error {
 			failed = append(failed, fmt.Errorf("recitation: takes of the reciter %s: %w", id, err))
 		}
 	}
+	failed = append(failed, s.q.ForgetOldOpenings(ctx))
 	return errors.Join(failed...)
 }
 

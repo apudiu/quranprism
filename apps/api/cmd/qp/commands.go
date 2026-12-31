@@ -50,6 +50,7 @@ func commands() []command {
 		{newContentIngestCmd(), sameMode},
 		{newStorageSetupCmd(), noCheck},
 		{newSourcePurgeCmd(), sameMode},
+		{newCheckCatalogCmd(), sameMode},
 		{newAdminGrantCmd(), sameMode},
 		{newOpenAPICmd(), noCheck},
 	}

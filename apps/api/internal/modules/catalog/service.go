@@ -19,15 +19,11 @@ import (
 )
 
 // Withdrawals is told about every change that could end an offer, in the transaction of the
-// change. It then finds the playlists that lost something, and tells their owners (PL-21).
+// change. The module recitation then looks what is not offered any more, and tells everybody
+// who wants to know (recitation.OfferListener).
 type Withdrawals interface {
 	Check(ctx context.Context, tx db.Tx) error
 }
-
-// NoPlaylists stands there until there are playlists.
-type NoPlaylists struct{}
-
-func (NoPlaylists) Check(context.Context, db.Tx) error { return nil }
 
 // Service is the only one that writes to the tables of the catalog.
 type Service struct {

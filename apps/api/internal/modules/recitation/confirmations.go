@@ -210,7 +210,8 @@ func (s *Service) ConfirmVoice(ctx context.Context, who audit.Actor, reciter uui
 		if err != nil {
 			return nil, err
 		}
-		c.Changes["listening_checks_ended"], err = endOwnChecks(ctx, tx, now)
+		n, fell, err := endOwnChecks(ctx, tx, now)
+		c.Changes["listening_checks_ended"], c.Changes["surahs_withdrawn"] = n, fell
 		return c, err
 	})
 	if err != nil {

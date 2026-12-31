@@ -39,6 +39,13 @@ type hanging struct {
 // finds what is missing. The Reciters are those of the Source and those who read its Editions,
 // whoever recorded them.
 var hangsOnSource = []hanging{
+	{"reciter_surahs", "deleted", purging((*sqlcdb.Queries).DeleteReciterSurahsOfSource)},
+	{"audio_checks", "deleted", purging((*sqlcdb.Queries).DeleteAudioChecksOfSource)},
+	{"audio_clearings", "deleted", purging((*sqlcdb.Queries).DeleteAudioClearingsOfSource)},
+	{"audio_openings", "deleted", purging((*sqlcdb.Queries).DeleteAudioOpeningsOfSource)},
+	{"offers_seen", "kept", nil}, // so that the end of these offers is noticed
+	{"blocks_seen", "kept", nil},
+	{"offer_endings", "kept", nil},
 	{"listening_checks", "deleted", purging((*sqlcdb.Queries).DeleteListeningChecksOfSource)},
 	{"audio_files", "deleted", purging((*sqlcdb.Queries).DeleteAudioFilesOfSource)},
 	{"audio_uploads", "deleted", purging((*sqlcdb.Queries).DeleteAudioUploadsOfSource)},

@@ -71,7 +71,7 @@ CREATE FUNCTION listening_checks_of(p_reciter UUID, p_surah SMALLINT, p_version 
 $$;
 
 -- What one Surah of it lacks, with this text and these files (their common fingerprint).
-CREATE FUNCTION offer_of_surah(p_reciter UUID, p_state TEXT, p_surah SMALLINT, p_version UUID, p_files TEXT, p_only_latest BOOLEAN)
+CREATE FUNCTION offer_of_surah(p_reciter UUID, p_surah SMALLINT, p_version UUID, p_files TEXT, p_only_latest BOOLEAN)
 RETURNS TABLE (missing TEXT[]) LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT array_remove(ARRAY [
         -- 1. A translation has a published text, and it is one of this Edition. Arabic has none to name.
@@ -79,13 +79,12 @@ RETURNS TABLE (missing TEXT[]) LANGUAGE sql STABLE PARALLEL SAFE AS $$
         -- 3. Where a permission holds only for the newest text, it is that, or has the same
         -- words in this Surah (S15). There is one Arabic text, so it is always the newest.
         CASE WHEN NOT p_only_latest OR r.edition_id IS NULL OR text_is_latest(p_version, p_surah) THEN NULL ELSE 'text.latest' END,
-        -- 4. What was recorded for us was heard by somebody who is not the narrator.
-        CASE WHEN NOT r.commissioned OR (p_state = 'demo' AND i.mode IS NOT NULL)
+        -- 4. What was recorded for us was heard by somebody who is not the narrator. In a demo, too.
+        CASE WHEN NOT r.commissioned
             OR EXISTS (SELECT FROM listening_checks_of(r.id, p_surah, p_version, p_files)) THEN NULL ELSE 'audio.listening' END
     ], NULL)
     FROM reciters r
     LEFT JOIN text_versions v ON v.id = p_version AND v.edition_id = r.edition_id
-    LEFT JOIN installation i ON i.mode = 'demo'
     WHERE r.id = p_reciter
 $$;
 
@@ -161,9 +160,9 @@ CREATE INDEX idx_reciter_surahs_check ON reciter_surahs (audio_check_id);
 CREATE VIEW offered_recitation AS
 SELECT rs.reciter_id, rs.surah_id, rs.text_version_id, a.selectable, a.is_demo
 FROM reciters r
-CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, catalog_today()) a -- 1 to 4, for all of its Surahs
+CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, catalog_today()) a (missing, only_latest, selectable, is_demo) -- 1 to 4, for all of its Surahs
 JOIN reciter_surahs rs ON rs.reciter_id = r.id
-CROSS JOIN LATERAL offer_of_surah(r.id, r.state, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b -- and for this one
+CROSS JOIN LATERAL offer_of_surah(r.id, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b (missing) -- and for this one
 WHERE a.missing = '{}' AND b.missing = '{}'
   AND rs.state = 'published'; -- 5, which surah_stands looks after
 
@@ -284,6 +283,40 @@ CREATE FUNCTION surah_stands(p reciter_surahs) RETURNS BOOLEAN LANGUAGE sql STAB
     SELECT COALESCE(p.files_sha256 = surah_files_sha256(p.reciter_id, p.text_version_id, p.surah_id)
         AND EXISTS (SELECT FROM audio_checks_of(p.reciter_id, p.surah_id, p.text_version_id, p.files_sha256) c
             WHERE c.id = p.audio_check_id AND c.bismillah IS NOT DISTINCT FROM p.bismillah), FALSE)
+$$;
+
+-- How far each Surah of a Reciter is on its way to the listeners, or with p_surah one: for
+-- this text, or with NULL for what is served, else for the newest text that passed its check.
+-- missing asks as if the Surah and its Reciter were published, or in a demo the Reciter shown there.
+CREATE FUNCTION surah_standings(p_reciter UUID, p_version UUID, p_surah SMALLINT)
+RETURNS TABLE (surah_id SMALLINT, state TEXT, text_version_id UUID, files_sha256 TEXT, audio_check_id UUID, bismillah TEXT, open_findings INTEGER, missing TEXT[]) LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    WITH at AS MATERIALIZED (
+        SELECT s.id AS surah_id, COALESCE(rs.state, 'draft') AS state, x.version, surah_files_sha256(p_reciter, x.version, s.id) AS files
+        FROM surahs s
+        LEFT JOIN reciter_surahs rs ON rs.reciter_id = p_reciter AND rs.surah_id = s.id
+        CROSS JOIN LATERAL (SELECT COALESCE(p_version, CASE WHEN rs.state = 'published' THEN rs.text_version_id END,
+            (SELECT v.id FROM text_versions v JOIN reciters r ON r.edition_id = v.edition_id
+                WHERE r.id = p_reciter AND v.passed_at IS NOT NULL AND v.state <> 'refused'
+                ORDER BY v.released_at DESC, v.created_at DESC, v.id LIMIT 1)) AS version) x
+        WHERE p_surah IS NULL OR s.id = p_surah
+    ), findings AS MATERIALIZED (
+        SELECT t.version, f.surah_id, COUNT(*)::INTEGER AS open
+        FROM (SELECT DISTINCT version FROM at) t CROSS JOIN LATERAL audio_findings(p_reciter, t.version, p_surah) f
+        WHERE NOT f.is_cleared GROUP BY t.version, f.surah_id
+    )
+    SELECT t.surah_id, t.state, t.version, t.files, c.id, c.bismillah, COALESCE(f.open, 0),
+        a.missing || b.missing || array_remove(ARRAY [
+            CASE WHEN t.files IS NOT NULL THEN NULL ELSE 'audio.coverage' END,
+            CASE WHEN f.open IS NULL THEN NULL ELSE 'audio.findings' END,
+            CASE WHEN 'audio.listening' = ANY (b.missing) OR EXISTS (SELECT FROM listening_checks_of(p_reciter, t.surah_id, t.version, t.files)) THEN NULL ELSE 'audio.listening' END,
+            CASE WHEN c.id IS NOT NULL THEN NULL ELSE 'audio.check' END
+        ], NULL)
+    FROM at t
+    JOIN reciters r ON r.id = p_reciter
+    CROSS JOIN LATERAL offer_of_reciter(r.id, CASE r.state WHEN 'demo' THEN 'demo' ELSE 'published' END, catalog_today()) a
+    CROSS JOIN LATERAL offer_of_surah(r.id, t.surah_id, t.version, t.files, a.only_latest) b
+    LEFT JOIN findings f ON f.surah_id = t.surah_id AND f.version IS NOT DISTINCT FROM t.version
+    LEFT JOIN LATERAL (SELECT k.id, k.bismillah FROM audio_checks_of(p_reciter, t.surah_id, t.version, t.files) k ORDER BY k.created_at DESC, k.id LIMIT 1) c ON TRUE
 $$;
 
 -- +goose StatementBegin
@@ -414,6 +447,7 @@ DROP TRIGGER audio_files_carry_what_is_published ON audio_files;
 DROP TRIGGER listening_checks_carry_what_is_published ON listening_checks;
 DROP FUNCTION let_nothing_stand_that_fell();
 DROP FUNCTION surah_stands(reciter_surahs);
+DROP FUNCTION surah_standings(UUID, UUID, SMALLINT);
 DROP FUNCTION audio_findings(UUID, UUID, SMALLINT);
 DROP INDEX idx_audio_files_bytes;
 DROP FUNCTION blocked_countries(UUID, DATE);
@@ -427,7 +461,7 @@ DROP TABLE audio_checks;
 DROP FUNCTION keep_audio_check();
 DROP TABLE audio_openings, audio_clearings;
 DROP FUNCTION keep_audio_clearing();
-DROP FUNCTION offer_of_surah(UUID, TEXT, SMALLINT, UUID, TEXT, BOOLEAN);
+DROP FUNCTION offer_of_surah(UUID, SMALLINT, UUID, TEXT, BOOLEAN);
 DROP FUNCTION listening_checks_of(UUID, SMALLINT, UUID, TEXT);
 DROP FUNCTION offer_of_reciter(UUID, TEXT, DATE);
 DROP FUNCTION uses_to_cover(UUID, TEXT);

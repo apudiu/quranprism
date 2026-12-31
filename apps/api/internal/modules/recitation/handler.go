@@ -56,6 +56,14 @@ type (
 		pagination.Query
 		AudioUploadFilter
 	}
+	reciterOffersInput struct {
+		staff.IDInput
+		TextChoice
+	}
+	audioFindingsInput struct {
+		staff.IDInput
+		AudioFindingFilter
+	}
 	audioInput struct {
 		staff.FileInput
 		AudioUploadRequest
@@ -130,13 +138,41 @@ func (h *Handler) Register(api huma.API) {
 			items, total, err := s.AudioFiles(ctx, in.Query, in.AudioFileFilter)
 			return staff.PageOf(in.Query, items, total, err)
 		}))
-	huma.Register(api, op("audio_file:view", "get-audio-file-address", get, "/audio-files/{id}/address", "Where to listen to a file, for a few minutes", ok), staff.ByID(s.ListenTo))
-	huma.Register(api, op("audio_file:view", "get-audio-file-cover", get, "/audio-files/{id}/cover", "The picture that lies in a file", ok), staff.ByID(s.CoverOf))
+	huma.Register(api, op("audio_file:view", "get-audio-file-address", get, "/audio-files/{id}/address", "Where to listen to a file, for a few minutes", ok), staff.ChangesByID(s.ListenTo))
+	huma.Register(api, op("audio_file:view", "get-audio-file-cover", get, "/audio-files/{id}/cover", "The picture that lies in a file", ok), staff.ChangesByID(s.CoverOf))
 	huma.Register(api, op("audio_file:view", "list-audio-uploads", get, "/audio-uploads", "What became of uploads", ok),
 		staff.Reads(func(ctx context.Context, in *audioUploadsInput) (pagination.Page[AudioUploadView], error) {
 			items, total, err := s.AudioUploads(ctx, in.Query, in.AudioUploadFilter)
 			return staff.PageOf(in.Query, items, total, err)
 		}))
+
+	huma.Register(api, op("audio_file:view", "list-audio-findings", get, "/reciters/{id}/audio-findings",
+		"What is unusual in the files of a Reciter, for one text", ok), staff.Reads(func(ctx context.Context, in *audioFindingsInput) (AudioFindings, error) {
+		return s.AudioFindings(ctx, in.ID, in.AudioFindingFilter)
+	}))
+	huma.Register(api, op("reciter:update", "clear-audio-finding", post, "/audio-files/{id}/clear",
+		"Say why something unusual in a file may stay, after listening to it", ok), staff.ChangesWith(s.ClearFinding))
+	huma.Register(api, op("reciter:update", "complete-audio-check", post, "/reciters/{id}/audio-checks",
+		"Complete the audio check of one Surah, for exactly these files", created), staff.ChangesWith(s.CompleteAudioCheck))
+
+	huma.Register(api, op("audio_file:view", "list-reciter-offers", get, "/reciters/{id}/offers", "What stands between each of the 114 Surahs and the listeners", ok),
+		staff.Reads(func(ctx context.Context, in *reciterOffersInput) (ReciterOffers, error) {
+			return s.Offers(ctx, in.ID, in.TextChoice)
+		}))
+	huma.Register(api, op("audio_file:view", "get-reciter-offer", get, "/reciters/{id}/offers/{surah}", "The same for one Surah, with the Ayahs that have no file", ok),
+		staff.Reads(s.Offer))
+	huma.Register(api, op("reciter:publish", "publish-reciter-surah", post, "/reciters/{id}/offers",
+		"Publish one Surah of a Reciter", ok), staff.ChangesWith(s.PublishSurah))
+	huma.Register(api, op("reciter:publish", "withdraw-reciter-surah", post, "/reciters/{id}/offers/withdraw",
+		"Take one Surah of a Reciter from everybody at once", ok), staff.ChangesWith(s.WithdrawSurah))
+	huma.Register(api, op("reciter:publish", "publish-reciter", post, "/reciters/{id}/publish", "Publish a Reciter with its published Surahs", ok),
+		staff.ChangesByID(s.PublishReciter))
+	huma.Register(api, op("reciter:publish", "show-reciter-in-demo", post, "/reciters/{id}/demo", "Show a draft in a demo installation", ok),
+		staff.ChangesByID(s.DemoReciter))
+	huma.Register(api, op("reciter:publish", "withdraw-reciter", post, "/reciters/{id}/withdraw",
+		"Take a Reciter from everybody at once. It is a draft again", ok), staff.Because(s.WithdrawReciter))
+	huma.Register(api, op("reciter:view", "list-ending-offers", get, "/ending-offers", "What stops being offered within 60 days, and why", ok),
+		staff.Reads(func(ctx context.Context, _ *struct{}) (EndingOffers, error) { return s.EndingOffers(ctx) }))
 
 	huma.Register(api, h.guard.Uploads(staff.Uploaded(op("audio_file:upload", "upload-audio", post, "/reciters/{id}/audio",
 		"Upload one MP3. A job measures it: ask list-audio-uploads what became of it", accepted))),
