@@ -9,7 +9,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 **Database**
 - [sqlc-conventions](memory/sqlc-conventions.md): writing queries or `sqlc.yaml`
 - [migrations-after-a-merge](memory/migrations-after-a-merge.md): merging a branch with migrations
-- [order-of-locks-on-a-user](memory/order-of-locks-on-a-user.md): changing sessions, password or address of a user
+- [order-of-locks-on-a-user](memory/order-of-locks-on-a-user.md): changing, erasing or writing to a user, or a deadlock
 - [postgres-18-volume](memory/postgres-18-volume.md): PostgreSQL in a container
 
 **API**

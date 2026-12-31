@@ -26,7 +26,7 @@ PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the table
 |---|---|---|
 | `permissions` | `resource:action` | written by `make seed` from `acl/catalog.go`. An entry taken out there stays here until a migration deletes it |
 | `groups`, `group_permission`, `group_user` | who may do what | somebody's permissions are those of all their groups. No group is special |
-| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that the foreign key empties `actor_user_id` when the row of a user is deleted. The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line, and for somebody who was erased |
+| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that erasing somebody empties `actor_user_id`, and in an entry about them `subject_id` and all of `changes` but the group (`S76`). The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line, and for somebody who was erased |
 
 ## What people keep and get
 
@@ -36,7 +36,7 @@ Private to one person each. Every query has the owner in its `WHERE`.
 |---|---|---|
 | `bookmarks` | a mark on an Ayah, with a note | several on one Ayah are allowed (`BM-3`). The note is Markdown as it was typed |
 | `bookmark_categories`, `bookmark_category_link` | words to sort them by | both foreign keys of a link carry `user_id`, so the database refuses to tie the things of two people together |
-| `notifications` | the inbox: one row for each recipient, type and thing | what happens again changes the row (`NOT-4`). `actors` holds ids; names are looked up. Somebody erased is the id of zeros there. `updated_at` only ever grows |
+| `notifications` | the inbox: one row for each recipient, type and thing | what happens again changes the row (`NOT-4`). `actors` holds ids; names are looked up. Somebody erased is the id of zeros there. `updated_at` is later than every other in the same inbox: one sender at a time (`LockInbox`) |
 | `notification_preferences` | emails switched on or off, by type | no row means on |
 | `notification_emails` | whose turn it is to send the one email of an hour (`NOT-13`) | one row for each person and type, held by a job. `sent_at` is set before the mail goes out and emptied when the server refuses it |
 | `notification_unsubscribes` | the links in emails that stop them | a hash, one person and one type. Kept 400 days |
