@@ -41,9 +41,9 @@ Tried on a database of its own with both migrations and `qp user:erase`. **Nothi
 - **S92-1 (middle), others lose their name.** (a) Two members of staff with the same name: the check that the other one wrote down herself, and whose account goes on, gets the dash too (`ForgetNameInListeningChecks`, `listened_by = ANY`). The row knows it: `created_by` is somebody else of that name. (b) Whoever writes down that a colleague listened takes the colleague's name along (`created_by = user_id`). The builder says so in the report; the contract "what belongs to others stays" says otherwise. A way out: leave a row whose `created_by`, or whose name, belongs to another account that is there.
 - **S92-2 (small), the name does not go everywhere.** Another form of it in `voice_confirmations.confirmed_by` stays, in the table and in the audit log ("Fatima Noor" for the account "Fatima N."), also after somebody renamed the account. So do names in `withdrawn_reason`. No program can know them; `docs/RUNNING.md` should tell staff to look, and `user:erase` could list the confirmations that this person wrote down.
 
-## Faults put in (running, 60 planned)
+## Faults put in (60 planned, one at a time in a copy of the source; 54 done)
 
-24 done. Not noticed: (a) `meant` in `eraseDue` without the comparison with the 30 days; (b) the first `queue.Forget` in `erase` left out, or without the address: no test has a job with the address waiting; (c) the errors of jobs not looked at. Nothing tests (c), and it is what serious 1 comes from.
+Not noticed by the tests of the slice: (a) `meant` in `eraseDue` without the comparison with the 30 days; (b) the first `queue.Forget` in `erase` left out, or without the address: no test has a job with the address waiting; (c) the errors of jobs not looked at: nothing tests it, and it is what serious 1 comes from; (d) the late attempts taken away also from whoever has the address now; (e) `restartErasures` hides an error (not one of behaviour); (f) `Refresh` without its look at the leaving (the sessions have ended anyway); (g) emails to who is leaving (being looked at: another test may have it).
 
 ## Not checked yet
 
