@@ -1,7 +1,26 @@
 # U7: review
 
-Head 648cdc9. Work in progress; the verdict stands here when it is done.
+Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** Everything below was seen with the built program on a stack of its own (PostgreSQL, Redis, file store, worker, Mailpit), unless it says "read".
 
 ## Serious
 
-1. **An erasure never ends once the store has failed for a moment** (`privacy/erase.go`, `finishErasure`; `queue/forget.go`). The error of the store names the key, and the key holds the id of the copy. River keeps the error with the job. At the next try `queue.Forget` counts every job whose errors name that id, and finds the job it runs in: `left` is 1, it snoozes for 5 seconds, for ever. Seen with the built program: store stopped for 12 seconds, 15 snoozes later the row in `erasures` with the address is still there, the zip is still in the bucket, no last mail. The daily job does not help: `queue.Once` finds the job that waits.
+1. **An erasure never ends once the store has failed for a moment** (`privacy/erase.go`, `finishErasure`; `queue/forget.go`). The error of the store names the key, and the key holds the id of the copy. River keeps the error with the job. At the next try `queue.Forget` counts every job whose errors name that id, and finds the job it runs in: `left` is 1, it snoozes for 5 seconds, for ever. Seen: store stopped for 12 seconds, 15 snoozes later the row in `erasures` with the address is still there, the zip is still in the bucket, no last mail. The daily job does not help: `queue.Once` finds the job that waits.
+
+## Middle
+
+2. **An address that somebody had before stays in `login_attempts`** (`login_attempts.sql`, `DeleteLoginAttemptsOfUser`; `erase.go`). Attempts are found by the address of now. After a change of the address those to the old one are not in the copy, and stay up to 30 days after the erasing, although the last mail says that the address is deleted. Seen: 5 rows.
+
+## Small
+
+3. `README.txt` says that all times are in UTC; `data.json` has them in the zone of the machine (`+06:00` here). Right only while the worker runs in UTC.
+4. A question, no fault: somebody who is disabled while leaving cannot sign in, so they cannot stop the deletion, and are erased.
+
+## Seen to be right
+
+- What is left (point 1): a person with rights, groups, decisions, notifications both ways, tokens, two addresses and a third waiting, a copy. Searched after the erasing in a dump of all tables, Redis, both buckets, the output of api, worker and cron and the log of PostgreSQL, for ids, addresses, name and their hashes: only finding 2.
+- Fetching (3): guest 401; disabled 403; somebody else's id in query or body changes nothing; after its time 404 and the file goes; after an erasing the old link finds nothing; the link cannot be made longer or turned to another key; `private, no-store`.
+- Leaving (4): without the password 422; twice, and beside five refreshes at once: no session lives on; a new password by link does not stop it, signing in does, with a mail; the last administrator gets 409.
+
+## Not checked yet, in this order
+
+Signing in while the job runs (running now), two administrators at once; the copy against the database, two and ten at once, 50 MB; SIGKILL at each step; somebody who cannot be erased; 10,000 people (running now); cleaning with a million rows; the two commands; mails with `#token=`; the test over the schema; faults put in.
