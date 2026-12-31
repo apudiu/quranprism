@@ -103,10 +103,14 @@ type Querier interface {
 	ExportBookmarks(ctx context.Context, userID uuid.UUID) ([]ExportBookmarksRow, error)
 	ExportNotifications(ctx context.Context, recipientUserID uuid.UUID) ([]ExportNotificationsRow, error)
 	FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
-	// PRV-8: the row stays and names nobody. The one change that the trigger lets through.
-	ForgetAuditActor(ctx context.Context, userID uuid.UUID) error
+	ForgetBlockCreator(ctx context.Context, dollar_1 uuid.UUID) error
+	// PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on. The one
+	// change that the trigger lets through.
+	ForgetInAuditLog(ctx context.Context, userID uuid.UUID) error
 	// In what others have received the person becomes nobody, and stays counted.
 	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
+	ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error
+	ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
@@ -135,7 +139,6 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserOfEmailChange(ctx context.Context, tokenHash string) (uuid.UUID, error)
 	GetUserOfPasswordResetToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
-	GiveUpNotificationEmail(ctx context.Context, arg GiveUpNotificationEmailParams) error
 	// Cheap (boolean) test used by the self-protect guards before paying
 	// for the count query.
 	GroupHasPermission(ctx context.Context, arg GroupHasPermissionParams) (bool, error)
@@ -205,6 +208,10 @@ type Querier interface {
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	LockArabicSource(ctx context.Context) (ArabicSource, error)
 	LockEdition(ctx context.Context, id uuid.UUID) (Edition, error)
+	// One sender at a time for each recipient, until the end of the transaction. So a line that is
+	// later in time can never be seen before an earlier one, and "all up to here" is all there was.
+	// A statement of its own: SendNotification has to look at the inbox and the clock after it.
+	LockInbox(ctx context.Context, recipient uuid.UUID) error
 	// Ingest and the check.
 	LockIngest(ctx context.Context) error
 	LockLanguage(ctx context.Context, id uuid.UUID) (Language, error)
@@ -214,14 +221,17 @@ type Querier interface {
 	// One attempt per address at a time is counted, so that guesses sent together do not all
 	// see the count from before them.
 	LockLoginAttempts(ctx context.Context, email string) error
+	// For who writes rows that refer to them: nobody of these is erased before the transaction ends.
+	// Somebody who is gone does not come back, and one who is just being erased is waited for.
+	LockPeople(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	LockPermissionNotice(ctx context.Context) error
 	// First of all locks here: whatever hangs on a Source is written while its row is held.
 	LockSource(ctx context.Context, id uuid.UUID) (Source, error)
 	LockTranslator(ctx context.Context, id uuid.UUID) (Translator, error)
 	// Until the end of the transaction nobody else changes this user or their sessions.
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
-	// Stronger than LockUser: it also waits for rows being written that refer to this one, and lets
-	// no new ones begin.
+	// Stronger than LockUser: it also waits for LockPeople and for rows being written that refer to
+	// this one, and lets no new ones begin.
 	LockUserToErase(ctx context.Context, id uuid.UUID) error
 	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
@@ -246,20 +256,23 @@ type Querier interface {
 	RemoveUserFromGroup(ctx context.Context, arg RemoveUserFromGroupParams) error
 	RenameBookmarkCategory(ctx context.Context, arg RenameBookmarkCategoryParams) (RenameBookmarkCategoryRow, error)
 	RenameSurah(ctx context.Context, arg RenameSurahParams) (int64, error)
+	// The job is over and has sent nothing: the next one may at once. A row with sent_at stays,
+	// because that mail is out, or may be.
+	ReturnNotificationEmail(ctx context.Context, jobID int64) error
 	RevokeAllRefreshSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
-	// NOT-4 in one statement, so that it holds however many write at once: the unique key lets one
-	// of them insert, and the others change its row one after the other.
+	// Only after LockPeople and LockInbox.
+	// NOT-4 in one statement: the unique key lets the first one insert, and others change its row.
 	// Somebody who acts again moves to the front and is not counted again, as long as they are among
-	// the five that are kept. The clock of the statement and not of the transaction, and always
-	// later than before: a row that changed has to move to the top.
-	// No row comes back when the recipient is gone.
+	// the five that are kept. The time is later than that of every other line in the inbox, even
+	// when the clock was set back.
 	SendNotification(ctx context.Context, arg SendNotificationParams) (uuid.UUID, error)
 	SetArabicWords(ctx context.Context, wordsSha256 string) error
 	SetInstallation(ctx context.Context, mode string) error
-	SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) error
+	// No row: this person is gone. The lock waits for whoever is just erasing them.
+	SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) (int64, error)
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	// A new wish replaces the one before, and its links stop working. Without a hash for the old
 	// address, that side counts as confirmed.

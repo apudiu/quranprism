@@ -114,6 +114,16 @@ func TestErrorsDoNotNameTheRecipient(t *testing.T) {
 	if strings.Contains(err.Error(), "amina") || !strings.Contains(err.Error(), "550 <***>") {
 		t.Error(err)
 	}
+	for _, answer := range []string{"550 AMINA@B.TEST unknown", "550 mailbox amina is full", "user Amina,amina gone", "amina", "no Amina+News@b.test here"} {
+		for _, address := range []string{"amina@b.test", "amina+news@b.test"} {
+			if s := (withoutAddress{errors.New(answer), address}).Error(); strings.Contains(strings.ToLower(s), "amina") {
+				t.Errorf("%q still says %q", answer, s)
+			}
+		}
+	}
+	if s := (withoutAddress{errors.New("550 animals"), "a@b.test"}).Error(); s != "550 animals" {
+		t.Errorf("%q", s)
+	}
 	if !errors.Is(err, error(cause)) {
 		t.Error("the cause is lost")
 	}

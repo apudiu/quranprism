@@ -18,6 +18,8 @@ func newPersonalData(svc *Service) personalData { return personalData{svc} }
 func (personalData) Places() []personal.Place {
 	return []personal.Place{
 		{Table: "notifications", Column: "recipient_user_id", Fate: personal.Goes},
+		{Table: "notifications", Column: "entity_id", Fate: personal.Goes},
+		{Table: "notifications", Column: "data", Fate: personal.Goes},
 		// In what others have received, the person becomes "a former user".
 		{Table: "notifications", Column: "actor_user_id", Fate: personal.Stays},
 		{Table: "notifications", Column: "actors", Fate: personal.Stays},

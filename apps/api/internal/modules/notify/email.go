@@ -47,9 +47,25 @@ type emailWorker struct {
 	log     *slog.Logger
 }
 
-// Work satisfies river.Worker. Whether to send is decided by the state of now: somebody may
-// have read it, switched it off or closed the account since it was queued.
-func (w *emailWorker) Work(ctx context.Context, job *river.Job[emailArgs]) error {
+// Work satisfies river.Worker. However the job ends, it does not keep the turn that an earlier
+// try has left it with, or the next mail of this type would have to wait for hours.
+func (w *emailWorker) Work(ctx context.Context, job *river.Job[emailArgs]) (err error) {
+	defer func() {
+		if err != nil && job.Attempt < job.MaxAttempts {
+			return
+		}
+		noting, cancel := context.WithTimeout(context.WithoutCancel(ctx), noteTimeout)
+		defer cancel()
+		if failed := w.q.ReturnNotificationEmail(noting, job.ID); failed != nil {
+			w.log.WarnContext(ctx, "the next email has to wait", "job_id", job.ID, "err", failed)
+		}
+	}()
+	return w.send(ctx, job)
+}
+
+// send decides by the state of now: somebody may have read it, switched it off or closed the
+// account since it was queued.
+func (w *emailWorker) send(ctx context.Context, job *river.Job[emailArgs]) error {
 	n, err := w.q.GetNotificationForEmail(ctx, job.Args.NotificationID)
 	if db.IsNoRows(err) {
 		return nil
@@ -68,15 +84,7 @@ func (w *emailWorker) Work(ctx context.Context, job *river.Job[emailArgs]) error
 	}
 	mail.ID = "notification-" + strconv.FormatInt(job.ID, 10)
 
-	turn := false
-	err = db.InTx(ctx, w.pool, func(q *sqlcdb.Queries) error {
-		rows, err := q.ClaimNotificationEmail(ctx, sqlcdb.ClaimNotificationEmailParams{UserID: n.RecipientUserID, Type: n.Type, JobID: job.ID})
-		if err != nil || rows == 0 {
-			return err
-		}
-		turn = true
-		return q.CreateUnsubscribe(ctx, sqlcdb.CreateUnsubscribeParams{TokenHash: hash, UserID: n.RecipientUserID, Type: n.Type})
-	})
+	turn, err := w.takeTurn(ctx, job.ID, n, hash)
 	if err != nil {
 		return fmt.Errorf("notify: claim the hour: %w", err)
 	}
@@ -98,15 +106,27 @@ func (w *emailWorker) Work(ctx context.Context, job *river.Job[emailArgs]) error
 		}
 		return nil
 	}
-	if job.Attempt >= job.MaxAttempts {
-		err = w.q.GiveUpNotificationEmail(noting, sqlcdb.GiveUpNotificationEmailParams(p))
-	} else {
-		err = w.q.NotificationEmailFailed(noting, sqlcdb.NotificationEmailFailedParams(p))
-	}
-	if err != nil {
+	if err := w.q.NotificationEmailFailed(noting, sqlcdb.NotificationEmailFailedParams(p)); err != nil {
 		w.log.WarnContext(ctx, "a failed email counts as sent", "job_id", job.ID, "err", err)
 	}
 	return fmt.Errorf("notify: email: %w", sent)
+}
+
+// takeTurn says whether this job may send now, and keeps the link that stops such emails. The
+// person is locked first, as everywhere (memory/order-of-locks-on-a-user.md).
+func (w *emailWorker) takeTurn(ctx context.Context, job int64, n sqlcdb.GetNotificationForEmailRow, tokenHash string) (turn bool, err error) {
+	err = db.InTx(ctx, w.pool, func(q *sqlcdb.Queries) error {
+		if there, err := lockPeople(ctx, q, n.RecipientUserID, nil); err != nil || !there {
+			return err
+		}
+		rows, err := q.ClaimNotificationEmail(ctx, sqlcdb.ClaimNotificationEmailParams{UserID: n.RecipientUserID, Type: n.Type, JobID: job})
+		if err != nil || rows == 0 {
+			return err
+		}
+		turn = true
+		return q.CreateUnsubscribe(ctx, sqlcdb.CreateUnsubscribeParams{TokenHash: tokenHash, UserID: n.RecipientUserID, Type: n.Type})
+	})
+	return turn, err
 }
 
 // write puts the words of the type into the language of the account.

@@ -61,7 +61,7 @@ func (q CursorQuery) From() (*Cursor, error) {
 		At:    time.UnixMicro(int64(binary.BigEndian.Uint64(b[16:]))),
 		Began: time.UnixMicro(int64(binary.BigEndian.Uint64(b[24:]))),
 	}
-	if c.At.Before(firstTime) || c.At.After(lastTime) || c.Began.After(lastTime) {
+	if c.At.Before(firstTime) || c.At.After(lastTime) || !c.Began.IsZero() && (c.Began.Before(firstTime) || c.Began.After(lastTime)) {
 		return nil, errCursor
 	}
 	return c, nil

@@ -48,6 +48,8 @@ CREATE TABLE notification_emails (
 );
 
 -- NOT-14: what the link in an email may do, which is to switch off this type for this person.
+CREATE INDEX idx_notification_emails_job ON notification_emails (job_id);
+
 CREATE TABLE notification_unsubscribes (
     token_hash TEXT PRIMARY KEY,
     user_id    UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,

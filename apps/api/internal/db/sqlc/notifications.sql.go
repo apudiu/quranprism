@@ -271,22 +271,6 @@ func (q *Queries) GetUnsubscribe(ctx context.Context, tokenHash string) (GetUnsu
 	return i, err
 }
 
-const giveUpNotificationEmail = `-- name: GiveUpNotificationEmail :exec
-DELETE FROM notification_emails
-WHERE user_id = $1 AND type = $2 AND job_id = $3
-`
-
-type GiveUpNotificationEmailParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	Type   string    `json:"type"`
-	JobID  int64     `json:"job_id"`
-}
-
-func (q *Queries) GiveUpNotificationEmail(ctx context.Context, arg GiveUpNotificationEmailParams) error {
-	_, err := q.db.Exec(ctx, giveUpNotificationEmail, arg.UserID, arg.Type, arg.JobID)
-	return err
-}
-
 const listActorNames = `-- name: ListActorNames :many
 SELECT id, name FROM users
 WHERE id = ANY ($1::UUID[]) AND NOT is_disabled AND deleted_at IS NULL
@@ -419,6 +403,18 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const lockInbox = `-- name: LockInbox :exec
+SELECT pg_advisory_xact_lock(hashtextextended('inbox:' || $1::UUID::TEXT, 0))
+`
+
+// One sender at a time for each recipient, until the end of the transaction. So a line that is
+// later in time can never be seen before an earlier one, and "all up to here" is all there was.
+// A statement of its own: SendNotification has to look at the inbox and the clock after it.
+func (q *Queries) LockInbox(ctx context.Context, recipient uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockInbox, recipient)
+	return err
+}
+
 const markNotificationRead = `-- name: MarkNotificationRead :execrows
 UPDATE notifications
 SET read_at = COALESCE(read_at, NOW()), seen_at = COALESCE(seen_at, NOW())
@@ -523,12 +519,26 @@ func (q *Queries) NotificationsChangedSince(ctx context.Context, arg Notificatio
 	return changed, err
 }
 
+const returnNotificationEmail = `-- name: ReturnNotificationEmail :exec
+DELETE FROM notification_emails WHERE job_id = $1 AND sent_at IS NULL
+`
+
+// The job is over and has sent nothing: the next one may at once. A row with sent_at stays,
+// because that mail is out, or may be.
+func (q *Queries) ReturnNotificationEmail(ctx context.Context, jobID int64) error {
+	_, err := q.db.Exec(ctx, returnNotificationEmail, jobID)
+	return err
+}
+
 const sendNotification = `-- name: SendNotification :one
+WITH t AS (
+    SELECT GREATEST(clock_timestamp(), MAX(updated_at) + INTERVAL '1 microsecond')::TIMESTAMPTZ AS now
+    FROM notifications WHERE recipient_user_id = $1
+)
 INSERT INTO notifications AS n (recipient_user_id, type, entity_type, entity_id, actor_user_id, actors, data, created_at, updated_at)
-SELECT u.id, $1, $2, $3, $4::UUID,
-       array_remove(ARRAY[$4::UUID], NULL), $5, clock_timestamp(), clock_timestamp()
-FROM users u
-WHERE u.id = $6 AND u.deleted_at IS NULL
+SELECT $1, $2, $3, $4, $5::UUID,
+       array_remove(ARRAY[$5::UUID], NULL), $6, t.now, t.now
+FROM t
 ON CONFLICT ON CONSTRAINT notifications_key DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id,
     actor_count   = n.actor_count + CASE WHEN EXCLUDED.actors <@ n.actors THEN 0 ELSE 1 END,
@@ -537,42 +547,41 @@ SET actor_user_id = EXCLUDED.actor_user_id,
     data          = EXCLUDED.data,
     seen_at       = NULL,
     read_at       = NULL,
-    updated_at    = GREATEST(clock_timestamp(), n.updated_at + INTERVAL '1 microsecond')
+    updated_at    = EXCLUDED.updated_at
 RETURNING id
 `
 
 type SendNotificationParams struct {
+	Recipient  uuid.UUID   `json:"recipient"`
 	Type       string      `json:"type"`
 	EntityType string      `json:"entity_type"`
 	EntityID   uuid.UUID   `json:"entity_id"`
 	Actor      pgtype.UUID `json:"actor"`
 	Data       []byte      `json:"data"`
-	Recipient  uuid.UUID   `json:"recipient"`
 }
 
-// NOT-4 in one statement, so that it holds however many write at once: the unique key lets one
-// of them insert, and the others change its row one after the other.
+// Only after LockPeople and LockInbox.
+// NOT-4 in one statement: the unique key lets the first one insert, and others change its row.
 // Somebody who acts again moves to the front and is not counted again, as long as they are among
-// the five that are kept. The clock of the statement and not of the transaction, and always
-// later than before: a row that changed has to move to the top.
-// No row comes back when the recipient is gone.
+// the five that are kept. The time is later than that of every other line in the inbox, even
+// when the clock was set back.
 func (q *Queries) SendNotification(ctx context.Context, arg SendNotificationParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, sendNotification,
+		arg.Recipient,
 		arg.Type,
 		arg.EntityType,
 		arg.EntityID,
 		arg.Actor,
 		arg.Data,
-		arg.Recipient,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
 
-const setNotificationPreference = `-- name: SetNotificationPreference :exec
+const setNotificationPreference = `-- name: SetNotificationPreference :execrows
 INSERT INTO notification_preferences (user_id, type, email)
-SELECT u.id, $1, $2 FROM users u WHERE u.id = $3
+SELECT u.id, $1, $2 FROM users u WHERE u.id = $3 FOR KEY SHARE
 ON CONFLICT (user_id, type) DO UPDATE SET email = EXCLUDED.email, updated_at = NOW()
 `
 
@@ -582,7 +591,11 @@ type SetNotificationPreferenceParams struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) error {
-	_, err := q.db.Exec(ctx, setNotificationPreference, arg.Type, arg.Email, arg.UserID)
-	return err
+// No row: this person is gone. The lock waits for whoever is just erasing them.
+func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setNotificationPreference, arg.Type, arg.Email, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -167,7 +167,7 @@ func (s *Service) Delete(ctx context.Context, owner, id uuid.UUID) error {
 
 // Filter narrows a list. What is zero lets everything through.
 type Filter struct {
-	Category    uuid.UUID
+	Category    *uuid.UUID // nil: whatever the category
 	Surah, Ayah int16
 }
 
@@ -182,7 +182,9 @@ func (s *Service) List(ctx context.Context, owner uuid.UUID, f Filter, page pagi
 	}
 	p := sqlcdb.ListBookmarksParams{
 		UserID: owner, MaxRows: int32(page.Limit) + 1,
-		CategoryID: pgtype.UUID{Bytes: f.Category, Valid: f.Category != uuid.Nil},
+	}
+	if f.Category != nil {
+		p.CategoryID = pgtype.UUID{Bytes: *f.Category, Valid: true}
 	}
 	if f.Surah != 0 {
 		p.Surah = &f.Surah

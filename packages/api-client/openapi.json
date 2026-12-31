@@ -7830,7 +7830,6 @@
             "in": "query",
             "name": "token",
             "schema": {
-              "maxLength": 200,
               "type": "string"
             }
           }
@@ -7882,6 +7881,16 @@
               }
             },
             "description": "A page: the link does not work any more"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
           }
         },
         "summary": "The page behind the link in an email; it changes nothing",
@@ -7897,7 +7906,6 @@
             "in": "query",
             "name": "token",
             "schema": {
-              "maxLength": 200,
               "type": "string"
             }
           }
@@ -7949,6 +7957,16 @@
               }
             },
             "description": "A page: the link does not work any more"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
           }
         },
         "summary": "Switch off the emails of one type for one person (RFC 8058)",

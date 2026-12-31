@@ -1,15 +1,23 @@
+-- name: LockInbox :exec
+-- One sender at a time for each recipient, until the end of the transaction. So a line that is
+-- later in time can never be seen before an earlier one, and "all up to here" is all there was.
+-- A statement of its own: SendNotification has to look at the inbox and the clock after it.
+SELECT pg_advisory_xact_lock(hashtextextended('inbox:' || sqlc.arg('recipient')::UUID::TEXT, 0));
+
 -- name: SendNotification :one
--- NOT-4 in one statement, so that it holds however many write at once: the unique key lets one
--- of them insert, and the others change its row one after the other.
+-- Only after LockPeople and LockInbox.
+-- NOT-4 in one statement: the unique key lets the first one insert, and others change its row.
 -- Somebody who acts again moves to the front and is not counted again, as long as they are among
--- the five that are kept. The clock of the statement and not of the transaction, and always
--- later than before: a row that changed has to move to the top.
--- No row comes back when the recipient is gone.
+-- the five that are kept. The time is later than that of every other line in the inbox, even
+-- when the clock was set back.
+WITH t AS (
+    SELECT GREATEST(clock_timestamp(), MAX(updated_at) + INTERVAL '1 microsecond')::TIMESTAMPTZ AS now
+    FROM notifications WHERE recipient_user_id = sqlc.arg('recipient')
+)
 INSERT INTO notifications AS n (recipient_user_id, type, entity_type, entity_id, actor_user_id, actors, data, created_at, updated_at)
-SELECT u.id, sqlc.arg('type'), sqlc.arg('entity_type'), sqlc.arg('entity_id'), sqlc.narg('actor')::UUID,
-       array_remove(ARRAY[sqlc.narg('actor')::UUID], NULL), sqlc.arg('data'), clock_timestamp(), clock_timestamp()
-FROM users u
-WHERE u.id = sqlc.arg('recipient') AND u.deleted_at IS NULL
+SELECT sqlc.arg('recipient'), sqlc.arg('type'), sqlc.arg('entity_type'), sqlc.arg('entity_id'), sqlc.narg('actor')::UUID,
+       array_remove(ARRAY[sqlc.narg('actor')::UUID], NULL), sqlc.arg('data'), t.now, t.now
+FROM t
 ON CONFLICT ON CONSTRAINT notifications_key DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id,
     actor_count   = n.actor_count + CASE WHEN EXCLUDED.actors <@ n.actors THEN 0 ELSE 1 END,
@@ -18,7 +26,7 @@ SET actor_user_id = EXCLUDED.actor_user_id,
     data          = EXCLUDED.data,
     seen_at       = NULL,
     read_at       = NULL,
-    updated_at    = GREATEST(clock_timestamp(), n.updated_at + INTERVAL '1 microsecond')
+    updated_at    = EXCLUDED.updated_at
 RETURNING id;
 
 -- name: ListNotifications :many
@@ -64,9 +72,10 @@ WHERE recipient_user_id = sqlc.arg('recipient') AND seen_at IS NULL AND updated_
 -- name: ListNotificationPreferences :many
 SELECT type, email FROM notification_preferences WHERE user_id = $1;
 
--- name: SetNotificationPreference :exec
+-- name: SetNotificationPreference :execrows
+-- No row: this person is gone. The lock waits for whoever is just erasing them.
 INSERT INTO notification_preferences (user_id, type, email)
-SELECT u.id, sqlc.arg('type'), sqlc.arg('email') FROM users u WHERE u.id = sqlc.arg('user_id')
+SELECT u.id, sqlc.arg('type'), sqlc.arg('email') FROM users u WHERE u.id = sqlc.arg('user_id') FOR KEY SHARE
 ON CONFLICT (user_id, type) DO UPDATE SET email = EXCLUDED.email, updated_at = NOW();
 
 -- name: GetNotificationForEmail :one
@@ -107,9 +116,10 @@ WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sql
 UPDATE notification_emails SET sent_at = NULL
 WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sqlc.arg('job_id');
 
--- name: GiveUpNotificationEmail :exec
-DELETE FROM notification_emails
-WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sqlc.arg('job_id');
+-- name: ReturnNotificationEmail :exec
+-- The job is over and has sent nothing: the next one may at once. A row with sent_at stays,
+-- because that mail is out, or may be.
+DELETE FROM notification_emails WHERE job_id = $1 AND sent_at IS NULL;
 
 -- name: CreateUnsubscribe :exec
 INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ($1, $2, $3);

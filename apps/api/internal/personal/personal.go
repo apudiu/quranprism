@@ -112,7 +112,8 @@ func (a *All) Export(ctx context.Context, userID uuid.UUID) (map[string]any, err
 
 // Erase deletes one person everywhere in the database, in the caller's transaction. It holds the
 // row in users from the start: whoever is just writing something about the person is waited for,
-// and whoever comes later finds nobody.
+// and whoever comes later finds nobody. Two can still end up waiting for each other, for
+// example with somebody who sends to many: call it through db.Again.
 func (a *All) Erase(ctx context.Context, tx db.Tx, userID uuid.UUID) error {
 	if err := tx.LockUserToErase(ctx, userID); err != nil {
 		return fmt.Errorf("personal: lock user: %w", err)

@@ -42,10 +42,12 @@ type Event struct {
 
 // Send puts the notification and the job of its email into the caller's transaction: both are
 // there when that commits, and neither when it does not. What somebody does to themselves is
-// dropped, and so is what goes to somebody who is gone.
+// dropped, and so is what comes from or goes to somebody who is gone.
 //
-// Each call locks one row until the transaction ends. Whoever tells many people in one
-// transaction goes through them in the order of their ids, or two of them can block each other.
+// Until the transaction ends nobody else can send to this recipient (LockInbox). So it has to
+// be a short one: whoever tells many people does it in a transaction for each, or for a few in
+// the order of their ids, and never inside of a long job. Lock the people before any other row
+// (memory/order-of-locks-on-a-user.md).
 func (s *Service) Send(ctx context.Context, tx db.Tx, e Event) error {
 	if err := e.check(); err != nil {
 		return err
@@ -63,10 +65,13 @@ func (s *Service) Send(ctx context.Context, tx db.Tx, e Event) error {
 	if e.Actor != nil {
 		p.Actor = pgtype.UUID{Bytes: *e.Actor, Valid: true}
 	}
-	id, err := tx.SendNotification(ctx, p)
-	if db.IsNoRows(err) {
-		return nil
+	if there, err := lockPeople(ctx, tx.Queries, e.Recipient, e.Actor); err != nil || !there {
+		return err
 	}
+	if err := tx.LockInbox(ctx, e.Recipient); err != nil {
+		return fmt.Errorf("notify: lock inbox: %w", err)
+	}
+	id, err := tx.SendNotification(ctx, p)
 	if err != nil {
 		return fmt.Errorf("notify: send %s: %w", e.Type.name, err)
 	}
@@ -74,6 +79,21 @@ func (s *Service) Send(ctx context.Context, tx db.Tx, e Event) error {
 		return fmt.Errorf("notify: queue email: %w", err)
 	}
 	return nil
+}
+
+// lockPeople keeps them from being erased until the transaction ends, and says whether all of
+// them are there. Asked first, no key fails: that would end the caller's transaction and write
+// the id of somebody who is gone into the log of the database.
+func lockPeople(ctx context.Context, q *sqlcdb.Queries, recipient uuid.UUID, actor *uuid.UUID) (bool, error) {
+	ids := []uuid.UUID{recipient}
+	if actor != nil {
+		ids = append(ids, *actor)
+	}
+	found, err := q.LockPeople(ctx, ids)
+	if err != nil {
+		return false, fmt.Errorf("notify: lock people: %w", err)
+	}
+	return len(found) == len(ids), nil
 }
 
 // List is one page of the inbox, the latest change first (NOT-6, NOT-7).
@@ -172,7 +192,10 @@ func (s *Service) MarkRead(ctx context.Context, recipient, id uuid.UUID) error {
 
 // MarkAllRead marks what had come by upTo.
 func (s *Service) MarkAllRead(ctx context.Context, recipient uuid.UUID, upTo time.Time) error {
-	if err := s.q.MarkNotificationsRead(ctx, sqlcdb.MarkNotificationsReadParams{Recipient: recipient, UpTo: upTo}); err != nil {
+	err := db.Again(ctx, func() error {
+		return s.q.MarkNotificationsRead(ctx, sqlcdb.MarkNotificationsReadParams{Recipient: recipient, UpTo: upTo})
+	})
+	if err != nil {
 		return fmt.Errorf("notify: mark all read: %w", err)
 	}
 	return nil
@@ -180,7 +203,10 @@ func (s *Service) MarkAllRead(ctx context.Context, recipient uuid.UUID, upTo tim
 
 // MarkAllSeen is for whoever has opened the inbox or the bell (NOT-5). They stay unread.
 func (s *Service) MarkAllSeen(ctx context.Context, recipient uuid.UUID, upTo time.Time) error {
-	if err := s.q.MarkNotificationsSeen(ctx, sqlcdb.MarkNotificationsSeenParams{Recipient: recipient, UpTo: upTo}); err != nil {
+	err := db.Again(ctx, func() error {
+		return s.q.MarkNotificationsSeen(ctx, sqlcdb.MarkNotificationsSeenParams{Recipient: recipient, UpTo: upTo})
+	})
+	if err != nil {
 		return fmt.Errorf("notify: mark all seen: %w", err)
 	}
 	return nil
@@ -205,8 +231,12 @@ func (s *Service) Preferences(ctx context.Context, id uuid.UUID) (*NotificationP
 
 // SetPreference switches the emails of one type on or off.
 func (s *Service) SetPreference(ctx context.Context, id uuid.UUID, t NotificationType, email bool) error {
-	if err := s.q.SetNotificationPreference(ctx, sqlcdb.SetNotificationPreferenceParams{UserID: id, Type: string(t), Email: email}); err != nil {
+	there, err := s.q.SetNotificationPreference(ctx, sqlcdb.SetNotificationPreferenceParams{UserID: id, Type: string(t), Email: email})
+	if err != nil {
 		return fmt.Errorf("notify: set preference: %w", err)
+	}
+	if there == 0 {
+		return httperr.Unauthorized() // erased a moment ago
 	}
 	return nil
 }

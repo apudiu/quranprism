@@ -20,6 +20,7 @@ func (personalData) Places() []personal.Place {
 	return []personal.Place{
 		{Table: "users", Column: "id", Fate: personal.Goes},
 		{Table: "users", Column: "email", Fate: personal.Goes},
+		{Table: "users", Column: "name", Fate: personal.Goes},
 	}
 }
 

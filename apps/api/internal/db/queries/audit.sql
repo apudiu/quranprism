@@ -28,6 +28,13 @@ LEFT JOIN groups sg ON sg.id = p.subject_id AND p.subject_type = 'group'
 LEFT JOIN groups cg ON cg.id::TEXT = p.changes ->> 'group_id'
 ORDER BY p.created_at DESC, p.id;
 
--- name: ForgetAuditActor :exec
--- PRV-8: the row stays and names nobody. The one change that the trigger lets through.
-UPDATE audit_log SET actor_user_id = NULL WHERE actor_user_id = sqlc.arg('user_id')::UUID;
+-- name: ForgetInAuditLog :exec
+-- PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on. The one
+-- change that the trigger lets through.
+UPDATE audit_log
+SET actor_user_id = NULLIF(actor_user_id, sqlc.arg('user_id')::UUID),
+    subject_id    = CASE WHEN subject_type = 'user' THEN NULLIF(subject_id, sqlc.arg('user_id')::UUID) ELSE subject_id END,
+    changes       = CASE WHEN subject_type = 'user' AND subject_id = sqlc.arg('user_id')::UUID
+                         THEN audit_changes_of_nobody(changes) ELSE changes END
+WHERE actor_user_id = sqlc.arg('user_id')::UUID
+   OR (subject_type = 'user' AND subject_id = sqlc.arg('user_id')::UUID);

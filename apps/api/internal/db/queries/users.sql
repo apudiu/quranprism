@@ -7,9 +7,14 @@ RETURNING *;
 -- Until the end of the transaction nobody else changes this user or their sessions.
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
+-- name: LockPeople :many
+-- For who writes rows that refer to them: nobody of these is erased before the transaction ends.
+-- Somebody who is gone does not come back, and one who is just being erased is waited for.
+SELECT id FROM users WHERE id = ANY (sqlc.arg('ids')::UUID[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE;
+
 -- name: LockUserToErase :exec
--- Stronger than LockUser: it also waits for rows being written that refer to this one, and lets
--- no new ones begin.
+-- Stronger than LockUser: it also waits for LockPeople and for rows being written that refer to
+-- this one, and lets no new ones begin.
 SELECT id FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: GetUserByID :one

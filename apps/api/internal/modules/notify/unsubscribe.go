@@ -23,7 +23,7 @@ const UnsubscribePath = "/v1/notifications/unsubscribe"
 // It may be used again, since a mail program and its owner can both follow it.
 
 type unsubscribeInput struct {
-	Token string `query:"token" maxLength:"200"`
+	Token string `query:"token"`
 }
 
 type pageOutput struct {
@@ -52,8 +52,7 @@ func (h *Handler) unsubscribe(ctx context.Context, token string, now bool) (*pag
 	}
 	t, known := typeNamed(link.Type)
 	if err != nil || !known {
-		w := commonWords["en"]
-		return page(http.StatusNotFound, pageWords{Language: "en", Title: w.goneTitle, Lines: []string{w.gone}})
+		return gone()
 	}
 	language := link.UiLanguage
 	w, ok := commonWords[language]
@@ -65,10 +64,20 @@ func (h *Handler) unsubscribe(ctx context.Context, token string, now bool) (*pag
 	if !now {
 		return page(http.StatusOK, pageWords{Language: language, Title: w.ask, Kind: kind, Lines: []string{w.inbox}, Button: w.button})
 	}
-	if err := h.svc.q.SetNotificationPreference(ctx, sqlcdb.SetNotificationPreferenceParams{UserID: link.UserID, Type: t.name}); err != nil {
+	there, err := h.svc.q.SetNotificationPreference(ctx, sqlcdb.SetNotificationPreferenceParams{UserID: link.UserID, Type: t.name})
+	if err != nil {
 		return nil, fmt.Errorf("notify: unsubscribe: %w", err)
 	}
+	if there == 0 {
+		return gone()
+	}
 	return page(http.StatusOK, pageWords{Language: language, Title: w.done, Kind: kind, Lines: []string{w.again}})
+}
+
+// gone is in English: nobody knows whose link it was.
+func gone() (*pageOutput, error) {
+	w := commonWords["en"]
+	return page(http.StatusNotFound, pageWords{Language: "en", Title: w.goneTitle, Lines: []string{w.gone}})
 }
 
 type pageWords struct {
@@ -119,5 +128,9 @@ func htmlAnswers() map[string]*huma.Response {
 	return map[string]*huma.Response{
 		"200": {Description: "A page in the language of the account", Content: content},
 		"404": {Description: "A page: the link does not work any more", Content: content},
+		// Too many requests, or an address that is not text.
+		"default": {Description: "Error", Content: map[string]*huma.MediaType{
+			"application/problem+json": {Schema: &huma.Schema{Ref: "#/components/schemas/Problem"}},
+		}},
 	}
 }

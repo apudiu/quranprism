@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	gomail "github.com/wneessen/go-mail"
@@ -131,8 +132,23 @@ type withoutAddress struct {
 }
 
 func (e withoutAddress) Error() string {
-	return strings.ReplaceAll(e.error.Error(), e.address, "***")
+	s := anyAddress.ReplaceAllString(e.error.Error(), "***")
+	// Servers also write the part before the @ alone, and in capitals.
+	name, _, _ := strings.Cut(e.address, "@")
+	untagged, _, _ := strings.Cut(name, "+")
+	for _, n := range []string{name, untagged} {
+		if n == "" {
+			continue
+		}
+		word := regexp.MustCompile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(n) + `($|[^\pL\pN])`)
+		for word.MatchString(s) { // two next to each other share the sign between them
+			s = word.ReplaceAllString(s, "${1}***${2}")
+		}
+	}
+	return s
 }
+
+var anyAddress = regexp.MustCompile(`[^\s<>"'(),:;]+@[^\s<>"'(),:;]+`)
 
 func (e withoutAddress) Unwrap() error { return e.error }
 
