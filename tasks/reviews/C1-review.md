@@ -16,7 +16,7 @@
 - Text: my own download is byte for byte theirs, data file too. All 6,236 Ayahs from the API, with the 112 Bismillahs in front, give `9cf746b2…ecbf3`; 1, 9, 95, 97; numbers, Juz, Hizb, quarters, order, place and the 15 sajdahs fit Tanzil's data. The text is not in NFC, so nobody may normalise it.
 - Arabic and Latin names belong to the right Surah (Tanzil, Quran.com). I read all 114 meanings in five languages: right Surah, nothing disrespectful; no native speaker did. The schools are as the cited page has them.
 - Guard: letter, swap, deletion, Arabic name, Juz, place, Bismillah before 9: all close the text at the next check, and it opens after the repair at the next check or ingest. Ingest refuses and overwrites nothing. Sign-up, sign-in, refresh and sign-out work while the text is closed.
-- Ingest: five at once; killed at 14 moments, always all or nothing; half-filled tables; another release refused. Migration down and up twice. Notices are in both files.
+- Ingest: five at once; killed at 13 moments, always all or nothing; half-filled tables; another release refused. Migration down and up twice. Notices are in both files.
 - Jobs: two workers do each job once; a rolled back one never runs; a 40 s job is cut off at 20 s and done by the next worker; a deaf one ends the process at 25 s; after `kill -9` of the leader 20 s without periodic jobs. 200 readers, 8,000 answers, all right, p99 42 ms. Every write 405; ETag, 304 and CORS right.
 
 **Faults: 25 put in, 5 noticed** (Juz list, no source, daily job twice, `InTx` commits a failure, tatweel dropped). The 20 not noticed, all taken back:
