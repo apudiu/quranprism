@@ -18,6 +18,7 @@ import { mailWasSent } from "~/components/account/SendAgain";
 import { EmailField, NewPasswordField, passwordProblem, typed } from "~/components/account/fields";
 import { words as w } from "~/components/account/words";
 import { locale, texts } from "~/lib/i18n";
+import type { Language } from "~/lib/i18n/languages";
 import { t as shared } from "~/lib/i18n/t";
 import { linkTo, pathTo } from "~/lib/pages";
 import { comesBack, returnTo } from "~/lib/return-to";
@@ -39,6 +40,16 @@ const LEGAL = [
   { path: "/terms", name: "nav.terms" },
   { path: "/privacy", name: "nav.privacy" },
 ] as const;
+
+/** What is sent. The form asks for the box; the API hears what the box said, and never more than that. */
+export const requestOf = (fields: FormData, language: Language): SignupRequest => ({
+  name: typed(fields, "name").trim(),
+  email: typed(fields, "email").trim(),
+  password: typed(fields, "password"),
+  ui_language: language,
+  tos_accepted: fields.has("tos_accepted"),
+  terms_version: "2026-12-31",
+});
 
 /** Creates an account (ACC-1), signs in with it, and leads to what comes next: the email. */
 export function SignUpPage(): JSX.Element {
@@ -82,16 +93,7 @@ export function SignUpPage(): JSX.Element {
       <Form
         record={newRecord("account")}
         save={create}
-        onSubmit={(fields) =>
-          create.mutate({
-            name: typed(fields, "name").trim(),
-            email: typed(fields, "email").trim(),
-            password: typed(fields, "password"),
-            ui_language: untrack(locale),
-            tos_accepted: fields.has("tos_accepted"),
-            terms_version: "2026-12-31",
-          })
-        }
+        onSubmit={(fields) => create.mutate(requestOf(fields, untrack(locale)))}
         check={(fields) => ({ password: passwordProblem(typed(fields, "password")) })}
         codes={{
           email_taken: { field: "email", text: t("signUp.taken") },

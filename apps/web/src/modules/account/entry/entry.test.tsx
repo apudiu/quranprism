@@ -19,6 +19,8 @@ import {
   title,
 } from "~/lib/testing-app";
 
+import { requestOf } from "./SignUpPage";
+
 let api: FakeAPI;
 let sent: Record<string, unknown>[];
 
@@ -98,6 +100,13 @@ it("asks for each consent, never ticked beforehand, and sends nothing without it
   await press("Create account");
   await until(() => expect(focused()?.getAttribute("name")).toBe("tos_accepted"));
   expect(sent).toEqual([]);
+});
+
+it("sends a consent only when the box was ticked", () => {
+  const fields = new FormData();
+  expect(requestOf(fields, "en").tos_accepted).toBe(false);
+  fields.set("tos_accepted", "on");
+  expect(requestOf(fields, "en").tos_accepted).toBe(true);
 });
 
 it("finds a password that is too short or too long before it is sent (ACC-4)", async () => {
@@ -227,6 +236,30 @@ it("says how long signing in has to wait, and can be used again after that (ACC-
   expect(text()).not.toContain("Try again in");
 });
 
+it("locks the address that was typed, and no other", async () => {
+  answers("POST /v1/auth/login", refuses(429, "account_locked", { "Retry-After": "900" }));
+  await openApp("/en/sign-in");
+  await signIn();
+  await shows("Too many wrong passwords.");
+  const isShut = () => (find("Sign in", main()) as HTMLButtonElement).disabled;
+  expect(isShut()).toBe(true);
+  await fill("Email address", "bea@example.com");
+  await until(() => expect(isShut()).toBe(false));
+  expect(text()).not.toMatch(/Too many|Try again in/);
+  // The same one, for the API as well.
+  await fill("Email address", " Ann@Example.com");
+  await until(() => expect(isShut()).toBe(true));
+  await shows("Try again in 15 minutes.");
+  answers("POST /v1/auth/login", refuses(429, "rate_limited", { "Retry-After": "120" }));
+  await fill("Email address", "bea@example.com");
+  await press("Sign in");
+  await shows("Try again in 2 minutes.");
+  // That one is about the network, and not about an address.
+  await fill("Email address", "cem@example.com");
+  await settle();
+  expect(isShut()).toBe(true);
+});
+
 it.each([
   [403, "account_disabled", "This account is disabled."],
   [503, "unavailable", "The server is busy."],
@@ -288,6 +321,9 @@ it("sends the email again after a minute, and another address can be used", asyn
   await press("Send the email again");
   await shows("Sent. It can take a few minutes");
   expect(sent).toHaveLength(2);
+  // And a minute again: only the link in the last one works.
+  await shows("You can send it again in 60 seconds.");
+  expect((find("Send the email again") as HTMLButtonElement).disabled).toBe(true);
   clock.mockRestore();
   await press("Use another address");
   await title("Choose a new password");
