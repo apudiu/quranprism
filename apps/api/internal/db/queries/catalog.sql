@@ -220,3 +220,14 @@ SELECT id FROM sources WHERE purge_asked_at IS NOT NULL AND purged_at IS NULL OR
 
 -- name: GetSource :one
 SELECT * FROM sources WHERE id = @id;
+
+-- name: ForgetSourceDecider :exec
+UPDATE sources SET decided_by = NULL WHERE decided_by = $1::UUID;
+
+-- name: ForgetPermissionStaff :exec
+UPDATE permission_records
+SET created_by = NULLIF(created_by, sqlc.arg('user_id')::UUID), withdrawn_by = NULLIF(withdrawn_by, sqlc.arg('user_id')::UUID)
+WHERE created_by = sqlc.arg('user_id')::UUID OR withdrawn_by = sqlc.arg('user_id')::UUID;
+
+-- name: ForgetBlockCreator :exec
+UPDATE country_blocks SET created_by = NULL WHERE created_by = $1::UUID;

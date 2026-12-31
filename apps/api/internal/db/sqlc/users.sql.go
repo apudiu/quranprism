@@ -82,6 +82,16 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const eraseUser = `-- name: EraseUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
+func (q *Queries) EraseUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, eraseUser, id)
+	return err
+}
+
 const getAccountState = `-- name: GetAccountState :one
 SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled
 FROM users
@@ -214,6 +224,32 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
+const lockPeople = `-- name: LockPeople :many
+SELECT id FROM users WHERE id = ANY ($1::UUID[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE
+`
+
+// For who writes rows that refer to them: nobody of these is erased before the transaction ends.
+// Somebody who is gone does not come back, and one who is just being erased is waited for.
+func (q *Queries) LockPeople(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockPeople, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT id, email, name, password_hash, avatar_url, email_verified_at, is_disabled, deletion_requested_at, created_at, updated_at, deleted_at, ui_language FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
@@ -237,6 +273,17 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.UiLanguage,
 	)
 	return i, err
+}
+
+const lockUserToErase = `-- name: LockUserToErase :exec
+SELECT id FROM users WHERE id = $1 FOR UPDATE
+`
+
+// Stronger than LockUser: it also waits for LockPeople and for rows being written that refer to
+// this one, and lets no new ones begin.
+func (q *Queries) LockUserToErase(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUserToErase, id)
+	return err
 }
 
 const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec

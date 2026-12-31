@@ -3,6 +3,7 @@ package auth
 import (
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -17,4 +18,5 @@ var Module = fx.Module("auth",
 		),
 		fx.Annotate(newJobs, fx.ResultTags(`group:"jobs"`)),
 	),
+	personal.Provide(newPersonalData),
 )

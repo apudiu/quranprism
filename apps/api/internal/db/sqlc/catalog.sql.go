@@ -420,6 +420,35 @@ func (q *Queries) FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, 
 	return i, err
 }
 
+const forgetBlockCreator = `-- name: ForgetBlockCreator :exec
+UPDATE country_blocks SET created_by = NULL WHERE created_by = $1::UUID
+`
+
+func (q *Queries) ForgetBlockCreator(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetBlockCreator, dollar_1)
+	return err
+}
+
+const forgetPermissionStaff = `-- name: ForgetPermissionStaff :exec
+UPDATE permission_records
+SET created_by = NULLIF(created_by, $1::UUID), withdrawn_by = NULLIF(withdrawn_by, $1::UUID)
+WHERE created_by = $1::UUID OR withdrawn_by = $1::UUID
+`
+
+func (q *Queries) ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPermissionStaff, userID)
+	return err
+}
+
+const forgetSourceDecider = `-- name: ForgetSourceDecider :exec
+UPDATE sources SET decided_by = NULL WHERE decided_by = $1::UUID
+`
+
+func (q *Queries) ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetSourceDecider, dollar_1)
+	return err
+}
+
 const getEdition = `-- name: GetEdition :one
 SELECT id, slug, translator_id, source_id, title, year, edition, isbn, reviser, numbering, state, created_at, updated_at FROM editions WHERE id = $1
 `

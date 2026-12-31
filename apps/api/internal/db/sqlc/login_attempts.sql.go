@@ -7,9 +7,20 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const deleteLoginAttemptsOfUser = `-- name: DeleteLoginAttemptsOfUser :exec
+DELETE FROM login_attempts WHERE email = (SELECT u.email FROM users u WHERE u.id = $1)
+`
+
+// They are kept by address, so this works only as long as the row of the user is there.
+func (q *Queries) DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteLoginAttemptsOfUser, id)
+	return err
+}
 
 const deleteOldLoginAttempts = `-- name: DeleteOldLoginAttempts :exec
 DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days'
@@ -51,6 +62,39 @@ func (q *Queries) LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsPa
 	for rows.Next() {
 		var i LastLoginAttemptsRow
 		if err := rows.Scan(&i.Succeeded, &i.Age); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLoginAttemptsOfUser = `-- name: ListLoginAttemptsOfUser :many
+SELECT a.succeeded, a.created_at
+FROM login_attempts a
+JOIN users u ON u.email = a.email
+WHERE u.id = $1
+ORDER BY a.created_at
+`
+
+type ListLoginAttemptsOfUserRow struct {
+	Succeeded bool      `json:"succeeded"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listLoginAttemptsOfUser, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLoginAttemptsOfUserRow{}
+	for rows.Next() {
+		var i ListLoginAttemptsOfUserRow
+		if err := rows.Scan(&i.Succeeded, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

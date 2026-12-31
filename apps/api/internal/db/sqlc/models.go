@@ -49,6 +49,29 @@ type Ayah struct {
 	HizbQuarter int16  `json:"hizb_quarter"`
 }
 
+type Bookmark struct {
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	SurahID    int16     `json:"surah_id"`
+	AyahNumber int16     `json:"ayah_number"`
+	NoteMd     *string   `json:"note_md"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type BookmarkCategory struct {
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type BookmarkCategoryLink struct {
+	BookmarkID uuid.UUID `json:"bookmark_id"`
+	CategoryID uuid.UUID `json:"category_id"`
+	UserID     uuid.UUID `json:"user_id"`
+}
+
 type Consent struct {
 	ID      uuid.UUID `json:"id"`
 	UserID  uuid.UUID `json:"user_id"`
@@ -143,6 +166,44 @@ type LoginAttempt struct {
 	ID        uuid.UUID `json:"id"`
 	Email     string    `json:"email"`
 	Succeeded bool      `json:"succeeded"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Notification struct {
+	ID              uuid.UUID          `json:"id"`
+	RecipientUserID uuid.UUID          `json:"recipient_user_id"`
+	Type            string             `json:"type"`
+	EntityType      string             `json:"entity_type"`
+	EntityID        uuid.UUID          `json:"entity_id"`
+	ActorUserID     pgtype.UUID        `json:"actor_user_id"`
+	ActorCount      int32              `json:"actor_count"`
+	Actors          []uuid.UUID        `json:"actors"`
+	Data            []byte             `json:"data"`
+	SeenAt          pgtype.Timestamptz `json:"seen_at"`
+	ReadAt          pgtype.Timestamptz `json:"read_at"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+type NotificationEmail struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	Type      string             `json:"type"`
+	JobID     int64              `json:"job_id"`
+	ClaimedAt time.Time          `json:"claimed_at"`
+	SentAt    pgtype.Timestamptz `json:"sent_at"`
+}
+
+type NotificationPreference struct {
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
+	Email     bool      `json:"email"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type NotificationUnsubscribe struct {
+	TokenHash string    `json:"token_hash"`
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
