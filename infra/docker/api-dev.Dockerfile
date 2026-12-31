@@ -5,7 +5,8 @@ FROM golang:1.27.5-alpine
 
 # Pinned, not @latest: that resolves when the layer is built, so two machines run
 # different ones without a word.
-RUN apk add --no-cache git \
+# ffmpeg is for the worker, in the version of api.Dockerfile.
+RUN apk add --no-cache git "ffmpeg=~9.1" \
  && go install github.com/air-verse/air@v1.69.0
 
 # git calls the bind-mounted source "dubious ownership", which breaks the version

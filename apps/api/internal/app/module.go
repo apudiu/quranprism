@@ -6,6 +6,7 @@ import (
 	aclmod "github.com/apudiu/quranprism/api/internal/modules/acl"
 	auditmod "github.com/apudiu/quranprism/api/internal/modules/audit"
 	authmod "github.com/apudiu/quranprism/api/internal/modules/auth"
+	contentmod "github.com/apudiu/quranprism/api/internal/modules/content"
 	usermod "github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/cache"
 	"github.com/apudiu/quranprism/api/internal/platform/config"
@@ -13,8 +14,10 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/logger"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/media"
 	"github.com/apudiu/quranprism/api/internal/platform/pubsub"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 )
 
@@ -31,6 +34,7 @@ var Platform = fx.Options(
 	queue.Module,
 	mailer.Module,
 	jwt.Module,
+	media.Module,
 )
 
 // Domains is the registry of business modules currently in the api.
@@ -40,28 +44,44 @@ var Domains = fx.Options(
 	auditmod.Module,
 	usermod.Module,
 	authmod.Module,
+	contentmod.Module,
 	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )
 
-// HTTPApp is the full fx graph behind `qp serve:api`.
-var HTTPApp = fx.Options(
-	Platform,
+// API is what serve:api runs on the platform, but for the listener. The tests run the same.
+var API = fx.Options(
+	storage.Module(storage.Requests),
 	Domains,
 	fx.Provide(NewRouter),
+	fx.Invoke(contentmod.KeepWatch),
+)
+
+// HTTPApp is the full fx graph behind `qp serve:api`. The listener comes last.
+var HTTPApp = fx.Options(
+	Platform,
+	API,
 	fx.Invoke(NewHTTPServer),
 )
 
-// WorkerApp boots the same platform + domain graph as the api process
-// but skips the HTTP listener. Worker bodies (River workers) land in a
-// follow-up task; for now the process boots and idles, useful for
-// trying whether the platform and the seed run cleanly.
-var WorkerApp = fx.Options(
-	Platform,
+// Jobs is what does jobs, with the keys for it. The tests run the same.
+var Jobs = fx.Options(
+	storage.Module(storage.Jobs),
 	Domains,
 )
 
-// CronApp mirrors WorkerApp; periodic-task wiring lands later.
+// WorkerApp is the graph behind `qp serve:worker`, which does the jobs of the queue.
+var WorkerApp = fx.Options(
+	Platform,
+	Jobs,
+	fx.Invoke(media.CheckOnStart), // before it takes a job
+	queue.Worker,
+)
+
+// CronApp is the graph behind `qp serve:cron`, which is always there to queue the periodic
+// jobs. One instance is enough; a second one does no harm.
 var CronApp = fx.Options(
 	Platform,
+	storage.Module(storage.Requests), // it does no job
 	Domains,
+	queue.Cron,
 )

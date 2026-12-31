@@ -27,6 +27,8 @@ type Querier interface {
 	CountUsersWithPermissionExcludingMembership(ctx context.Context, arg CountUsersWithPermissionExcludingMembershipParams) (int64, error)
 	// Who else holds the permission. Used before a user is disabled.
 	CountUsersWithPermissionExcludingUser(ctx context.Context, arg CountUsersWithPermissionExcludingUserParams) (int64, error)
+	CreateArabicSource(ctx context.Context, arg CreateArabicSourceParams) error
+	CreateAyahs(ctx context.Context, arg []CreateAyahsParams) (int64, error)
 	// Using a token is one statement, so that it works once even when it is sent twice at once.
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) error
 	// -- Admin CRUD (T-002) -------------------------------------------------
@@ -37,6 +39,7 @@ type Querier interface {
 	// Whoever changes the sessions of a user holds the lock on the user's row (LockUser).
 	// Otherwise a refresh that runs beside "end all sessions" adds one that survives it.
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) error
+	CreateSurahs(ctx context.Context, arg []CreateSurahsParams) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteEmailChange(ctx context.Context, userID uuid.UUID) error
 	DeleteEmailVerificationTokens(ctx context.Context, userID uuid.UUID) error
@@ -47,7 +50,10 @@ type Querier interface {
 	// Keeps the table from growing without end. Safe to run at any time.
 	DeleteOldLoginAttempts(ctx context.Context) error
 	DeletePasswordResetTokens(ctx context.Context, userID uuid.UUID) error
+	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
+	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
+	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
 	GetGroupByName(ctx context.Context, name string) (Group, error)
 	GetPendingEmailChange(ctx context.Context, userID uuid.UUID) (string, error)
@@ -56,6 +62,7 @@ type Querier interface {
 	// reused: the token was exchanged longer ago than an answer can be lost on its way. Within
 	// that time a second use is a repeated request, or two tabs that asked at once.
 	GetRefreshSession(ctx context.Context, tokenHash string) (GetRefreshSessionRow, error)
+	GetSurah(ctx context.Context, arg GetSurahParams) (GetSurahRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserOfEmailChange(ctx context.Context, tokenHash string) (uuid.UUID, error)
@@ -65,16 +72,21 @@ type Querier interface {
 	GroupHasPermission(ctx context.Context, arg GroupHasPermissionParams) (bool, error)
 	GroupMembershipExists(ctx context.Context, arg GroupMembershipExistsParams) (bool, error)
 	GroupPermissionLinkExists(ctx context.Context, arg GroupPermissionLinkExistsParams) (bool, error)
+	// Reading for the public.
+	IsArabicServed(ctx context.Context) (bool, error)
 	JoinUserToGroup(ctx context.Context, arg JoinUserToGroupParams) error
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
+	LimitLockWait(ctx context.Context, wait string) error
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
 	// Newest first. An empty filter lets everything through. Names are looked up here and never
 	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
 	// then its names, or every row of the log would be joined to count them.
 	ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error)
+	ListAyahsOfSurah(ctx context.Context, arg ListAyahsOfSurahParams) ([]ListAyahsOfSurahRow, error)
 	ListGroups(ctx context.Context, arg ListGroupsParams) ([]ListGroupsRow, error)
 	ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]Group, error)
+	ListJuz(ctx context.Context) ([]ListJuzRow, error)
 	// Returns the soft-delete-filtered users who belong to a group, ordered
 	// by email. Used by GET /v1/admin/groups/:id detail.
 	ListMembersOfGroup(ctx context.Context, groupID uuid.UUID) ([]ListMembersOfGroupRow, error)
@@ -82,9 +94,17 @@ type Querier interface {
 	ListPermissionsForGroup(ctx context.Context, groupID uuid.UUID) ([]Permission, error)
 	// A disabled account has none, from the next request on (ACC-7).
 	ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]Permission, error)
+	ListStoredAyahs(ctx context.Context) ([]Ayah, error)
+	ListStoredMeanings(ctx context.Context) ([]SurahMeaning, error)
+	ListStoredSajdahNotes(ctx context.Context) ([]SajdahNote, error)
+	ListStoredSurahs(ctx context.Context) ([]Surah, error)
+	ListSurahs(ctx context.Context, language string) ([]ListSurahsRow, error)
 	// Admin user-listing. Optional case-insensitive substring filter on
 	// email, and on being in a group; nil = no filter. Excludes soft-deleted users.
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
+	LockArabicSource(ctx context.Context) (ArabicSource, error)
+	// Ingest and the check.
+	LockIngest(ctx context.Context) error
 	// Two changes at once would each count the other's admin as the one who remains. The counts
 	// below take only accounts that can use the permission: confirmed and not disabled.
 	LockLastAdminCheck(ctx context.Context) error
@@ -93,16 +113,23 @@ type Querier interface {
 	LockLoginAttempts(ctx context.Context, email string) error
 	// Until the end of the transaction nobody else changes this user or their sessions.
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
+	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
 	MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
+	PassArabic(ctx context.Context) error
+	PutSajdahNote(ctx context.Context, arg PutSajdahNoteParams) (int64, error)
+	PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams) (int64, error)
 	RecordAuditLog(ctx context.Context, arg RecordAuditLogParams) (AuditLog, error)
 	RecordConsents(ctx context.Context, arg RecordConsentsParams) error
 	RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error)
+	RefuseArabic(ctx context.Context, findings []string) error
 	RemoveUserFromGroup(ctx context.Context, arg RemoveUserFromGroupParams) error
+	RenameSurah(ctx context.Context, arg RenameSurahParams) (int64, error)
 	RevokeAllRefreshSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
+	SetArabicWords(ctx context.Context, wordsSha256 string) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	// A new wish replaces the one before, and its links stop working. Without a hash for the old
 	// address, that side counts as confirmed.

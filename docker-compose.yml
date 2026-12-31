@@ -12,10 +12,27 @@ x-api: &api
   environment:
     APP_BASE_URL: "http://localhost:${WEB_PORT:-3002}"
     CORS_ORIGINS: "http://localhost:${ADMIN_PORT:-3001}"
+    S3_BROWSER_ENDPOINT: "http://localhost:${S3_PORT:-8333}"
+    S3_PUBLIC_URL: "http://localhost:${S3_PORT:-8333}/qp-public"
   volumes:
     - ./apps/api:/src
     - gomodcache:/go/pkg/mod
     - gobuildcache:/root/.cache/go-build
+
+# A program of the API without a port. Each builds into a folder of its own, because all of
+# them share the source.
+x-program: &program
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+    nats:
+      condition: service_healthy
+  tmpfs:
+    - /src/tmp:exec
+  stop_grace_period: 30s
 
 services:
   postgres:
@@ -79,6 +96,24 @@ services:
       timeout: 3s
       retries: 10
 
+  # SeaweedFS (Apache 2.0) stands in for S3 or R2. The keys are in infra/s3/dev.json; the
+  # buckets, rights and CORS come from `qp storage:setup`.
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    # Without origins of its own it would let any page read any bucket.
+    command: ["mini", "-dir=/data", "-s3.config=/etc/seaweedfs/s3.json", "-s3.allowedOrigins=", "-admin.ui=false", "-webdav=false"]
+    ports:
+      - "${S3_PORT:-8333}:8333"
+    volumes:
+      - ./infra/s3/dev.json:/etc/seaweedfs/s3.json:ro
+      - s3_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Makes the node_modules folders first, so that they belong to the user of this machine.
   # Docker would make them as root, and the next `bun install` here would fail.
   # The folder .bun keeps that install from taking the modules away from running containers.
@@ -125,14 +160,17 @@ services:
       - /app/packages/start/node_modules
       - /app/packages/ui/node_modules
 
-  # A step of its own that has to end first. The API never migrates when it starts.
+  # A step of its own that has to end first. The API never migrates when it starts. The
+  # Arabic text belongs to it: without it nothing of the Quran is served. So do the buckets.
   migrate:
     <<: *api
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["sh", "-c", "go run ./cmd/qp migrate:up && go run ./cmd/qp migrate:queue"]
+      s3:
+        condition: service_healthy
+    command: ["sh", "-c", "go run ./cmd/qp migrate:up && go run ./cmd/qp migrate:queue && go run ./cmd/qp content:ingest && go run ./cmd/qp storage:setup"]
 
   api:
     <<: *api
@@ -155,6 +193,16 @@ services:
       timeout: 3s
       retries: 5
       start_period: 90s # the first start compiles
+
+  worker:
+    <<: [*api, *program]
+    # The flag replaces what .air.toml says; words after "--" would only be added to it.
+    command: ["air", "-c", ".air.toml", "--build.args_bin", "serve:worker"]
+
+  # One is enough. It queues the recurring jobs, also while no worker is up.
+  cron:
+    <<: [*api, *program]
+    command: ["air", "-c", ".air.toml", "--build.args_bin", "serve:cron"]
 
   web:
     build: &bun
@@ -218,5 +266,6 @@ volumes:
   postgres_data:
   redis_data:
   nats_data:
+  s3_data:
   gomodcache:
   gobuildcache:
