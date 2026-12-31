@@ -361,8 +361,7 @@ function skip(d: Draft): boolean {
     }
     settle(d);
   } else {
-    d.at += 1;
-    d.offset_ms = 0;
+    pass(d);
     onward(d);
   }
   return true;
@@ -384,6 +383,7 @@ function enterPart(d: Draft, part: number, target: Target): void {
   d.plan = null;
   d.passage = null;
   d.queue = [];
+  d.heard = {};
   d.at = 0;
   d.offset_ms = 0;
   d.effort = EFFORT;
@@ -520,18 +520,8 @@ function refit(d: Draft): void {
   if (!old || !d.here) return;
   const voices = voicesOf(d.setup, d.here);
   const run = old.from === 0 ? old : whole(voices, old.from, old.to);
-  const heard = d.queue.slice(0, d.at);
   const before = new Set(d.queue.map(({ language }) => language));
-  const wasHeard = (sound: Sound): boolean => {
-    for (let ayah = sound.from; ayah <= sound.to; ayah++) {
-      const earlier = ayah < old.from && before.has(sound.language);
-      const now = heard.some(
-        (other) => other.language === sound.language && other.from <= ayah && ayah <= other.to,
-      );
-      if (!earlier && !now) return false;
-    }
-    return true;
-  };
+  const wasHeard = ({ language, to }: Sound): boolean => to <= (d.heard[language] ?? -1);
 
   const all = soundsIn(voices, run.from, run.to);
   const current = d.queue[d.at];
@@ -540,22 +530,24 @@ function refit(d: Draft): void {
     sound.language === current?.language &&
     sound.track.url === current.track.url;
   const unheard = all.filter((sound) => !wasHeard(sound));
-  // What is being read goes on. A language that was just switched on and whose turn is over
-  // begins with the next passage; one that was there before is still heard, whatever the order.
+  // What is being read goes on, and its language never turns back. Another one whose turn would
+  // have been before it is still heard if it was there already, in whatever order it stood. One
+  // that was just switched on begins with the next passage.
   const begun = d.offset_ms > 0 || (d.playing && d.doing.kind === "sound");
   const place = begun ? unheard.findIndex(isCurrent) : -1;
-  const rest =
-    place < 0
-      ? unheard
-      : [
-          ...unheard.slice(place, place + 1),
-          ...unheard.filter(
-            (sound, at) => at > place || (at < place && before.has(sound.language)),
-          ),
-        ];
+  const now = unheard[place];
+  const rest = now
+    ? [
+        now,
+        ...unheard.filter(
+          ({ language }, at) =>
+            at > place || (at < place && language !== now.language && before.has(language)),
+        ),
+      ]
+    : unheard;
 
   d.passage = run;
-  d.queue = [...heard, ...rest];
+  d.queue = [...d.queue.slice(0, d.at), ...rest];
   const goesOn = isCurrent(rest[0]);
   if (!goesOn) {
     d.offset_ms = 0;
@@ -595,6 +587,10 @@ function begin(d: Draft, { from, to, sounds }: Run, pause_ms: number, at = 0, of
   d.target = null;
   d.passage = { from, to };
   d.queue = sounds;
+  // After a jump back, what follows is heard again. What is off now may come back.
+  d.heard = Object.fromEntries(Object.entries(d.heard).filter(([, ayah]) => ayah < from));
+  for (const { language } of sounds) d.heard[language] = from - 1;
+  for (const sound of sounds.slice(0, at)) d.heard[sound.language] = sound.to;
   d.at = at;
   d.offset_ms = offset_ms;
   // Whoever leaves the range by hand is done with it.
@@ -684,13 +680,20 @@ function ended(d: Draft, n: number): boolean {
     else hold(d);
     return true;
   }
-  d.at += 1;
-  d.offset_ms = 0;
+  pass(d);
   d.trouble = null;
   // Another language is on its way, perhaps for this very passage.
   if (d.here && !isSettled(d.setup, d.here)) hold(d);
   else onward(d);
   return true;
+}
+
+/** The file in `queue[at]` is over. */
+function pass(d: Draft): void {
+  const over = d.queue[d.at];
+  if (over) d.heard = { ...d.heard, [over.language]: over.to };
+  d.at += 1;
+  d.offset_ms = 0;
 }
 
 /** Goes to the file in `queue[at]`, or past the passage if all of it was heard. */
@@ -731,6 +734,7 @@ function finish(d: Draft): void {
   stop(d);
   d.doing = { kind: "finished" };
   d.at = Math.max(0, d.queue.length - 1);
+  if (d.playing) d.io.out.push({ type: "pause" });
   d.playing = false;
   d.sleep = null;
   d.trouble = null;

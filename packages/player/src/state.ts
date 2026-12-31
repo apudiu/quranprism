@@ -73,7 +73,7 @@ export type OutputCommand =
   | { type: "gain"; gain: number }
   /** This file probably comes next and may be fetched. */
   | { type: "prepare"; url: string }
-  /** Nothing is in place any more. */
+  /** Nothing is in place any more. More is to come, unless `pause` was or is said. */
   | { type: "stop" };
 
 export interface AskCommand {
@@ -179,6 +179,11 @@ export interface State {
   /** Its files. What stands before `at` was heard, the rest is to come. */
   queue: Sound[];
   at: number;
+  /**
+   * The last Ayah that each language was heard to, so that nothing is heard twice when the
+   * languages change, or a new one joins this passage to the one before.
+   */
+  heard: Record<string, number>;
   offset_ms: number;
   target: Target | null;
   doing: Doing;
@@ -208,6 +213,7 @@ export const initial = (device: { volume: number; can_set_volume: boolean }): St
   passage: null,
   queue: [],
   at: 0,
+  heard: {},
   offset_ms: 0,
   target: null,
   doing: { kind: "nothing" },
