@@ -213,6 +213,43 @@ it("plays nothing by the short bar after the end", () => {
   expect(room.view).toMatchObject({ status: "finished", reading: null, file_ms: null });
 });
 
+it("begins again after the end, by play and by a jump", () => {
+  const setup = setupOf(["ar", "en"], [[112, 2, 112, 3]]);
+  const all = ["ar 2-2", "en 2-2", "ar 3-3", "en 3-3"];
+  const room = new Room().start(setup);
+  expect(listen(room)).toEqual(all);
+  room.send({ type: "play" });
+  expect(listen(room)).toEqual([...all, ...all]);
+  room.send({ type: "go", item: 0, surah: 112, ayah: 3 });
+  room.send({ type: "play" });
+  expect(listen(room)).toEqual([...all, ...all, ...all.slice(2)]);
+});
+
+it("hears all of a repeated passage again, also if something is changed then", () => {
+  const setup = setupOf(["ar", "en"], [[112, 2, 112, 2]]);
+  const room = new Room().start(setup);
+  room.send({ type: "repeat", repeat: { mode: "passage", times: 2 } });
+  while (room.files.length < 2) room.output.advance(100);
+  while (!room.output.sounding?.startsWith("ar-1")) room.output.advance(100);
+  room.send({ type: "setup", setup: { ...setup, pause_passage_ms: 0 } });
+  expect(listen(room)).toEqual(["ar 2-2", "en 2-2", "ar 2-2", "en 2-2"]);
+});
+
+it("stays in its item when somebody seeks while an answer is missing", () => {
+  const items: Parameters<typeof setupOf>[1] = [
+    [108, 3, 108, 3],
+    [108, 1, 108, 2],
+  ];
+  const room = new Room(joining([{ from: 1, to: 3 }], "en")).start(setupOf(["ar", "en"], items));
+  room.slow = true;
+  room.send({ type: "setup", setup: setupOf(["ar", "fa"], items) });
+  room.send({ type: "seek_surah", ms: 0 });
+  room.slow = false;
+  room.answer();
+  expect(room.view).toMatchObject({ passage: { from: 3, to: 3 } });
+  expect(listen(room).slice(0, 3)).toEqual(["ar 3-3", "fa 3-3", "ar 0-0"]);
+});
+
 describe("a range", () => {
   const range = { type: "repeat", repeat: { mode: "range", from: 1, to: 2, times: 2 } } as const;
 
@@ -279,6 +316,8 @@ describe("a language that was left out for want of a network", () => {
     room.slow = true;
     expect(listen(room)).toEqual(["ar 2-2", "ar 3-3", "ar 4-4"]);
     const asked = room.asked.length;
+    // One question at a time, however many passages go by.
+    expect(room.open).toHaveLength(1);
     room.api = () => "network";
     room.answer();
     expect(room.asked).toHaveLength(asked);

@@ -316,7 +316,7 @@ function seekSurah(d: Draft, ms: number): boolean {
 
 function seekFile(d: Draft, ms: number): boolean {
   const current = d.queue[d.at];
-  if (!current || !d.here || d.doing.kind === "finished" || !Number.isFinite(ms)) return false;
+  if (!current || !d.here || !Number.isFinite(ms)) return false;
   if (d.doing.kind !== "sound" && !isSettled(d.setup, d.here)) return false;
   d.offset_ms = Math.min(current.track.duration_ms, Math.max(0, ms));
   start(d, 0);
