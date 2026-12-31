@@ -17,7 +17,24 @@ import (
 	"github.com/apudiu/quranprism/api/internal/apptest"
 	"github.com/apudiu/quranprism/api/internal/modules/recitation"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 )
+
+// A worker that is killed while it looks leaves its job as running for ten minutes. The next
+// look does not wait for that.
+func TestALookGoesOnAfterAKilledWorker(t *testing.T) {
+	a := apptest.Start(t)
+	done := func() int {
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'offers_look' AND state = 'completed'`)
+	}
+	stop := a.Process(queue.Worker)
+	eventually(t, "the first look", func() bool { return done() == 1 })
+	stop()
+	a.Exec(`UPDATE river_job SET state = 'running', finalized_at = NULL, attempted_at = NOW(), attempted_by = '{gone}' WHERE kind = 'offers_look'`)
+	time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute + time.Second)))
+	a.Process(queue.Worker)
+	eventually(t, "the next look", func() bool { return done() == 1 })
+}
 
 // hearer writes down what it is told, in its transaction and in memory.
 type hearer struct {

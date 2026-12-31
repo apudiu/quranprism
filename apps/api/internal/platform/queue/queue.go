@@ -131,11 +131,14 @@ func onceAtATime() *river.InsertOpts {
 	}}
 }
 
-// EachFewMinutes is a job for what must not go unnoticed for long. It is not queued while
-// one is there that is about to run or runs.
+// EachFewMinutes is a job for what has to be known within five minutes. The next one is queued
+// at its time whatever became of the last: that of a killed worker counts as running until
+// RescueAfter, so waiting for it would take too long. A job that must not run twice at once
+// has to see to that itself. A leader that starts queues one too, once a minute at most: the
+// longest wait is then an interval, a new leader and one more interval.
 func EachFewMinutes(args river.JobArgs) *river.PeriodicJob {
-	return river.NewPeriodicJob(river.PeriodicInterval(3*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
-		return args, onceAtATime()
+	return river.NewPeriodicJob(river.PeriodicInterval(2*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: time.Minute}}
 	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
 }
 
