@@ -215,7 +215,7 @@ export const words = {
   purgeGoes: "What goes, for good",
   documentsAndFiles: "Files",
   purgeFiles: message<{ count: string; size: string }>("{{ count }} files, {{ size }} together"),
-  purgeNoFiles: "No files: none is stored of this Source.",
+  purgeNoFiles: "None, apart from the documents of its permissions, which stay.",
   purgeStays: "What stays",
   stays: {
     names: "The names of the Source, its Translators and its Editions",

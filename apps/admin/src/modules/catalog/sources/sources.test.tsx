@@ -704,9 +704,9 @@ describe("deleting for good (SRC-19)", () => {
     openApp(DELETE);
     await shows("7 files, 5 MB together");
     for (const part of [
-      "3 are deleted",
-      "1 are disabled for good",
-      "2 are withdrawn, and their documents stay",
+      "3, deleted",
+      "1, disabled for good",
+      "2, withdrawn. Their documents stay",
       "The permissions with their documents",
     ]) {
       expect(text()).toContain(part);

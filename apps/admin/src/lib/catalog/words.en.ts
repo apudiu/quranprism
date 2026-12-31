@@ -80,9 +80,9 @@ export const words = {
   },
   otherTable: "Other entries",
   effects: {
-    deleted: message<{ count: string }>("{{ count }} are deleted"),
-    disabled: message<{ count: string }>("{{ count }} are disabled for good"),
-    withdrawn: message<{ count: string }>("{{ count }} are withdrawn, and their documents stay"),
+    deleted: message<{ count: string }>("{{ count }}, deleted"),
+    disabled: message<{ count: string }>("{{ count }}, disabled for good"),
+    withdrawn: message<{ count: string }>("{{ count }}, withdrawn. Their documents stay"),
   },
   everywhere: "Everywhere",
   everywhereExcept: message<{ countries: string }>("Everywhere except {{ countries }}"),

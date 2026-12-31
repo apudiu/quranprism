@@ -142,11 +142,15 @@ const HIDDEN = new Set([
   "document_bytes",
 ]);
 
+const ORDER = Object.keys(words.keys);
+/** As on the page of the thing, and not as the API happens to send it. What has no word comes last. */
+const placeOf = (key: string): number => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length);
+
 /** What was changed. What is only the name or the id of the thing beside it is left out. */
 export const shownOf = ({ changes = {} }: AuditEntry): [string, unknown][] =>
-  Object.entries(changes).filter(
-    ([key]) => !HIDDEN.has(key) && !(key === "permission_id" && "permission" in changes),
-  );
+  Object.entries(changes)
+    .filter(([key]) => !HIDDEN.has(key) && !(key === "permission_id" && "permission" in changes))
+    .toSorted(([a], [b]) => placeOf(a) - placeOf(b));
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
