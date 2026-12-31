@@ -7,9 +7,11 @@ import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
 
+import { AppLink } from "~/components/AppLink";
 import { Loaded } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
+import { c } from "~/lib/catalog/text";
 import { useSurahs, useTextVersion } from "~/lib/catalog/texts";
 import { format } from "~/lib/i18n";
 
@@ -188,6 +190,7 @@ function Answering(props: {
   onDone: () => void;
   onOld: () => void;
 }): JSX.Element {
+  const may = useMay();
   const isAnswered = (): boolean => props.question.finding.answered_at !== null;
   // Each question has its own: the page is made anew for the next.
   const [isOpen, setOpen] = createSignal(!untrack(isAnswered));
@@ -196,6 +199,13 @@ function Answering(props: {
       <Show when={isAnswered()}>
         <div class="mb-6">
           <AnswerWas finding={props.question.finding} lang={props.lang} />
+          <Show when={may("audit_log:view")}>
+            <p class="mt-2 text-small">
+              <AppLink href={`/audit-log?finding=${props.question.finding.id}`}>
+                {c("history")}
+              </AppLink>
+            </p>
+          </Show>
           <Show when={props.mayAnswer && !isOpen()}>
             <div class="mt-4">
               <Button onClick={() => void setOpen(true)}>{q("change")}</Button>

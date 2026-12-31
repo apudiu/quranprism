@@ -87,6 +87,7 @@ export default function ImportPage() {
 function ImportForm(props: { edition: EditionView; back: string }): JSX.Element {
   const navigate = useNavigate();
   const needsMapping = (): boolean => props.edition.numbering === "other";
+  const [chosen, setChosen] = createSignal<File>();
   const [mapping, setMapping] = createSignal<string>();
   const [already, setAlready] = createSignal<string>();
   const check = useApiMutation<{ edition: string; file: File }, TextMapping>({
@@ -136,8 +137,8 @@ function ImportForm(props: { edition: EditionView; back: string }): JSX.Element 
         })}
         onSubmit={(fields) => {
           setAlready(undefined);
-          const file = fields.get("file");
-          if (!(file instanceof Blob)) return false;
+          const file = untrack(chosen);
+          if (!file) return false;
           return save.mutate({
             edition: props.edition.id,
             file,
@@ -201,7 +202,10 @@ function ImportForm(props: { edition: EditionView; back: string }): JSX.Element 
                 accept=".csv,.xml"
                 maxBytes={LARGEST_TEXT}
                 busy={save.isPending}
-                onPick={() => void setAlready(undefined)}
+                onPick={(file) => {
+                  setAlready(undefined);
+                  setChosen(file);
+                }}
               />
             )}
           </Field>

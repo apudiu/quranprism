@@ -1,5 +1,7 @@
 import { message } from "@qp/ui";
 
+import { words as catalog } from "~/lib/catalog/words.en";
+
 export const words = {
   title: "Questions",
   one: "Question",
@@ -52,20 +54,7 @@ export const words = {
     "Our program reads files in another way by now. Import the same file again and answer its questions anew.",
 
   // What is asked, by kind. First the name in a list, then the question itself.
-  kinds: {
-    identity: "Is this the right text?",
-    version: "Another text has this version",
-    language: "Is this the right language?",
-    round_brackets: "Words in round brackets",
-    joined: "The same text for several Ayahs",
-    reading: "Numbers, signs and brackets",
-    markup: "Signs of a web page",
-    characters: "Characters that nobody sees or expects",
-    copy: "The words of another Ayah",
-    shifted: "Texts at the wrong Ayahs",
-    script: "No letters, or another script",
-    length: "Far too short or too long",
-  },
+  kinds: catalog.texts.questions,
   asks: {
     identity:
       "Is this the text of this Edition, by this translator? Compare the Ayahs below with the publisher’s page or book.",
@@ -186,14 +175,7 @@ export const words = {
   addedOpen: "Everything from this bracket up to the next bracket, or to the end, counts as added.",
   addedClosing:
     "Everything from the bracket before it, or from the beginning, up to this bracket counts as added.",
-  answers: {
-    accept: "It is right as it stands",
-    added: "The translator’s own additions",
-    text: "Part of the translation",
-    joined: "One text for these Ayahs together",
-    separate: "The same words for each Ayah",
-    read: "Every place was named",
-  },
+  answers: catalog.texts.answers,
   yes: {
     identity: {
       text: "Yes, it is this text",

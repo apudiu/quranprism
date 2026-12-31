@@ -76,9 +76,11 @@ const findings: Column<TextFindingView>[] = [
     id: "answer",
     header: q("answer"),
     cell: (row) => (
-      <Show when={answerText(row())} fallback={<Badge tone="attn">{q("isOpen")}</Badge>}>
-        {(answer) => answer()}
-      </Show>
+      <span>
+        <Show when={answerText(row())} fallback={<Badge tone="attn">{q("isOpen")}</Badge>}>
+          {(answer) => answer()}
+        </Show>
+      </span>
     ),
     width: "w-60",
     phone: "side",

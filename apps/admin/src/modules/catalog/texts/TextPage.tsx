@@ -137,7 +137,7 @@ export default function TextPage() {
               label: c("history"),
               icon: FileText,
               variant: "secondary" as const,
-              href: `/audit-log?text=${data.id}`,
+              href: `/audit-log?text_version=${data.id}`,
               inMenu: true,
             },
           ]

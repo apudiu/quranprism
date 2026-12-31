@@ -80,6 +80,7 @@ export default function ChangesPage() {
     navigate(`${location.pathname}?before=${set().before ?? ""}`, { replace: true });
   const both = useApiQuery<TextComparison>(() => {
     const { id } = params;
+    // oxlint-disable-next-line solid/reactivity -- what is asked has to be what the key says
     const { before } = set();
     return {
       queryKey: ["text-versions", id, "comparison", before],

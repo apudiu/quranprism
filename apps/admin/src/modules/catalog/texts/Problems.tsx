@@ -27,7 +27,7 @@ const columns: Column<Row>[] = [
   {
     id: "line",
     header: w("line"),
-    cell: (row) => <Show when={row().line}>{(line) => format.number(line())}</Show>,
+    cell: (row) => <span>{row().line ? format.number(row().line) : ""}</span>,
     align: "end",
     width: "w-28",
     phone: "side",

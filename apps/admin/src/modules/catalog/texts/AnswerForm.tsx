@@ -1,5 +1,4 @@
 import {
-  ApiError,
   answerTextFinding,
   type AnswerTextFindingRequest,
   type ReceivedText,
@@ -16,11 +15,21 @@ import {
   RadioGroup,
   SubmitButton,
   TextArea,
+  useForm,
   type FormCodes,
 } from "@qp/ui/form";
 import { Button } from "@qp/ui/foundation";
 import type { JSX } from "@solidjs/web";
-import { For, Match, Show, Switch, createMemo, createSignal, untrack } from "solid-js";
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  untrack,
+} from "solid-js";
 
 import { AppLink } from "~/components/AppLink";
 import { ErrorNotice } from "~/components/ErrorNotice";
@@ -117,6 +126,7 @@ export function AnswerForm(props: {
         <Switch>
           <Match when={finding().kind === "reading"}>
             <Places finding={finding()} lang={props.lang} />
+            <WholeAnswer />
           </Match>
           <Match when={finding().kind === "joined"}>
             <Joined texts={texts()} canSeparate={finding().details.answers.includes("separate")} />
@@ -162,13 +172,6 @@ export function AnswerForm(props: {
           </Note>
         )}
       </Show>
-      <Show when={doesNotFit(save.error)}>
-        {(said) => (
-          <Note tone="danger" role="alert">
-            {q("doesNotFit")} <bdi>{said()}</bdi>
-          </Note>
-        )}
-      </Show>
       <FormActions>
         <Show when={props.onKeep}>
           {(keep) => <Button onClick={() => keep()()}>{q("keep")}</Button>}
@@ -179,11 +182,23 @@ export function AnswerForm(props: {
   );
 }
 
-/** What the API says of an answer that cannot be the right one: it names the piece or the Ayahs. */
-const doesNotFit = (error: unknown): string | undefined =>
-  error instanceof ApiError && error.code === "answer_does_not_fit"
-    ? error.fields.map((one) => one.message).join(" ") || undefined
-    : undefined;
+/** The API speaks of the answer as a whole, and here it is one field for each place. */
+function WholeAnswer(): JSX.Element {
+  const form = useForm();
+  createEffect(
+    () => undefined,
+    () => form.register({ name: "answer", label: q("answer"), required: false }),
+  );
+  return (
+    <Show when={form.problem("answer")}>
+      {(said) => (
+        <Note tone="danger" role="alert">
+          {q("doesNotFit")} <bdi>{said()}</bdi>
+        </Note>
+      )}
+    </Show>
+  );
+}
 
 /** "It is right as it stands", or no answer at all: what is wrong is refused and not saved. */
 export function YesOrNo(props: { kind: YesKind; version: string }): JSX.Element {

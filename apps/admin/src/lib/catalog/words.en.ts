@@ -204,6 +204,38 @@ export const words = {
     newest: "The newest",
     nothingYet: "There is no text of this Edition yet. It comes from a file of its publisher.",
     import: "Import a text",
+    // What is asked about a file, by the kind that the API gives it. The history names it too.
+    questions: {
+      identity: "Is this the right text?",
+      version: "Another text has this version",
+      language: "Is this the right language?",
+      round_brackets: "Words in round brackets",
+      joined: "The same text for several Ayahs",
+      reading: "Numbers, signs and brackets",
+      markup: "Signs of a web page",
+      characters: "Characters that nobody sees or expects",
+      copy: "The words of another Ayah",
+      shifted: "Texts at the wrong Ayahs",
+      script: "No letters, or another script",
+      length: "Far too short or too long",
+    },
+    answers: {
+      accept: "It is right as it stands",
+      added: "The translator’s own additions",
+      text: "Part of the translation",
+      joined: "One text for these Ayahs together",
+      separate: "The same words for each Ayah",
+      read: "Every place was named",
+    },
+    // One place in a text, in a word or two.
+    places: {
+      text: "Words of the translation",
+      added: "Added words",
+      note: "Sign of a note",
+      label: "Printed number",
+      as_it_is: "As it stands",
+    },
+    verdicts: { same: "The same", not_same: "Not the same" },
   },
 
   slugTaken: "This short name is in use already. It stays in use for good.",
