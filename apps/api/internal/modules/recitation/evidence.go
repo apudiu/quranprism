@@ -138,9 +138,9 @@ func sameSince(texts []sqlcdb.ListTextsForRecordingRow, day time.Time, named []s
 	for i, n := range named {
 		names[i] = strings.TrimSpace(n)
 	}
-	first := -1 // the one in force when the day began, or one of several
+	first := -1 // the last one that was surely in force when the day began
 	for i, t := range texts {
-		if t.ReleasedAt.Valid && !releasedOn(t).Add(dayIsOver).After(day.Add(-dayBegins)) && (first < 0 || !releasedOn(t).Equal(releasedOn(texts[first]))) {
+		if t.ReleasedAt.Valid && !releasedOn(t).Add(dayIsOver).After(day.Add(-dayBegins)) {
 			first = i
 		}
 	}

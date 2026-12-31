@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"slices"
 	"strings"
 	"testing"
@@ -71,10 +72,49 @@ func TestAZipThatSaysTwoThings(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// One file inside another, to its last byte: nothing is left over, and nothing is missing.
+	raw := func(name string, body []byte) []byte {
+		var b bytes.Buffer
+		w := zip.NewWriter(&b)
+		to, err := w.CreateRaw(&zip.FileHeader{Name: name, CRC32: crc32.ChecksumIEEE(body), CompressedSize64: uint64(len(body)), UncompressedSize64: uint64(len(body))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := to.Write(body); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	split := func(b []byte) (file, entry []byte) { return b[:central(b, 0)], b[central(b, 0) : len(b)-zipEnd] }
+	var files, entries []byte
+	count := 0
+	enter := func(file, entry []byte, at int) {
+		binary.LittleEndian.PutUint32(entry[42:], uint32(at)) //nolint:gosec // small
+		files, entries, count = append(files, file...), append(entries, entry...), count+1
+	}
+	inner, innerEntry := split(raw("004.mp3", []byte("sound of 004")))
+	outer, outerEntry := split(raw("002-003.mp3", append([]byte("sound"), inner...)))
+	one, oneEntry := split(raw("001.mp3", []byte("sound of 001")))
+	last, lastEntry := split(raw("005.mp3", []byte("sound of 005")))
+	enter(one, oneEntry, 0)
+	enter(outer, outerEntry, len(files))
+	enter(nil, innerEntry, len(files)-len(inner))
+	enter(last, lastEntry, len(files))
+	nested := append(append(bytes.Clone(files), entries...), good[len(good)-zipEnd:]...)
+	binary.LittleEndian.PutUint32(nested[len(nested)-zipEnd+12:], uint32(len(entries))) //nolint:gosec // small
+	binary.LittleEndian.PutUint32(nested[len(nested)-zipEnd+16:], uint32(len(files)))   //nolint:gosec // small
+	if z, err := zip.NewReader(bytes.NewReader(nested), int64(len(nested))); err != nil || len(z.File) != count {
+		t.Fatalf("this proves nothing: %v", err)
+	}
+
 	for name, c := range map[string]struct {
 		zip  []byte
 		want string
 	}{
+		"a file inside another one":          {nested, "zip_unreadable"},
 		"as it should be":                    {good, "<nil>"},
 		"not packed":                         {zipOf(t, stored...), "<nil>"},
 		"a second name that is the same":     {both, "<nil>"},

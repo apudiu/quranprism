@@ -194,6 +194,10 @@ func TestAZipThatIsNotPlain(t *testing.T) {
 			t.Errorf("%s: %s", name, said(err))
 		}
 	}
+	// The end itself is known by its sign, before anything in it counts.
+	if _, err := open(changed(0, 'X'), ofFive); err == nil || !strings.Contains(err.Error(), "did not arrive whole") {
+		t.Errorf("an end without its sign: %v", err)
+	}
 }
 
 // Whatever a file in a zip announces, no byte more is taken, and what comes out has to be what
