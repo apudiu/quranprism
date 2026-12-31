@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 
 import surahs from "../src/server/stand-in/surahs.json";
+import { BROWSERS, isReady, visit } from "./browsers";
 import { startServer, type Running } from "./run";
 
 const FOLDER = "dist/asks-the-api";
@@ -92,6 +93,26 @@ test.each(FAILURES)("a page is a 503, kept by nobody, when %s", async (_, fails)
   answer = () => good();
   expect((await web.ask("/en")).status).toBe(200);
 });
+
+test.each(BROWSERS)(
+  "$name takes over a page that failed, and gets it with one press",
+  async ({ open, is }) => {
+    answer = () => new Response(null, { status: 500 });
+    const browser = await open();
+    const { page, complaints, close } = await visit(browser, is);
+    await page.goto(`${web.base}/en/search?q=2`);
+    await isReady(page);
+    expect(complaints.filter((one) => !one.includes("status of 503"))).toEqual([]);
+    await page.route("**/stand-in/surahs*", (route) => route.fulfill({ json: list }));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("heading", { name: "Search", exact: true }).waitFor();
+    await page.getByText("Al-Baqarah").waitFor();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("H1");
+    await close();
+    await browser.close();
+  },
+  30_000,
+);
 
 test("a page does not wait for ever for the API", async () => {
   answer = async () => {

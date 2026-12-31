@@ -104,6 +104,36 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await close();
   }, 30_000);
 
+  test("shows the kept theme before anything else, also in the bar of the browser", async () => {
+    const { page, close } = await visit(browser, is, { colorScheme: "light" });
+    const bar = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")]
+          .filter((one) => !one.media || matchMedia(one.media).matches)
+          .map((one) => one.content),
+      );
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    expect(await bar()).toEqual(["#ffffff"]);
+    await page.evaluate(() => localStorage.setItem("qp.web.theme", "dark"));
+    // The app never comes: only what is in the page itself can have done it.
+    await page.route("**/assets/*.js", () => {});
+    await page.reload({ waitUntil: "commit" });
+    await page.locator("footer").waitFor();
+    expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
+    expect(await bar()).toEqual(["#161d19"]);
+    await close();
+  }, 30_000);
+
+  test("an address without a language leads on, with all that stands behind it", async () => {
+    const { page, close } = await visit(browser, is, { locale: "fr-CA" });
+    for (const path of ["/search?q=2&b=%22#there", "/?q=1#a", "/"]) {
+      await page.goto(web.base + path);
+      await page.waitForURL(`${web.base}/fr${path === "/" ? "" : path.replace(/^\/(?=\?)/, "")}`);
+    }
+    await close();
+  }, 30_000);
+
   test("gets a page whose script did not come without loading anew, and then has the focus", async () => {
     const first = await visit(browser, is);
     await first.page.goto(`${web.base}/en`);

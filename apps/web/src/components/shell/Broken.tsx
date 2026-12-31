@@ -7,6 +7,12 @@ import { headingGetsFocus } from "~/lib/focus";
 import { t } from "~/lib/i18n/t";
 import { partBroke, tryAgain } from "~/lib/release";
 
+/**
+ * What the browser finds when it takes over a page that had failed on the server: a page that it was
+ * told nothing of. That is no fault of its own, and the server has written down the real one.
+ */
+const FAILED_BEFORE = /not preloaded before hydration/;
+
 interface Failure {
   error: unknown;
   /** Builds the part that broke anew. */
@@ -17,7 +23,7 @@ interface Failure {
 export function PartBroken(props: Failure & { message: string }): JSX.Element {
   onSettled(() => {
     // Caught, so the browser says nothing, and whoever looks for the reason needs it.
-    console.error(props.error);
+    if (!FAILED_BEFORE.test(String(props.error))) console.error(props.error);
     void partBroke(props.error);
   });
   return <ErrorNotice message={props.message} onRetry={() => tryAgain(props.error, props.reset)} />;

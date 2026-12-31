@@ -21,7 +21,11 @@ export function startWorker(): void {
   const start = (): void => {
     // Not installable then, and nothing else is missing.
     whenIdle(
-      () => void navigator.serviceWorker.register("/sw.js").then(fetchAhead, () => undefined),
+      () =>
+        void navigator.serviceWorker
+          .register("/sw.js")
+          .then(fetchAhead)
+          .catch(() => undefined),
     );
   };
   whenUsed(() => {
