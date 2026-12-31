@@ -17,6 +17,7 @@ import { Show, createMemo, createSignal } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { Loaded } from "~/components/Loaded";
+import { Labelled } from "~/components/catalog/Labelled";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
@@ -54,7 +55,7 @@ const kinds: Column<Row>[] = [
   {
     id: "open",
     header: q("open"),
-    cell: (row) => format.number(row().open),
+    cell: (row) => <Labelled label={q("open")}>{format.number(row().open)}</Labelled>,
     align: "end",
     width: "w-28",
     phone: "side",

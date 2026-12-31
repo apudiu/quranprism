@@ -10,6 +10,7 @@ import { Lists } from "~/components/Lists";
 import { c } from "~/lib/catalog/text";
 import { newestOf, useTextsOf, versionName, waitsFor } from "~/lib/catalog/texts";
 
+import { Labelled } from "./Labelled";
 import { TextState } from "./State";
 
 /** The texts that an Edition has had, each from one file of its publisher (TRA-10). */
@@ -47,7 +48,11 @@ export function EditionTexts(props: { edition: EditionView; isFinal: boolean }):
     {
       id: "released",
       header: c("texts.released"),
-      cell: (row) => <DateText value={row().released_at} zone="UTC" />,
+      cell: (row) => (
+        <Labelled label={c("texts.released")}>
+          <DateText value={row().released_at} zone="UTC" />
+        </Labelled>
+      ),
       width: "w-32",
       phone: "line",
     },

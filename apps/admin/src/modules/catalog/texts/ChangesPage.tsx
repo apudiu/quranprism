@@ -20,6 +20,7 @@ import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { Lists } from "~/components/Lists";
 import { Loaded } from "~/components/Loaded";
+import { Labelled } from "~/components/catalog/Labelled";
 import { Page } from "~/components/Page";
 import { ayahText, useSurahs, written } from "~/lib/catalog/texts";
 import { format } from "~/lib/i18n";
@@ -37,7 +38,7 @@ type Change = TextChange & { id: string };
 const figure = (id: (typeof KINDS)[number], phone: Column<Count>["phone"]): Column<Count> => ({
   id,
   header: w(id),
-  cell: (row) => format.number(row()[id]),
+  cell: (row) => <Labelled label={w(id)}>{format.number(row()[id])}</Labelled>,
   align: "end",
   width: "w-36",
   phone,

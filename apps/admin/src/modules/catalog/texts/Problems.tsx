@@ -7,6 +7,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show, createMemo } from "solid-js";
 
 import { Lists } from "~/components/Lists";
+import { Labelled } from "~/components/catalog/Labelled";
 import { format } from "~/lib/i18n";
 
 import { words } from "./messages.en";
@@ -27,7 +28,11 @@ const columns: Column<Row>[] = [
   {
     id: "line",
     header: w("line"),
-    cell: (row) => <span>{row().line ? format.number(row().line) : ""}</span>,
+    cell: (row) => (
+      <Show when={row().line}>
+        {(line) => <Labelled label={w("line")}>{format.number(line())}</Labelled>}
+      </Show>
+    ),
     align: "end",
     width: "w-28",
     phone: "side",

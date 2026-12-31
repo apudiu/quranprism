@@ -6,6 +6,7 @@ import { Show, createMemo } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { Loaded } from "~/components/Loaded";
+import { Labelled } from "~/components/catalog/Labelled";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
 import { isMade, useSurahs, useTextVersion } from "~/lib/catalog/texts";
@@ -52,7 +53,7 @@ const columns: Column<Row>[] = [
     header: s("length"),
     cell: (row) => (
       <>
-        {format.number(row().letters)}
+        <Labelled label={s("length")}>{format.number(row().letters)}</Labelled>
         <Show when={row().stands_out}>
           <span class="block">
             <Badge tone="attn">{s("standsOut")}</Badge>
@@ -67,21 +68,26 @@ const columns: Column<Row>[] = [
   {
     id: "expected",
     header: s("expected"),
-    cell: (row) => format.number(row().expected_letters),
+    cell: (row) => (
+      <Labelled label={s("expected")}>{format.number(row().expected_letters)}</Labelled>
+    ),
     align: "end",
     width: "w-28",
-    phone: "hidden",
+    phone: "line",
   },
   {
     id: "ayahs",
     header: s("ayahs"),
-    cell: (row) =>
-      row().segment_count === row().ayah_count
-        ? format.number(row().ayah_count)
-        : s("ayahsInPassages", {
-            ayahs: format.number(row().ayah_count),
-            passages: format.number(row().segment_count),
-          }),
+    cell: (row) => (
+      <Labelled label={s("ayahs")}>
+        {row().segment_count === row().ayah_count
+          ? format.number(row().ayah_count)
+          : s("ayahsInPassages", {
+              ayahs: format.number(row().ayah_count),
+              passages: format.number(row().segment_count),
+            })}
+      </Labelled>
+    ),
     align: "end",
     width: "w-44",
     phone: "line",
