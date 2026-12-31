@@ -1,3 +1,4 @@
+/// <reference types="@solidjs/vite-plugin/virtual-modules" />
 import "../file-routes";
 
 declare global {

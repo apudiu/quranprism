@@ -7,11 +7,12 @@
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
     "start": "bun --bun dist/server/node.js",
-    "typecheck": "bun --bun tsc --noEmit",
+    "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p e2e",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
-    "test": "bun --bun vitest run"
+    "test": "bun --bun vitest run && bun test ./e2e"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-sc": "catalog:",
     "@qp/api-client": "workspace:*",
     "@qp/ui": "workspace:*",
     "@solidjs/meta": "catalog:",
@@ -26,6 +27,7 @@
     "@solidjs/vite-plugin": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@testing-library/jest-dom": "catalog:",
+    "@types/bun": "catalog:",
     "filesystem-routing": "catalog:",
     "jsdom": "catalog:",
     "oxlint": "catalog:",

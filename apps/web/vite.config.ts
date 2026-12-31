@@ -3,6 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileRoutes } from "filesystem-routing/vite";
 import { defineConfig } from "vitest/config";
 
+import { inlineScripts, serviceWorker } from "./tools/scripts.ts";
+
 // The shared tsconfig gives app code no globals of a server on purpose. This file needs one.
 declare const process: { env: Record<string, string | undefined> };
 
@@ -15,7 +17,7 @@ const usePolling = process.env.VITE_USE_POLLING === "true";
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
   server: {
-    port: 3002,
+    port: Number(process.env.WEB_DEV_PORT ?? 3002),
     strictPort: true,
     // 0.0.0.0, or a published container port does not reach it.
     host: true,
@@ -26,11 +28,17 @@ export default defineConfig(({ command }) => ({
   },
   // The server ships as dist/ alone, so every dependency goes into it.
   ssr: command === "build" ? { noExternal: true } : {},
-  build: { target: "esnext" },
+  build: {
+    target: "esnext",
+    // A file inside another one is no longer kept by the browser on its own.
+    assetsInlineLimit: 0,
+  },
   plugins: [
     solid({
       ssr: true,
       start: {
+        entries: { server: "src/entry-server.tsx", client: "src/entry-client.tsx" },
+        middleware: "src/server/middleware.ts",
         // Whole pages, not streamed: a stream has sent its status before a page can say that
         // its data did not come.
         renderMode: "async",
@@ -42,6 +50,8 @@ export default defineConfig(({ command }) => ({
     }),
     fileRoutes({ types: true }),
     tailwindcss(),
+    inlineScripts({ start: "src/start.ts", choose: "src/server/choose.ts" }),
+    serviceWorker("src/sw.ts"),
   ],
   test: {
     environment: "jsdom",
@@ -49,6 +59,6 @@ export default defineConfig(({ command }) => ({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test-setup.ts"],
     // What uses Solid from node_modules would otherwise run on a second copy of it.
-    server: { deps: { inline: [/solid/] } },
+    server: { deps: { inline: [/solid/, /kobalte/] } },
   },
 }));

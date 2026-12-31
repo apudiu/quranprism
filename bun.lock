@@ -42,6 +42,7 @@
       "name": "@qp/web",
       "version": "0.0.0",
       "dependencies": {
+        "@fontsource-variable/noto-sans-sc": "catalog:",
         "@qp/api-client": "workspace:*",
         "@qp/ui": "workspace:*",
         "@solidjs/meta": "catalog:",
@@ -56,6 +57,7 @@
         "@solidjs/vite-plugin": "catalog:",
         "@tailwindcss/vite": "catalog:",
         "@testing-library/jest-dom": "catalog:",
+        "@types/bun": "catalog:",
         "filesystem-routing": "catalog:",
         "jsdom": "catalog:",
         "oxlint": "catalog:",
@@ -118,6 +120,7 @@
     },
   },
   "catalog": {
+    "@fontsource-variable/noto-sans-sc": "6.0.1",
     "@kobalte/core": "2.2.0",
     "@lucide/solid": "1.97.0",
     "@solid-primitives/i18n": "3.0.2",
@@ -223,6 +226,8 @@
     "@floating-ui/dom": ["@floating-ui/dom@1.8.1", "", { "dependencies": { "@floating-ui/core": "^1.8.1", "@floating-ui/utils": "^0.2.13" } }, "sha512-KNnegGZCJPfvsRRI8EdkX2iV2VLeUgpRg2H7kN4a7YlYLHP1bT3KtN9PDMVdHRbKVSNiZTtyo+fLuVWFJ+RvxQ=="],
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
+
+    "@fontsource-variable/noto-sans-sc": ["@fontsource-variable/noto-sans-sc@6.0.1", "", {}, "sha512-r0MRzKz3oF4+Owc1/Pc5mI6H/gMBL/TW8qWmdqhiSPuXmS1F+t4lAz5VpuXD9y/F7BOvqAglnDIK8JY+KOrJlA=="],
 
     "@internationalized/number": ["@internationalized/number@3.6.10", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-3O/Lxb+GVotSWoHnDdAAMk1EZGvONa7hAKr+YCCMsSjpfbCg0Z7Yx1QrQueTCfJR+unaIBQ+yJqrN53WNPwyfA=="],
 

@@ -1,36 +1,42 @@
-import { Button } from "@qp/ui/foundation";
+import { Toaster } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
-import { Errored, Loading } from "solid-js";
+import { Errored } from "solid-js";
 
+import { PlayerPlace } from "~/components/player/PlayerPlace";
+import { PageBroken } from "~/components/shell/Broken";
+import { Frame } from "~/components/shell/Frame";
+import { AccountProvider } from "~/lib/account";
 import { createQueryClient } from "~/lib/query";
+import { SessionProvider } from "~/lib/session";
+import { AppUi } from "~/lib/ui";
 import { Router } from "~/router";
-import { texts } from "~/texts.en";
-import "~/lib/api";
 import "./app.css";
 
+/**
+ * Everything on the page. The player stands beside the router and beside what catches errors: no
+ * page, no language and no page that breaks makes it anew, and the sound goes on.
+ */
 export default function App(): JSX.Element {
   const queries = createQueryClient();
   return (
     <QueryClientProvider client={queries}>
-      <Router>
-        {(props) => (
-          <Errored
-            fallback={(_, reset) => (
-              <main class="mx-auto max-w-2xl p-8" role="alert">
-                <p>{texts.broken}</p>
-                <Button class="mt-4" onClick={reset}>
-                  {texts.again}
-                </Button>
-              </main>
-            )}
-          >
-            <Loading fallback={<p class="mx-auto max-w-2xl p-8">{texts.loading}</p>}>
-              {props.children}
-            </Loading>
-          </Errored>
-        )}
-      </Router>
+      <SessionProvider>
+        <AccountProvider>
+          <AppUi>
+            <Router>
+              {(props) => (
+                // A page that breaks stays in the frame (PageBoundary). This is for the frame.
+                <Errored fallback={(error, reset) => <PageBroken error={error()} reset={reset} />}>
+                  <Frame>{props.children}</Frame>
+                </Errored>
+              )}
+            </Router>
+            <PlayerPlace />
+            <Toaster />
+          </AppUi>
+        </AccountProvider>
+      </SessionProvider>
     </QueryClientProvider>
   );
 }

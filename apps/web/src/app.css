@@ -1,2 +1,27 @@
 @import "tailwindcss";
 @import "@qp/ui/kit.css";
+
+/*
+ * What stands at the bottom of the phone keeps above the bar of the frame while
+ * there is one (above-tab-bar in the kit). On the root, for what the kit puts
+ * outside the frame.
+ */
+:root {
+  --tab-bar-height: env(safe-area-inset-bottom, 0px);
+}
+
+:root:has([data-tab-bar]) {
+  @media (width < 48rem) {
+    --tab-bar-height: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/*
+ * Chinese in the face that the page loads for it (Document.tsx), and before that in the one of the
+ * device. Latin letters and digits stay in ours.
+ */
+[lang|="zh"] {
+  font-family:
+    "Anek", "Noto Sans SC Variable", "Anek Fallback", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", system-ui, sans-serif;
+}

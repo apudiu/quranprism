@@ -1,0 +1,36 @@
+import { getMe, type Me } from "@qp/api-client";
+import type { JSX } from "@solidjs/web";
+import { createContext, createEffect, useContext } from "solid-js";
+
+import { useApiQuery, type ApiQuery } from "~/lib/api-query";
+import { useSession } from "~/lib/session";
+
+export const ME = ["me"];
+
+/** What is asked once for the whole app. */
+const SharedMe = createContext<ApiQuery<Me>>();
+
+/** Asks once who is signed in. useMe answers from here. */
+export function AccountProvider(props: { children: JSX.Element }): JSX.Element {
+  const { identify } = useSession();
+  const me = useApiQuery<Me>(() => ({
+    queryKey: ME,
+    queryFn: ({ signal }) => getMe({ signal }),
+    // At every return to the tab: the admin app shares the session, and can change whose it is.
+    isAlwaysOld: true,
+  }));
+  createEffect(
+    () => me.data?.id,
+    (id) => {
+      if (id !== undefined) identify(id);
+    },
+  );
+  return <SharedMe value={me}>{props.children}</SharedMe>;
+}
+
+/** Who is signed in. `data` is undefined for a guest, for whom everything works as well. */
+export function useMe(): ApiQuery<Me> {
+  const me = useContext(SharedMe);
+  if (!me) throw new Error("useMe must be used inside <AccountProvider>");
+  return me;
+}

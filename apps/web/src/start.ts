@@ -1,0 +1,4 @@
+// The small script inside the page: it runs before anything is drawn. tools/scripts.ts bundles it.
+import { showSavedTheme } from "@qp/ui/theme-store";
+
+showSavedTheme("web");
