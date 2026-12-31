@@ -95,6 +95,11 @@ test.if(KINDS.includes("Chrome"))(
         `bench.send({ type: "open", setup: bench.setupOf(${JSON.stringify(LANGUAGES)}, [105, 1, 113, 5], [500, 10000]) });
          document.getElementById("play").click();`,
       );
+      // A tab that goes to the back before it ever played gets no sound file from Chrome.
+      await until(
+        async () => (await chrome.run(tab, "bench.view().status")) === "playing",
+        "the first sound",
+      );
       await chrome.open(`${bench.origin}/away`);
       await until(
         async () => (await chrome.run(tab, "document.visibilityState")) === "hidden",

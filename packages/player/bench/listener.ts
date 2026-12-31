@@ -60,6 +60,8 @@ export interface Listener {
   sees: (status: string, within_ms?: number) => Promise<void>;
   reads: (file: string, within_ms?: number) => Promise<void>;
   complaints: string[];
+  /** The browser itself broke down. */
+  hasCrashed: () => boolean;
   close: () => Promise<void>;
 }
 type Items = [surah_from: number, ayah_from: number, surah_to: number, ayah_to: number];
@@ -76,6 +78,9 @@ export async function sitDown(
   const page = await browser.newPage();
   page.setDefaultTimeout(15_000);
   const complaints: string[] = [];
+  let hasCrashed = false;
+  page.on("crash", () => (hasCrashed = true));
+  page.on("close", () => (hasCrashed = true));
   page.on("pageerror", (error) => complaints.push(String(error)));
   if (init) await page.addInitScript(init);
   await page.goto(`${bench.origin}/?empty`);
@@ -87,6 +92,7 @@ export async function sitDown(
     page,
     bench,
     complaints,
+    hasCrashed: () => hasCrashed,
     press: (button) => page.click(`#${button}`),
     send: (event) =>
       page.evaluate((one) => (window as unknown as { bench: BenchPage }).bench.send(one), event),

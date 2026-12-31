@@ -38,8 +38,11 @@ const gaps = (heard: HeardFile[]): number[] =>
     // A window of 40 ms still hears a sound that is over.
     return Math.round(next.at_ms - last.at_ms - last.length_ms) - 20;
   });
-/** A recorder on a busy machine is off by as much. */
-const BLUR_MS = 20;
+/**
+ * A recorder on a busy machine is off by as much, and WebKit for Linux lets go of the old sound a
+ * moment after it began the new one. A second voice would be there for much longer.
+ */
+const BLUR_MS = 60;
 /** Longer than a gap ever was on a busy machine, and much shorter than a pause in these tests. */
 const NO_PAUSE_MS = 700;
 
@@ -61,19 +64,26 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     options: Parameters<typeof sitDown>[2] & { only?: Kind; seconds?: number } = {},
   ): void => {
     const run = options.only && options.only !== kind ? test.skip : test.concurrent;
-    run(
-      name,
-      async () => {
-        const me = await sitDown(kind, tones, options);
-        try {
-          await then(me);
-          expect(me.complaints).toEqual([]);
-        } finally {
-          await me.close();
+    async function once(crashes: number): Promise<void> {
+      const me = await sitDown(kind, tones, options);
+      try {
+        await then(me);
+        expect(me.complaints).toEqual([]);
+        return;
+      } catch (error) {
+        if (!me.hasCrashed() || crashes >= 2) {
+          console.log(`${kind}, ${name}:`, me.bench.lines, await me.heard());
+          throw error;
         }
-      },
-      (options.seconds ?? 60) * 1_000,
-    );
+      } finally {
+        await me.close();
+      }
+      // GStreamer's way to the sound server ends WebKit for Linux now and then, mostly after many
+      // quick changes ("Assertion 'm' failed at pulse/thread-mainloop.c"). No phone has that part.
+      console.warn(`${kind} crashed in "${name}": once more`);
+      return once(crashes + 1);
+    }
+    run(name, () => once(0), (options.seconds ?? 60) * 1_000);
   };
 
   describe("one file after the other (PB-22)", () => {
@@ -504,7 +514,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     listen(
       "a call stops it, and only the listener goes on",
       async (me) => {
-        await me.open(["ar"], [112, 2, 112, 3], [2_000, 2_000]);
+        await me.open(["ar"], [112, 2, 112, 3], [3_000, 3_000]);
         await me.press("play");
         await me.reads("ar/112/2-2");
         await Bun.sleep(500);
@@ -518,7 +528,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await me.press("play");
         // The same in a silence between two files.
         await me.page.waitForFunction(
-          () => (document.querySelector("audio") as HTMLAudioElement).duration === 2,
+          () => (document.querySelector("audio") as HTMLAudioElement).duration === 3,
         );
         await me.toElement((audio) => audio.pause());
         await me.sees("paused", 1_000);

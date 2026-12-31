@@ -51,6 +51,7 @@ const lock = createLockScreen({ send: player.send, words, icons }); // `words(vi
 - At the end of a file whose second half is missing, Chrome says that it played all of it. The output therefore also counts the time since it last saw the file move, and calls it `failed` if more than 250 ms are missing.
 - A file that neither moves nor comes any further for 15 s has `failed`. While it stands still, `status` is `loading`.
 - Between two files `status` is `loading` for some 20 to 200 ms. Show a sign of waiting only after half a second.
+- Whoever taps and is gone to another tab within a moment hears nothing: Chrome loads no sound for a page in the back that never played. `status` then says `loading`, then `waiting`, and it goes on when the page is seen again or with `retry`.
 - When the page is left (`pagehide`) the player pauses and writes the position. A page that comes back is at rest.
 
 **Gap between two files with a pause of 0** (recorded, median and range of 10 gaps, load 6 to 11 on 20 cores):
