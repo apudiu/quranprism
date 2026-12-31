@@ -76,6 +76,7 @@ beforeEach(async () => {
       super(new URL(input, ORIGIN), init);
     }
   }
+  // oxlint-disable-next-line typescript/no-implied-eval -- our own file, which has to run outside a browser
   new Function("self", "caches", "fetch", "Request", await Bun.file(FILE).text())(
     self,
     storage,
