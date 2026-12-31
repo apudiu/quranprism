@@ -4,6 +4,7 @@ package param
 import (
 	"reflect"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -15,10 +16,13 @@ type ID struct {
 	sent  bool
 }
 
-// Receiver satisfies huma.ParamWrapper.
-func (p *ID) Receiver() reflect.Value { return reflect.ValueOf(p.target()).Elem() }
+// Schema satisfies huma.SchemaProvider: for a client it is an id as every other.
+func (ID) Schema(r huma.Registry) *huma.Schema {
+	return huma.SchemaFromType(r, reflect.TypeFor[uuid.UUID]())
+}
 
-func (p *ID) target() *uuid.UUID { return &p.value }
+// Receiver satisfies huma.ParamWrapper.
+func (p *ID) Receiver() reflect.Value { return reflect.ValueOf(&p.value).Elem() }
 
 // OnParamSet satisfies huma.ParamReactor.
 func (p *ID) OnParamSet(sent bool, _ any) { p.sent = sent }

@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	program "github.com/apudiu/quranprism/api/internal/app"
-	"github.com/apudiu/quranprism/api/internal/apptest"
 	"github.com/apudiu/quranprism/api/internal/modules/acl"
 )
 

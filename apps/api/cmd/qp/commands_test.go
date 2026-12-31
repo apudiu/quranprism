@@ -8,9 +8,19 @@ import (
 
 // Whoever adds a command has to say in commands() how it looks at CATALOG_MODE.
 func TestEveryCommandSaysHowItLooksAtTheMode(t *testing.T) {
+	// Everything that is not named here writes to the database, or could.
+	want := map[string]modeCheck{
+		"serve:api": atItsStart, "serve:worker": atItsStart, "serve:cron": atItsStart,
+		"migrate:up": sameModeOrNew, "migrate:down": sameModeOrNew, "migrate:queue": sameModeOrNew,
+		"migrate:fresh": noCheck, "migrate:status": noCheck, "storage:setup": noCheck, "openapi": noCheck,
+	}
 	for _, c := range commands() {
-		if c.mode == undecided {
-			t.Errorf("%s does not say it", c.Name())
+		is, named := want[c.Name()]
+		if !named {
+			is = sameMode
+		}
+		if c.mode != is {
+			t.Errorf("%s says %d, want %d", c.Name(), c.mode, is)
 		}
 	}
 	// And one that forgot does not run.

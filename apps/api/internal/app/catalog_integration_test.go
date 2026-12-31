@@ -440,7 +440,8 @@ func TestPermissionRecords(t *testing.T) {
 	old := r["id"].(string)
 	b.Refused(422, "validation_failed", "POST", "/v1/admin/sources/"+other+"/permission-records", with(ofOther, fields{"follows_id": old}))
 	next := permit(b, s, fields{"follows_id": old, "valid_from": inDays(5)})
-	if was := b.Send(200, "GET", "/v1/admin/permission-records/"+old, nil); was["status"] != "in_force" || was["followed_by_id"] != next["id"] || was["days_left"] != nil {
+	if was := b.Send(200, "GET", "/v1/admin/permission-records/"+old, nil); was["status"] != "in_force" || was["followed_by_id"] != next["id"] || was["days_left"] != 4.0 ||
+		fmt.Sprint(was["ending"]) != "[map[countries:[FR GB] edition_id:"+e+" reciter_id:<nil> use:recording]]" { // the next one shows the text, and allows no recording
 		t.Errorf("before the next one begins: %v", was)
 	}
 	if next["status"] != "not_yet" || next["follows_id"] != old {
@@ -1052,7 +1053,8 @@ func TestPurgingASource(t *testing.T) {
 		t.Errorf("%d jobs after that of the day", queued())
 	}
 	stop()
-	a.StartWorker()
+	a.Exec(`DELETE FROM river_job`)
+	a.Process(queue.Worker) // a worker as it is, whose first job is that of the day
 	files := func(folder string) (n int) {
 		for _, bucket := range []storage.Bucket{storage.Private, storage.Public} {
 			for _, err := range a.JobFiles.List(t.Context(), bucket, folder) {
