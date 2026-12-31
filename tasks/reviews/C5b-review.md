@@ -27,7 +27,7 @@ Nothing found. Each point is written so that NULL counts as missing.
 
 ## 5. Everything at once
 
-Two who publish, two who withdraw, and beside them listening, audio checks, withdrawing and publishing the Reciter, new files and country blocks, 45 s, three times: looked 18,000 times, never offered with files or a check that are gone; no answer 500, no deadlock. Six who publish at once: one 200, five 409. The purge of the Source against publishing and withdrawing from both sides, 10 rounds: nothing is left, nothing hangs.
+Two who publish, two who withdraw, and beside them listening, audio checks, withdrawing and publishing the Reciter, new files and country blocks, 45 s, three times (in the first, the new files stopped early by a fault of my test): never offered with files or a check that are gone, in two runs that were counted 13,279 looks, 506 of them while something was offered; no answer 500, no deadlock. Six who publish at once: one 200, five 409. The purge of the Source against publishing and withdrawing from both sides, 5 rounds that were counted: nothing is left, nothing hangs.
 
 ## 6. What stopped
 
@@ -36,8 +36,27 @@ Two who publish, two who withdraw, and beside them listening, audio checks, with
 
 ## 8. Staff routes
 
-Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition: 401, 403, 404, 422 as they should be. What ends within 60 days, compared with my own rule asked for each of the 61 days, 1,400 catalogs in both modes: the same days and Surahs for all 853 voices that lose something.
+Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition: 401, 404, 409, 422 as they should be. **403 for somebody of staff without the right was not tried**, and no test of the slice asks for it on these routes by hand. What ends within 60 days, compared with my own rule asked for each of the 61 days, 1,400 catalogs in both modes: the same days and Surahs for all 853 voices that lose something.
 
-## Still open
+## 7. Outside the module (read, not run)
 
-Points 7, 9 and 10.
+- JIT off for the whole pool: right for these queries, and `SHOW jit` is tested. It is sent as a start parameter: a pooler such as PgBouncer in its standard setting refuses such a connection. Nothing here uses one; whoever puts one in has to know.
+- The queue: see point 6. A failed look that waits for its next try holds up nobody, and two at once wait for the lock `offers`.
+- `lookout.Check` runs as the last thing of a transaction of staff. Whoever is second in the same five seconds waits for the first one's commit on the unique key, and nobody holds something there that the first still needs, so no deadlock. Only the daily `NoticePermissions` calls it first; staff of that moment wait until its transaction ends.
+- `behindTheTriggers` in one statement hides nothing: a statement that fails takes the switching off back with it. It now takes the triggers off all tables, not off seven, so a test that means to go past one trigger goes past all; its users are few and mean that.
+- The limit from 300 to 200: counts how often a kind comes up in a random test, not what is compared. Right.
+
+## Read against the contract: a question
+
+- A permission that holds only for the newest text (S15) is satisfied by an older text with the same **words**. If only a footnote changed, the older note goes on being shown. That is the contract by its letter (`text_is_latest`, older than this slice), but for a publisher who forbids old texts it may be the wrong side. S87 already counts notes as words for a voice that reads them, and `text_is_latest` does not. For the coordinator to settle.
+- The migration back (`Down`) takes everything away in an order that works, by reading. Not run.
+
+## Stopped here, and what is still unchecked
+
+The computer was needed for something else. **Nothing below was seen, only planned; worst risk first.**
+
+1. **Point 10, faults on purpose: none was put in yet.** So there is no word of mine on which of them the tests notice. Plan: replace the functions in the running test database (`pg_get_functiondef`), one at a time, control run before and after; first `offer_of_reciter`, `offer_of_surah`, `uses_to_cover`, `blocked_in_on`, `surah_stands`, `keep_audio_check`, `audio_findings`, then `EndOffers`, `EndOffersInCountries`. A control run of nine tests of the slice without a fault passed (47 s).
+2. **Point 9, speed: not measured.** A catalog of 200 Reciters was filled, and the measurement was ended before its first number. One sign to follow: what ends within 60 days was slow over 1,400 voices with many permissions (four questions took most of five minutes, with JIT on, beside other tests, at low priority). That says nothing yet about 200 voices.
+3. 403 on the staff routes; the migration back; the full integration run.
+
+My database container `qp-offered-review-pg` is stopped and not removed. Scripts: `rule`, `ending` and the tests of my own lie in the scratch folder `c5br`, outside the repository.
