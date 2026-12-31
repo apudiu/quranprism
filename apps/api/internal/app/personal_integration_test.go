@@ -6,17 +6,23 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 	"go.uber.org/fx"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 )
 
 func everythingPersonal(a *apptest.App) *personal.All {
@@ -118,6 +124,93 @@ var nobody = map[string]string{
 	"users.email_verified_at":          "a time; goes with users.id",
 }
 
+// What leads to a person outside of our tables. Whoever adds a job, or gives a module the store,
+// Redis or NATS, is told here, and says how that goes when the person does.
+func TestEveryOtherPlaceWithPersonalDataIsClaimed(t *testing.T) {
+	a := apptest.Start(t)
+	workers := river.NewWorkers()
+	a.Process(fx.Invoke(func(in struct {
+		fx.In
+		Jobs []queue.Jobs `group:"jobs"`
+	}) {
+		for _, j := range in.Jobs {
+			j.Register(workers)
+		}
+	}))
+	told := map[string]bool{}
+	for _, kind := range reflect.ValueOf(workers).Elem().FieldByName("workersMap").Seq2() {
+		args := kind.FieldByName("jobArgs").Elem().Type()
+		for i := range args.NumField() {
+			f := args.Field(i)
+			told[args.PkgPath()[strings.LastIndex(args.PkgPath(), "/")+1:]+"."+args.Name()+"."+f.Name] = true
+		}
+	}
+	everyOne(t, "argument of a job", told, inJobs)
+
+	uses := map[string]bool{}
+	for path, source := range goFiles(t, "../modules") {
+		for _, what := range []string{"platform/storage", "platform/pubsub", "platform/cache", "go-redis"} {
+			if strings.Contains(source, what+`"`) || strings.Contains(source, what+`/v9"`) {
+				uses[strings.Split(path, "/")[2]+" "+what] = true
+			}
+		}
+	}
+	everyOne(t, "module that keeps something elsewhere", uses, elsewhere)
+}
+
+// inJobs: queue.Forget finds a job by an id or the address in its arguments.
+var inJobs = map[string]string{
+	"auth.linkArgs.Link":                   "which mail",
+	"auth.linkArgs.Email":                  "found by the address",
+	"catalog.TextImportArgs.TextVersionID": "of a text",
+	"catalog.TextImportArgs.Step":          "a word of ours",
+	"catalog.PurgeFilesArgs.SourceID":      "of a publisher",
+	"notify.emailArgs.NotificationID":      "leads to nothing once the notification is gone",
+	"privacy.exportArgs.ExportID":          "found by the id of the copy",
+	"privacy.removeArgs.ExportID":          "found by the id of the copy",
+	"privacy.finishArgs.ErasureID":         "goes with the erasure",
+	"privacy.mailArgs.Mail":                "which mail",
+	"privacy.mailArgs.UserID":              "found by the id",
+}
+
+// elsewhere: what is counted in Redis goes through the Guard, whose Forget knows each PersonLimit.
+var elsewhere = map[string]string{
+	"catalog platform/storage": "files of publishers, under ids of Sources and texts",
+	"privacy platform/storage": "copies of data below exports/, which an erasure removes",
+}
+
+// everyOne: both name the same things, and each has its reason.
+func everyOne(t *testing.T, what string, found map[string]bool, reasons map[string]string) {
+	t.Helper()
+	for name := range found {
+		if reasons[name] == "" {
+			t.Errorf("%s: a new %s. Say in the list what becomes of it when a person is erased", name, what)
+		}
+	}
+	for name := range reasons {
+		if !found[name] {
+			t.Errorf("%s is in the list, and there is no such %s any more", name, what)
+		}
+	}
+}
+
+func goFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		files[path] = string(raw)
+		return err
+	})
+	if err != nil || len(files) < 20 {
+		t.Fatalf("%d files: %v", len(files), err)
+	}
+	return files
+}
+
 // tables are all of ours.
 func tables(a *apptest.App) []string {
 	var names []string
@@ -147,9 +240,10 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 	a.Mail.Token(t, address)
 	b.Send(202, "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": "new-" + address})
 	name, _, _ := strings.Cut(address, "@")
-	a.Grant(address, "staff of "+name, "group:create", "group:view")
+	a.Grant(address, "staff of "+name, "group:create", "group:view", "source:view", "source:create", "source:update", "source:approve")
 	b.Send(200, "GET", "/v1/admin/groups", nil)
 	b.Send(201, "POST", "/v1/admin/groups", fields{"name": "made by " + name})
+	b.Send(200, "POST", "/v1/admin/sources/"+newSource(b, "seen-by-"+name)+"/approve", fields{"criteria": met, "reason": "It has issued the work since 1990."})
 	mark(b, 2, 255, fields{"note_md": "a note of " + name, "category_ids": []string{category(b, "sorted by "+name)}})
 	id := uuid.MustParse(b.Send(200, "GET", "/v1/me", nil)["id"].(string))
 	b.Send(204, "PUT", sharedEmails, fields{"email": false})
@@ -227,6 +321,10 @@ func TestErasingAPerson(t *testing.T) {
 	// S76: what was done stays, and not to whom. The log of Yusuf is as it was.
 	if got := fmt.Sprint(a.Rows(`SELECT (subject_id IS NULL)::TEXT, (changes ? 'group_id')::TEXT, (changes ->> 'name') FROM audit_log WHERE action = 'group_membership.add' AND actor_kind = 'cli' AND changes ->> 'name' IS NOT NULL`)); got != "[[false true yusuf]]" {
 		t.Errorf("%s", got)
+	}
+	// What she did as staff stays too. The entry names her a second time, as who decided.
+	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE action LIKE 'source.%' AND actor_user_id IS NULL AND changes::TEXT LIKE '%00000000-0000-0000-0000-000000000000%'`); n != 1 {
+		t.Errorf("%d entries about what she decided, by nobody", n)
 	}
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE subject_type = 'user' AND subject_id IS NULL AND changes ? 'group_id' AND (SELECT COUNT(*) FROM jsonb_object_keys(changes)) = 1`); n < 1 {
 		t.Error("the row does not say any more what was done")
