@@ -208,7 +208,9 @@ func TestErasingAPerson(t *testing.T) {
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE subject_type = 'user' AND subject_id IS NULL AND changes ? 'group_id' AND (SELECT COUNT(*) FROM jsonb_object_keys(changes)) = 1`); n < 1 {
 		t.Error("the row does not say any more what was done")
 	}
+	a.Exec(`INSERT INTO audit_log (actor_kind, action, subject_type, subject_id) VALUES ('cli', 'source.purge', 'source', gen_random_uuid())`)
 	for _, change := range []string{
+		`UPDATE audit_log SET subject_id = NULL WHERE subject_type = 'source'`,
 		`UPDATE audit_log SET subject_id = NULL WHERE changes ->> 'name' = 'yusuf'`, // and leaves the name
 		`UPDATE audit_log SET subject_id = NULL WHERE subject_type = 'group' AND subject_id IS NOT NULL`,
 		`UPDATE audit_log SET subject_id = gen_random_uuid() WHERE subject_type = 'user'`,
