@@ -144,18 +144,17 @@ for (const { name, open, is } of BROWSERS) {
     // WebKit says nothing of it to a page, whose address then stays as it was.
     test.skipIf(name !== "Chrome")("Stop leaves no token in the address", async () => {
       const { page, close } = await visit(browser, is);
-      let go = (): void => undefined;
       await page.route("**/en/verify-email", async (route) => {
-        await new Promise<void>((done) => (go = done));
-        await route.abort().catch(() => undefined);
+        await Bun.sleep(2_000);
+        await route.abort("aborted").catch(() => undefined);
       });
       await page.goto(`${web.base}/verify-email?token=SECRET`, { waitUntil: "commit" });
       await page.waitForTimeout(500);
       await page.evaluate(() => window.stop());
-      await page.waitForFunction(
-        () => location.pathname === "/en/verify-email" && !location.search,
+      await page.waitForTimeout(2_000);
+      expect(await page.evaluate(() => location.pathname + location.search)).toBe(
+        "/en/verify-email",
       );
-      go();
       await close();
     });
 
