@@ -1,4 +1,4 @@
-import { ApiError, createGroup, listGroups } from "@qp/api-client";
+import { ApiError, createGroup, forgotPassword, listGroups } from "@qp/api-client";
 import { createSignal, flush, untrack } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -349,6 +349,23 @@ it("sends nothing without a session", async () => {
   await tab.shows("signed-out · no list · idle · blocked");
   expect(await save.mutate("one")).toBe(false);
   expect(api.times(SAVE)).toBe(0);
+});
+
+it("sends what a guest may without a session, once nobody is known to have one", async () => {
+  api.cookie = undefined;
+  let known!: (res: Response) => void;
+  api.routes["POST /v1/auth/refresh"] = () => new Promise((resolve) => (known = resolve));
+  api.routes["POST /v1/auth/forgot-password"] = () => new Response(null, { status: 202 });
+  tab = openPage({
+    isForGuests: true,
+    mutationFn: () => forgotPassword({ email: "ann@example.com" }),
+  });
+  await tab.shows("unknown");
+  expect(await save.mutate("x")).toBe(false);
+  known(Response.json({}, { status: 401 }));
+  await tab.shows("signed-out · no list · idle · ready");
+  expect(await save.mutate("x")).toBe(true);
+  expect(api.times("POST /v1/auth/forgot-password")).toBe(1);
 });
 
 it("sends nothing while they may not, or nobody knows yet", async () => {

@@ -43,6 +43,8 @@ export interface ApiMutationOptions<V, T> {
   onSuccess?: (data: T, variables: V) => void;
   /** Whether they may do this at all. Until it says so nothing is sent; the API checks again. */
   isPermitted?: () => boolean;
+  /** Nobody has to be signed in, such as to create an account. It waits only until that is known. */
+  isForGuests?: boolean;
 }
 
 /** A record as the API gives it. */
@@ -249,7 +251,7 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
 
   const isClosed = (): boolean =>
     (options.record !== undefined && options.record() === undefined) ||
-    state() !== "signed-in" ||
+    (options.isForGuests ? state() === "unknown" : state() !== "signed-in") ||
     options.isPermitted?.() === false;
   const isBlocked = (): boolean => isClosed() || isHeld();
 

@@ -8,6 +8,11 @@ interface Settings {
   fetch: ((input: string, init: RequestInit) => Promise<Response>) | undefined;
   /** Called when a session that existed is over: its refresh was refused. */
   onSignedOut: () => void;
+  /**
+   * How a browser with several tabs asks for a new token once and not once in each: gives what `ask`
+   * brings, or what another tab has just got. By itself every tab asks.
+   */
+  share: (ask: () => Promise<string | undefined>) => Promise<string | undefined>;
 }
 
 const REFRESH = "/v1/auth/refresh";
@@ -17,7 +22,12 @@ const WITHOUT_SESSION = [REFRESH, "/v1/auth/login", "/v1/auth/logout"];
 /** Longer than a slow phone needs, and shorter than a person waits: all requests wait for a refresh. */
 const LONGEST_REFRESH_MS = 10_000;
 
-const settings: Settings = { baseUrl: "", fetch: undefined, onSignedOut: () => undefined };
+const settings: Settings = {
+  baseUrl: "",
+  fetch: undefined,
+  onSignedOut: () => undefined,
+  share: (ask) => ask(),
+};
 /**
  * In memory only: what a script can read from storage, a script that does not belong here can
  * read as well. After a reload the refresh cookie, which no script sees, brings a new one.
@@ -41,6 +51,11 @@ export function setAccessToken(token: string | undefined): void {
   refreshing?.end.abort();
   refreshing = undefined;
   accessToken = token;
+}
+
+/** Another tab has a newer token of the same person, and this one need not ask for its own. */
+export function takeAccessToken(token: string): void {
+  if (accessToken !== undefined && isSamePerson(accessToken, token)) accessToken = token;
 }
 
 /** Read anew: it changes while something is awaited, which TypeScript does not follow. */
@@ -106,7 +121,7 @@ async function refresh(end: AbortController): Promise<boolean> {
   const timer = setTimeout(() => end.abort(), LONGEST_REFRESH_MS);
   let renewed: string | undefined;
   try {
-    renewed = await orEnd(askForToken(end.signal), end.signal);
+    renewed = await orEnd(settings.share(() => askForToken(end.signal)), end.signal);
   } catch (cause) {
     // Somebody signed in or out here meanwhile: that counts, not this answer.
     if (refreshing?.end !== end) return tokenNow() !== undefined;

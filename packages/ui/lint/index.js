@@ -164,7 +164,7 @@ export default {
               { name: "@tanstack/query-core", message: THROUGH_HOOKS },
               {
                 name: "@qp/api-client",
-                importNames: ["configure", "restoreSession", "setAccessToken"],
+                importNames: ["configure", "restoreSession", "setAccessToken", "takeAccessToken"],
                 message: SESSION,
               },
               {
