@@ -28,4 +28,5 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [bun-traps](memory/bun-traps.md): scripts, images, or a check that passes too easily
 - [node-modules-in-containers](memory/node-modules-in-containers.md): a new package or workspace
 - [docs-site-image](memory/docs-site-image.md): `make docs`
+- [measuring-audio](memory/measuring-audio.md): loudness, levels or test tones
 - [tanzil-download](memory/tanzil-download.md): importing the Arabic text

@@ -71,7 +71,7 @@ func TestNewSaysWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.PublicURL("audio/x y/ü?.mp3"); got != "https://audio.test/audio/x%20y/%C3%BC%3F.mp3" {
+	if got := s.PublicURL("audio/x y+/ü?.mp3"); got != "https://audio.test/audio/x%20y%2B/%C3%BC%3F.mp3" {
 		t.Error(got)
 	}
 	for name, change := range map[string]func(*config.S3Config){

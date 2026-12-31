@@ -257,15 +257,14 @@ func TestAnFFmpegThatMisbehaves(t *testing.T) {
 	}
 
 	// It can write no file, and knows none of our secrets.
-	t.Setenv("JWT_SECRETS", "secret")
+	t.Setenv("JWT_SECRETS", "very-secret")
 	to := filepath.Join(t.TempDir(), "written")
-	m.ffmpeg = program(t, "sleep 0.3; echo changed > "+to+"; env >&2; exit 1")
-	_, err := m.Measure(t.Context(), path)
-	if b, _ := os.ReadFile(to); len(b) > 0 {
-		t.Errorf("it wrote %q", b)
+	said, err := m.run(t.Context(), program(t, "env >&2; sleep 0.3; echo changed > "+to), &tail{})
+	if b, _ := os.ReadFile(to); len(b) > 0 || err == nil {
+		t.Errorf("it wrote %q, %v", b, err)
 	}
-	if err == nil || strings.Contains(err.Error()+errors.Unwrap(err).Error(), "secret") {
-		t.Error(err)
+	if !strings.Contains(said, "LC_ALL=C") || strings.Contains(said, "very-secret") {
+		t.Errorf("its environment: %s", said)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)

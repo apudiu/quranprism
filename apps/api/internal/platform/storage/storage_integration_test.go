@@ -33,7 +33,7 @@ func received(t *testing.T, content string) *storage.File {
 	return f
 }
 
-func newKey() string { return "audio/" + uuid.NewString() + "/a b+ü.mp3" }
+func newKey() string { return "audio/" + uuid.NewString() + "/a b+ü%41.mp3" }
 
 var mp3 = storage.PutOptions{ContentType: "audio/mpeg", CacheControl: "public, max-age=60"}
 
@@ -285,8 +285,8 @@ func TestListGoesThroughAllPages(t *testing.T) {
 	if n != 1005 {
 		t.Errorf("%d files", n)
 	}
-	for range s.List(t.Context(), storage.Private, prefix+"none") {
-		t.Error("something in an empty list")
+	for o, err := range s.List(t.Context(), storage.Private, prefix+"none") {
+		t.Errorf("in an empty list: %+v, %v", o, err)
 	}
 }
 
@@ -454,11 +454,32 @@ func TestTheStoreIsGoneForAWhile(t *testing.T) {
 		t.Errorf("half a file was stored: %v", err)
 	}
 
-	// The caller gave up: the store is not to blame.
+	// It takes the request and says nothing.
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	c.Endpoint = "http://" + silent.Addr().String()
+	if s, err = storage.New(&config.Config{S3: c}, storage.Jobs); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if _, err := s.Head(short, storage.Private, key); !errors.Is(err, storage.ErrUnreachable) {
+		t.Errorf("no answer: %v", err)
+	}
+	// The caller gives up: the store is not to blame.
 	gone, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, err := s.Head(gone, storage.Private, key); !errors.Is(err, context.Canceled) || errors.Is(err, storage.ErrUnreachable) {
+	time.AfterFunc(300*time.Millisecond, cancel)
+	if err := s.Put(gone, storage.Private, key, f, mp3); !errors.Is(err, context.Canceled) || errors.Is(err, storage.ErrUnreachable) {
 		t.Errorf("cancelled: %v", err)
+	}
+
+	// Nobody listens there at all.
+	_ = silent.Close()
+	if _, err := s.Head(ctx, storage.Private, key); !errors.Is(err, storage.ErrUnreachable) {
+		t.Errorf("nobody there: %v", err)
 	}
 }
 

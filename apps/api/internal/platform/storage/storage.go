@@ -312,7 +312,8 @@ func (s *Store) PublicURL(key string) string { return s.publicURL + "/" + escape
 func escape(key string) string {
 	parts := strings.Split(key, "/")
 	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
+		// S3 takes a plus for a blank, also in a path.
+		parts[i] = strings.ReplaceAll(url.PathEscape(p), "+", "%2B")
 	}
 	return strings.Join(parts, "/")
 }

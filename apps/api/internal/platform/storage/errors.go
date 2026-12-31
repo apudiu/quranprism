@@ -49,8 +49,7 @@ func classify(ctx context.Context, err error) error {
 		}
 		return err
 	}
-	var send *smithyhttp.RequestSendError
-	if errors.As(err, &send) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return errors.Join(ErrUnreachable, err)
 	}
 	return err
