@@ -196,6 +196,9 @@ func TestACopyOfOnesOwnData(t *testing.T) {
 	if !strings.Contains(files["README.txt"], "Vos données chez QuranPrism") {
 		t.Errorf("README: %s", files["README.txt"])
 	}
+	if strings.Contains(files["README.txt"], "Autre chose") {
+		t.Errorf("a part has no words: %s", files["README.txt"])
+	}
 	for part := range data {
 		if !strings.Contains(files["README.txt"], "\n- "+part+"\n") {
 			t.Errorf("the README says nothing about %s", part)
@@ -595,6 +598,11 @@ func TestLeavingForGood(t *testing.T) {
 		}
 	}
 	p.later(3 * time.Minute)
+	p.at(func(step string) {
+		if step == "copies removed" { // too late, and it writes the address down once more
+			p.Browser().Send(401, "POST", "/v1/auth/login", fields{"email": "amina-khadija@b.test", "password": password})
+		}
+	})
 	if s := p.do("privacy.erase"); s != "completed" {
 		t.Fatal(s)
 	}
@@ -729,6 +737,36 @@ func TestTheLastMailCannotBeSent(t *testing.T) {
 	p.erasuresDone()
 }
 
+// One who cannot be erased holds nobody else up, and is tried again the next day.
+func TestOneWhoCannotBeErased(t *testing.T) {
+	p := startPlace(t)
+	for _, name := range []string{"amina", "yusuf"} {
+		p.SignUp(name+"@b.test", password).Send(202, "POST", deletion, fields{"current_password": password})
+	}
+	p.Exec(`CREATE FUNCTION not_her() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'not %', OLD.id; END $$`)
+	p.Exec(`CREATE TRIGGER not_her BEFORE DELETE ON users FOR EACH ROW WHEN (OLD.email = 'amina@b.test') EXECUTE FUNCTION not_her()`)
+	drop := sync.OnceFunc(func() {
+		if _, err := p.Pool.Exec(context.WithoutCancel(t.Context()), `DROP FUNCTION IF EXISTS not_her CASCADE`); err != nil {
+			t.Error(err)
+		}
+	})
+	defer drop()
+	p.later(31 * aDay)
+	if s := p.do("privacy.erase"); s != "discarded" {
+		t.Errorf("nobody hears of it: %s", s)
+	}
+	if left := fmt.Sprint(p.Rows(`SELECT email::TEXT FROM users`)); left != "[[amina@b.test]]" {
+		t.Errorf("left: %s", left)
+	}
+	if n := p.Count(`SELECT COUNT(*) FROM river_job j, users u WHERE j.errors::TEXT LIKE '%' || u.id || '%'`); n != 0 {
+		t.Error("the job keeps the id of whom it could not erase")
+	}
+	drop()
+	if s := p.do("privacy.erase"); s != "completed" || p.Count(`SELECT COUNT(*) FROM users`) != 0 {
+		t.Errorf("the next day: %s", s)
+	}
+}
+
 // Whoever signs in at the last moment wins or loses as a whole.
 func TestSigningInWhileOneIsErased(t *testing.T) {
 	for range 8 {
@@ -848,7 +886,7 @@ func TestErasingAHundredBesideEverybodyElse(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	var wg sync.WaitGroup
 	var marked [4]atomic.Int32
-	var back sync.Map
+	var tried, back sync.Map
 	for i, b := range friends {
 		wg.Go(func() {
 			for n := 0; ctx.Err() == nil; n++ {
@@ -866,6 +904,7 @@ func TestErasingAHundredBesideEverybodyElse(t *testing.T) {
 	for n := range 8 { // some come back at the last moment
 		wg.Go(func() {
 			address := fmt.Sprintf("leaving%d@b.test", 100-n)
+			tried.Store(address, true)
 			if status, _ := p.Browser().Do("POST", "/v1/auth/login", fields{"email": address, "password": password}); status == 200 {
 				back.Store(address, true)
 			} else if status != 401 {
@@ -899,7 +938,11 @@ func TestErasingAHundredBesideEverybodyElse(t *testing.T) {
 			}
 			continue
 		}
-		for _, text := range []string{id.String(), address} {
+		texts := []string{id.String()}
+		if _, ok := tried.Load(address); !ok { // or it stands among the attempts of a day when nobody had it
+			texts = append(texts, address)
+		}
+		for _, text := range texts {
 			if where := p.everywhere(text); len(where) != 0 {
 				t.Errorf("%s still stands in %v", text, where)
 			}
