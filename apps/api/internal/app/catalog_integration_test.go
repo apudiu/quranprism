@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
@@ -184,10 +185,11 @@ func TestDecidingAboutASource(t *testing.T) {
 	at := "/v1/admin/sources/" + s
 	good := fields{"criteria": met, "reason": "It has issued the work since 1990."}
 	for name, body := range map[string]fields{
-		"no reason":    with(good, fields{"reason": nil}),
-		"blank reason": with(good, fields{"reason": " \n "}),
-		"no answers":   with(good, fields{"criteria": nil}),
-		"four answers": with(good, fields{"criteria": with(met, fields{"no_copy": nil})}),
+		"no reason":     with(good, fields{"reason": nil}),
+		"blank reason":  with(good, fields{"reason": " \n "}),
+		"unseen reason": with(good, fields{"reason": "\u200b\u2063\ufeff"}),
+		"no answers":    with(good, fields{"criteria": nil}),
+		"four answers":  with(good, fields{"criteria": with(met, fields{"no_copy": nil})}),
 	} {
 		if status, p := b.Do("POST", at+"/approve", body); status != 422 {
 			t.Errorf("%s: %d %v", name, status, p)
@@ -212,7 +214,7 @@ func TestDecidingAboutASource(t *testing.T) {
 	if one["state"] != "approved" || one["reason"] != good["reason"] || one["decided_by_name"] != "Amina" || one["decided_at"] == nil || len(one["criteria_met"].([]any)) != 5 {
 		t.Errorf("approved: %v", one)
 	}
-	b.Refused(422, "validation_failed", "PATCH", at, fields{"description": " "})
+	b.Refused(422, "criteria_not_met", "PATCH", at, fields{"description": " "})
 	b.Refused(409, "wrong_state", "POST", at+"/approve", good)
 	b.Refused(409, "wrong_state", "POST", at+"/refuse", fields{"reason": "r"})
 	b.Send(422, "POST", at+"/withdraw", fields{})
@@ -236,9 +238,18 @@ func TestDecidingAboutASource(t *testing.T) {
 
 	valid := fields{"slug": "third", "name": "N", "kind": "publisher", "url": "https://example.org"}
 	b.Refused(409, "slug_taken", "POST", "/v1/admin/sources", with(valid, fields{"slug": "example-press"}))
-	for _, bad := range []fields{{"slug": "Third"}, {"slug": "-third"}, {"slug": "a--b"}, {"url": "javascript:alert(1)"}, {"url": "example.org"}, {"url": "https://a b"}, {"name": " "}, {"kind": "friend"}} {
+	for _, bad := range []fields{{"slug": "Third"}, {"slug": "-third"}, {"slug": "a--b"}, {"url": "javascript:alert(1)"}, {"url": "example.org"}, {"url": "https://a b"}, {"url": "https://?"}, {"url": "https://"},
+		{"url": `https://"><script>`}, {"url": "https://good.example@bad.example"}, {"url": "//example.org"}, {"url": "ftp://example.org"}, {"url": "https://a_b\u202e.org"},
+		{"name": "\u200b"}, {"name": " "}, {"kind": "friend"}} {
 		b.Refused(422, "validation_failed", "POST", "/v1/admin/sources", with(valid, bad))
 	}
+
+	if one := b.Send(201, "POST", "/v1/admin/sources", with(valid, fields{"slug": "address", "url": ` HTTPS://example.org/a b/"x"?q=1 `})); one["url"] != "https://example.org/a%20b/%22x%22?q=1" {
+		t.Errorf("an address as it was understood: %v", one["url"])
+	}
+	// What is said about it may be seen by nobody while it is a proposal, but not in an approval.
+	unseen := "/v1/admin/sources/" + b.Send(201, "POST", "/v1/admin/sources", with(valid, fields{"slug": "unseen", "description": "\u200b"}))["id"].(string)
+	b.Refused(422, "criteria_not_met", "POST", unseen+"/approve", good)
 
 	// Whatever a program does, the database holds the rule.
 	for name, sql := range map[string]string{
@@ -487,24 +498,62 @@ func TestPermissionRecords(t *testing.T) {
 
 func TestPermissionsThatEndSoon(t *testing.T) {
 	a, b := staff(t)
-	s := approvedSource(b, "example-press")
+	n := 0
+	var s string
+	source := func() string { // one for each case: what another record goes on to allow does not end
+		n++
+		s = approvedSource(b, fmt.Sprintf("s%d", n))
+		return s
+	}
 	want := []string{}
 	for _, days := range []int{0, 59, 60} {
-		want = append(want, permit(b, s, fields{"valid_until": inDays(days)})["id"].(string))
+		want = append(want, permit(b, source(), fields{"valid_until": inDays(days)})["id"].(string))
 	}
-	want = append(want, permit(b, s, fields{"valid_from": inDays(5), "valid_until": inDays(20)})["id"].(string)) // has not begun
-	permit(b, s, fields{"valid_until": inDays(61)})
-	permit(b, s, fields{"valid_until": inDays(-1)})
-	gone := permit(b, s, fields{"valid_until": inDays(10)})["id"].(string)
+	want = append(want, permit(b, source(), fields{"valid_from": inDays(5), "valid_until": inDays(20)})["id"].(string)) // has not begun
+	permit(b, source(), fields{"valid_until": inDays(61)})
+	permit(b, source(), fields{"valid_until": inDays(-1)})
+	gone := permit(b, source(), fields{"valid_until": inDays(10)})["id"].(string)
 	b.Send(200, "POST", "/v1/admin/permission-records/"+gone+"/withdraw", fields{"reason": "r"})
-	renewed := permit(b, s, fields{"valid_until": inDays(10)})["id"]
+	renewed := permit(b, source(), fields{"valid_until": inDays(10)})["id"]
 	permit(b, s, fields{"follows_id": renewed, "valid_from": inDays(11)})
-	gap := permit(b, s, fields{"valid_until": inDays(10)})["id"].(string) // a day is missing between the two
+	gap := permit(b, source(), fields{"valid_until": inDays(10)})["id"].(string) // a day is missing between the two
 	permit(b, s, fields{"follows_id": gap, "valid_from": inDays(12)})
-	broken := permit(b, s, nil)["id"].(string) // ends when the next one should begin, which was withdrawn
+	broken := permit(b, source(), nil)["id"].(string) // ends when the next one should begin, which was withdrawn
 	never := permit(b, s, fields{"follows_id": broken, "valid_from": inDays(30)})["id"].(string)
 	b.Send(200, "POST", "/v1/admin/permission-records/"+never+"/withdraw", fields{"reason": "r"})
 	want = append(want, gap, broken)
+	permit(b, source(), fields{"valid_until": inDays(10)}) // and another record beside it that allows the same
+	permit(b, s, fields{"uses": []string{"text_display", "storage"}})
+
+	// One that follows and allows less hides nothing: neither a use, nor a country, nor an Edition.
+	narrower := func(old, next fields) fields {
+		id := permit(b, s, with(fields{"valid_until": inDays(10)}, old))["id"].(string)
+		permit(b, s, with(fields{"follows_id": id, "valid_from": inDays(11)}, next))
+		want = append(want, id)
+		return b.Send(200, "GET", "/v1/admin/permission-records/"+id, nil)
+	}
+	source()
+	r := narrower(fields{"uses": []string{"text_display", "storage"}}, fields{"uses": []string{"storage"}, "worldwide": false, "countries": []string{"FR"}})
+	if got := fmt.Sprint(r["ending"]); r["days_left"] != 10.0 || got !=
+		"[map[countries:[] edition_id:<nil> reciter_id:<nil> use:storage] map[countries:[] edition_id:<nil> reciter_id:<nil> use:text_display]]" {
+		t.Errorf("another use, and one country: %v %s", r["days_left"], got)
+	}
+	source()
+	r = narrower(fields{"worldwide": false, "countries": []string{"DE", "FR", "GB"}}, fields{"worldwide": false, "countries": []string{"FR"}})
+	if got := fmt.Sprint(r["ending"]); got != "[map[countries:[DE GB] edition_id:<nil> reciter_id:<nil> use:text_display]]" {
+		t.Errorf("fewer countries: %s", got)
+	}
+	source()
+	one, two := newEdition(b, s, "one"), newEdition(b, s, "two")
+	r = narrower(fields{"whole_source": false, "edition_ids": []string{one, two}}, fields{"whole_source": false, "edition_ids": []string{one}})
+	if got := fmt.Sprint(r["ending"]); got != "[map[countries:[] edition_id:"+two+" reciter_id:<nil> use:text_display]]" {
+		t.Errorf("one Edition less: %s", got)
+	}
+	source()
+	r = narrower(nil, fields{"only_while_text_is_latest": true}) // older texts are not allowed any more
+	if r["days_left"] != 10.0 {
+		t.Errorf("only for the latest text: %v", r)
+	}
 
 	var got []string
 	for _, r := range listOf(b, "/v1/admin/permission-records?ending_within=60&limit=100") {
@@ -572,6 +621,18 @@ func TestDocumentsOfPermissions(t *testing.T) {
 			t.Errorf("%s: %v", name, p)
 		}
 	}
+	var large bytes.Buffer
+	if err := png.Encode(&large, image.NewGray(image.Rect(0, 0, 40_001, 1_000))); err != nil {
+		t.Fatal(err)
+	}
+	for name, file := range map[string][]byte{
+		"only the head of a picture": picture.Bytes()[:33], "half a picture": picture.Bytes()[:picture.Len()-20], "a picture of 40,001,000 points": large.Bytes(),
+		"a mail from nobody": []byte("Date: Mon, 01 Dec 2026 10:00:00 +0000\r\n\r\nYou may.\r\n"), "a mail of no day": []byte("From: a@example.org\r\n\r\nYou may.\r\n"),
+	} {
+		if p := b.Upload(422, at, file); p["code"] != "document_unusable" {
+			t.Errorf("%s: %v", name, p)
+		}
+	}
 	most := make([]byte, 20<<20)
 	copy(most, "%PDF-1.7")
 	copy(most[len(most)-6:], "%%EOF\n")
@@ -580,7 +641,10 @@ func TestDocumentsOfPermissions(t *testing.T) {
 		t.Errorf("%v", p)
 	}
 
-	r := permit(b, s, nil)
+	r := permit(b, s, fields{"document_name": "\u202e Lett\ner\u2028 “é”.exe\x07"})
+	if r["document_name"] != "Letter “é”.exe" {
+		t.Errorf("the name is %q", r["document_name"])
+	}
 	link := b.Send(200, "GET", "/v1/admin/permission-records/"+r["id"].(string)+"/document", nil)
 	if cache := b.Header.Get("Cache-Control"); !strings.Contains(cache, "no-store") {
 		t.Errorf("the address may be cached: %q", cache)
@@ -596,6 +660,10 @@ func TestDocumentsOfPermissions(t *testing.T) {
 	if got, _ := io.ReadAll(res.Body); !bytes.Equal(got, letter) || res.Header.Get("Content-Type") != "application/pdf" {
 		t.Errorf("%d %q of %q", res.StatusCode, got, res.Header.Get("Content-Type"))
 	}
+	// It is saved, and never shown as a page, under a name that says what it is.
+	if how, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err != nil || how != "attachment" || params["filename"] != "Letter “é”.exe.pdf" {
+		t.Errorf("it comes as %q", res.Header.Get("Content-Disposition"))
+	}
 	bare, _, _ := strings.Cut(link["url"].(string), "?")
 	if res, err := http.Get(bare); err != nil || res.StatusCode != 403 {
 		t.Errorf("without a signature: %v, %v", res.StatusCode, err)
@@ -604,7 +672,7 @@ func TestDocumentsOfPermissions(t *testing.T) {
 	// Seeing a permission is not seeing its document.
 	viewer := a.SignUp(email, password)
 	a.Grant(email, "Viewers", "source:view")
-	if r := viewer.Send(200, "GET", "/v1/admin/permission-records/"+r["id"].(string), nil); r["document_name"] != "letter.pdf" {
+	if r := viewer.Send(200, "GET", "/v1/admin/permission-records/"+r["id"].(string), nil); r["document_name"] != "Letter “é”.exe" {
 		t.Errorf("%v", r)
 	}
 	viewer.Refused(403, "insufficient_permissions", "GET", "/v1/admin/permission-records/"+r["id"].(string)+"/document", nil)
@@ -738,6 +806,7 @@ func TestEveryChangeIsToldAndLogged(t *testing.T) {
 		}
 	}
 
+	a.StopWorker() // the job of the purge writes into the audit log as well
 	everything := `SELECT md5(string_agg(t, '')) FROM (
 		SELECT x::TEXT AS t FROM languages x UNION ALL SELECT x::TEXT FROM sources x UNION ALL SELECT x::TEXT FROM permission_records x
 		UNION ALL SELECT x::TEXT FROM permission_scope x UNION ALL SELECT x::TEXT FROM translators x UNION ALL SELECT x::TEXT FROM editions x
@@ -861,6 +930,15 @@ func TestTwoAdminsAtOnce(t *testing.T) {
 			t.Errorf("two fields: %v, %v", got, s)
 		}
 	}
+	translator := "/v1/admin/translators/" + b.Send(201, "POST", "/v1/admin/translators", fields{"language_id": idOfLanguage(b, "fr"), "name": "N"})["id"].(string)
+	for i := range 20 {
+		name, bio := fmt.Sprintf("Name %d", i), fmt.Sprintf("Bio %d", i)
+		atOnce(func() (int, fields) { return b.Do("PATCH", translator, fields{"name": name}) },
+			func() (int, fields) { return other.Do("PATCH", translator, fields{"bio": bio}) })
+		if one := b.Send(200, "GET", translator, nil); one["name"] != name || one["bio"] != bio {
+			t.Fatalf("one of two changes of a Translator is lost: %v", one)
+		}
+	}
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE action IN ('source.refuse', 'permission_record.withdraw')`); n != 16 {
 		t.Errorf("%d rows in the audit log, want 16", n)
 	}
@@ -906,13 +984,75 @@ func TestPurgingASource(t *testing.T) {
 	for _, slug := range []string{"", "other", "Example-Press", "example-press "} {
 		b.Refused(422, "slug_mismatch", "POST", at+"/purge", fields{"slug": slug})
 	}
+	// A job of a Source that nobody asked to purge deletes nothing.
+	if _, err := a.Pool.Exec(t.Context(), `INSERT INTO river_job (kind, args, max_attempts, state, queue, priority)
+		VALUES ('source_purge_files', jsonb_build_object('source_id', $1::TEXT), 3, 'available', 'default', 1)`, s); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the job is refused", func() bool {
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'source_purge_files' AND state = 'cancelled'`) == 1
+	})
+	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 {
+		t.Errorf("files are gone and nobody asked: %v", show)
+	}
+
+	// It is asked for, and its job gets lost. Until the files are gone it is not finished.
+	a.StopWorker()
 	logged := a.Count(`SELECT COUNT(*) FROM audit_log`)
-	if one := b.Send(200, "POST", at+"/purge", fields{"slug": "example-press"}); one["purged_at"] == nil || one["name"] != "Example Press" {
-		t.Errorf("purged: %v", one)
+	if one := b.Send(200, "POST", at+"/purge", fields{"slug": "example-press"}); one["purge_asked_at"] == nil || one["purged_at"] != nil || one["name"] != "Example Press" {
+		t.Errorf("asked for: %v", one)
 	}
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log`) - logged; n != 1 {
 		t.Errorf("%d rows in the audit log", n)
 	}
+	queued := func() int {
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'source_purge_files' AND state = 'available'`)
+	}
+	if queued() != 1 {
+		t.Errorf("%d jobs", queued())
+	}
+	b.Send(200, "POST", at+"/purge", fields{"slug": "example-press"})
+	if queued() != 1 {
+		t.Errorf("%d jobs after it was asked for twice", queued())
+	}
+	a.Exec(`UPDATE river_job SET state = 'discarded', finalized_at = NOW() WHERE kind = 'source_purge_files' AND state = 'available'`)
+	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || show["source"].(fields)["purged_at"] != nil {
+		t.Errorf("the look after the job was lost: %v", show)
+	}
+	refusedNow := func() {
+		t.Helper()
+		b.Refused(409, "source_purged", "POST", at+"/approve", fields{"criteria": met, "reason": "r"})
+		b.Refused(409, "source_purged", "POST", "/v1/admin/editions/"+e+"/enable", nil)
+		if p := b.Upload(409, at+"/permission-documents", letter); p["code"] != "source_purged" {
+			t.Errorf("%v", p)
+		}
+		tr := b.Send(200, "GET", "/v1/admin/editions/"+e, nil)["translator_id"]
+		b.Refused(409, "source_purged", "POST", "/v1/admin/editions", fields{"slug": "new", "translator_id": tr, "source_id": s, "title": "T"})
+		doc := fields{"document": b.Upload(201, "/v1/admin/sources/"+other+"/permission-documents", letter)["document"]}
+		b.Refused(409, "source_purged", "POST", at+"/permission-records", with(permission(b, other, nil), doc))
+		b.Refused(409, "source_purged", "POST", "/v1/admin/country-blocks", fields{"source_id": s, "country": "FR", "reason": "r"})
+		b.Refused(409, "source_purged", "POST", "/v1/admin/country-blocks", fields{"edition_id": e, "country": "FR", "reason": "r"})
+	}
+	refusedNow()
+	b.Refused(422, "slug_mismatch", "POST", at+"/purge", fields{"slug": "other"})
+	b.Send(200, "POST", at+"/purge", fields{"slug": "example-press"}) // asked for again, and a new job
+	if queued() != 1 {
+		t.Errorf("%d jobs after it was asked for again", queued())
+	}
+	// That one is lost too, and the job of each day finds it.
+	a.Exec(`DELETE FROM river_job WHERE kind = 'source_purge_files'`)
+	var svc *catalog.Service
+	stop := a.Process(fx.Populate(&svc))
+	for range 2 {
+		if err := svc.RestartPurges(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if queued() != 1 {
+		t.Errorf("%d jobs after that of the day", queued())
+	}
+	stop()
+	a.StartWorker()
 	files := func(folder string) (n int) {
 		for _, bucket := range []storage.Bucket{storage.Private, storage.Public} {
 			for _, err := range a.JobFiles.List(t.Context(), bucket, folder) {
@@ -924,7 +1064,13 @@ func TestPurgingASource(t *testing.T) {
 		}
 		return n
 	}
-	eventually(t, "the files are gone", func() bool { return files(mine) == 0 })
+	eventually(t, "the purge is finished", func() bool { return b.Send(200, "GET", at, nil)["purged_at"] != nil })
+	if n := files(mine); n != 0 {
+		t.Errorf("%d files are left, and it says that all are gone", n)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE action = 'source.purge_finished' AND actor_kind = 'system'`); n != 1 {
+		t.Errorf("%d rows say that it is finished", n)
+	}
 	if files(theirs) != 1 {
 		t.Error("files of another Source are gone")
 	}
@@ -942,18 +1088,11 @@ func TestPurgingASource(t *testing.T) {
 	}
 
 	// It is final.
-	b.Refused(409, "source_purged", "POST", at+"/approve", fields{"criteria": met, "reason": "r"})
+	refusedNow()
 	b.Refused(409, "source_purged", "POST", at+"/purge", fields{"slug": "example-press"})
 	b.Refused(409, "source_purged", "GET", at+"/purge", nil)
-	b.Refused(409, "source_purged", "POST", "/v1/admin/editions/"+e+"/enable", nil)
-	if p := b.Upload(409, at+"/permission-documents", letter); p["code"] != "source_purged" {
-		t.Errorf("%v", p)
-	}
-	tr := b.Send(200, "GET", "/v1/admin/editions/"+e, nil)["translator_id"]
-	b.Refused(409, "source_purged", "POST", "/v1/admin/editions", fields{"slug": "new", "translator_id": tr, "source_id": s, "title": "T"})
-	doc := fields{"document": b.Upload(201, "/v1/admin/sources/"+other+"/permission-documents", letter)["document"]}
-	b.Refused(409, "source_purged", "POST", at+"/permission-records", with(permission(b, other, nil), doc))
-	for _, sql := range []string{`UPDATE sources SET state = 'approved' WHERE slug = 'example-press'`, `UPDATE sources SET purged_at = NULL WHERE slug = 'example-press'`} {
+	for _, sql := range []string{`UPDATE sources SET state = 'approved' WHERE slug = 'example-press'`, `UPDATE sources SET purged_at = NULL WHERE slug = 'example-press'`,
+		`UPDATE sources SET purge_asked_at = NULL, purged_at = NULL WHERE slug = 'example-press'`, `UPDATE sources SET purged_at = NOW() WHERE slug = 'other'`} {
 		if _, err := a.Pool.Exec(t.Context(), sql); err == nil {
 			t.Errorf("possible: %s", sql)
 		}
@@ -996,8 +1135,12 @@ func TestAnInstallationKeepsItsMode(t *testing.T) {
 		t.Errorf("with its own mode it does not start: %v", err)
 	}
 	t.Setenv("CATALOG_MODE", "demo")
+	a.Exec(`UPDATE permissions SET description = 'not touched'`)
 	if err := a.Starts(); err == nil || !strings.Contains(err.Error(), "CATALOG_MODE") {
 		t.Errorf("a demo program on a public database: %v", err)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM permissions WHERE description IS DISTINCT FROM 'not touched'`); n != 0 {
+		t.Errorf("it wrote %d permissions before it stopped", n)
 	}
 	t.Setenv("CATALOG_MODE", "test")
 	if err := a.Starts(); err == nil {

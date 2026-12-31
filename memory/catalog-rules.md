@@ -11,13 +11,16 @@ metadata:
 - **Neither asks whether the Source is approved**, the Edition published, or its Translator or language enabled. The view that listeners read through has to ask that as well.
 - A day is one of UTC, and the last day counts as a whole. An unknown country is given as NULL; every value that is no ISO code (`UK`, `XX`, `fr`) counts as unknown too. Unknown means: only a worldwide permission counts, and only without any country block.
 - `text_is_latest` NULL means no.
+- What ends with a record comes from the view `permission_ending`, which asks the same rule about its last day and the day after, for each use, Edition and country.
 - A record for Reciters never allows text or a recording of it.
 - A record that follows another ends it on its own first day. The older one never comes back, even if the newer one is withdrawn.
 
 **Changing something**
 
 - Everything goes through `Service.write`: one transaction, one audit row, one call of `Withdrawals.Check`. An operation that is new has to be added to `TestEveryChangeIsToldAndLogged`.
-- `openSource` first when something is added to a Source: it locks the Source and refuses a purged one.
+- `openSource` first when something is added to a Source: it locks the Source and refuses one whose purge was asked for. Store its files while the lock is held, or one could come after the purge has looked.
+- A purge has two moments: `purge_asked_at`, when the rows go and nothing can be added any more, and `purged_at`, when the job found no file any more. In between it can be asked for again.
+- An id that may be absent is a `*uuid.UUID`, in an address a `param.ID`. Never take `uuid.Nil` for "none was sent": somebody can send it.
 - Records and their scope refuse changes by trigger. A constraint that may be broken by a request gets its answer in `byConstraint` (`errors.go`).
 
 **A new table that hangs on a Source**, straight or through others, goes into `hangsOnSource` (`purge.go`), before the tables that it refers to; a test fails until it is there. A trigger that forbids deleting has to let the purge pass. Files of an Edition lie under `TextFiles(edition)`.

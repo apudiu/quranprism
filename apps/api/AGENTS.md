@@ -4,7 +4,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 ## Layout
 
-- `cmd/qp` · one command each: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `source:purge`, `admin:grant`, `openapi`.
+- `cmd/qp` · one command each, listed in `commands.go`: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `source:purge`, `admin:grant`, `openapi`.
 - `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module (depguard).
 - `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.

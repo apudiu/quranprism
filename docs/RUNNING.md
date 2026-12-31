@@ -27,7 +27,7 @@ development they say `REPLACE_ME`, and the real values come from the secrets of 
 follows from the ports. PostgreSQL in Docker reads the file of the API, because its user and password stand in `DATABASE_URL` too.
 
 `CATALOG_MODE` says what a database is for: `public`, which shows only what has a permission, or `demo` (`SRC-16`). The first `qp migrate:up` writes it into the database, where nobody can change it, and a program
-with another mode does not start. To change it, begin with an empty database.
+with another mode does not start; a command of `qp` that writes refuses before it does anything (the list is in `cmd/qp/commands.go`). To change it, begin with an empty database.
 
 ## Database
 
@@ -95,7 +95,8 @@ What has to be right in front of them:
 Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts right names, meanings and sajdah notes. An Ayah or a Surah that differs is never overwritten by a program: find out who changed it, restore the tables from a backup, then run
 `qp content:ingest`, which also opens the text again. `content.check_overdue` means that no check has passed for 36 hours: `serve:worker` or `serve:cron` does not run. Caches may hold an answer for an hour: empty the CDN for `/v1/surahs*` and `/v1/juz`.
 
-**When a publisher wants a work gone at once**: withdraw the Source in the admin app, with the reason. `qp source:purge --source=SLUG` then shows what would go and changes nothing; with `--confirm=SLUG` it goes, for ever, and the worker removes the files.
+**When a publisher wants a work gone at once**: withdraw the Source in the admin app, with the reason. `qp source:purge --source=SLUG` then shows what would go and changes nothing; with `--confirm=SLUG` it goes, for ever, and the worker removes the files. Only when the Source has a `purged_at` are all of them gone:
+ask again without `--confirm` to see it. A purge that got stuck is started again by the job of each day, or by asking for it once more.
 The names, the permission records and their letters stay, as proof of what was allowed. The admin app can do the same.
 
 **The buckets** (AWS S3 or Cloudflare R2; what development does is in `platform/storage/setup.go`)

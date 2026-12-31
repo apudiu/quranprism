@@ -3,12 +3,15 @@
 package app_test
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -308,6 +311,15 @@ func in(countries ...string) func(uuid.UUID, []uuid.UUID) []record {
 
 func latest(uuid.UUID, []uuid.UUID) []record { return []record{{onlyLatest: true}} }
 
+func dayAfter(t *testing.T, day string, n int) string {
+	t.Helper()
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.AddDate(0, 0, n).Format(time.DateOnly)
+}
+
 type block struct {
 	source, edition, reciter uuid.UUID
 	country                  string
@@ -359,7 +371,7 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 	r := rand.New(rand.NewPCG(seed, 1))
 	uses := []string{"text_display", "recording", "audio_hosting", "audio_streaming", "storage"}
 	some := []string{"DE", "FR", "GB"}
-	date := func() string { return time.Date(2026, 6, 10+r.IntN(11), 0, 0, 0, 0, time.UTC).Format(time.DateOnly) }
+	date := func() string { return inDays(r.IntN(11) - 4) } // around today, for what ends
 	pick := func(from []string, most int) []string {
 		out := []string{}
 		for _, i := range r.Perm(len(from))[:1+r.IntN(most)] {
@@ -442,6 +454,61 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 			t.Fatalf("seed %d: %+v: %v and %v, want %v and %v", seed, q, in, anywhere, wantIn, wantAny)
 		}
 		counted[fmt.Sprint(wantIn, wantAny)]++
+	}
+
+	// What ends with each record, from today on, against the same second version.
+	want := map[string]bool{}
+	for _, rec := range records {
+		last := rec.until
+		for _, n := range records {
+			if n.follows != rec.id {
+				continue
+			}
+			if before := dayAfter(t, n.from, -1); last == "" || before < last {
+				last = before
+			}
+		}
+		if last == "" || last < inDays(0) || last < rec.from || rec.isWithdrawn {
+			continue
+		}
+		places := []*string{nil}
+		if len(rec.countries) > 0 {
+			places = nil
+			for _, c := range rec.countries {
+				places = append(places, &c)
+			}
+		}
+		scopes := [][2]uuid.UUID{{}} // an Edition and a Reciter
+		if rec.named {
+			scopes = nil
+			for _, e := range rec.editions {
+				scopes = append(scopes, [2]uuid.UUID{e})
+			}
+			for _, c := range rec.reciters {
+				scopes = append(scopes, [2]uuid.UUID{1: c})
+			}
+		}
+		for _, use := range rec.uses {
+			for _, s := range scopes {
+				if s[1] != uuid.Nil && (use == "text_display" || use == "recording") {
+					continue // it never allowed that
+				}
+				for _, c := range places {
+					q := question{use: use, source: rec.source, edition: s[0], reciter: s[1], day: dayAfter(t, last, 1), country: c, latest: &rec.onlyLatest}
+					if goesOn, _ := plainly(q, records, nil, countries); !goesOn {
+						want[fmt.Sprint(rec.id, " ", last, " ", use, " ", s[0], " ", s[1], " ", *cmp.Or(c, new("world")))] = true
+					}
+				}
+			}
+		}
+	}
+	got := map[string]bool{}
+	for _, row := range a.Rows(`SELECT concat_ws(' ', record_id, last_day, use, COALESCE(edition_id, $$00000000-0000-0000-0000-000000000000$$),
+		COALESCE(reciter_id, $$00000000-0000-0000-0000-000000000000$$), COALESCE(country, 'world')) FROM permission_ending`) {
+		got[row[0]] = true
+	}
+	if !maps.Equal(got, want) || len(want) < 20 {
+		t.Errorf("seed %d: %d endings, want %d:\n%v\n%v", seed, len(got), len(want), got, want)
 	}
 	if len(counted) != 3 || counted["true true"] < 300 || counted["false true"] < 300 {
 		t.Errorf("too much of one kind to say anything: %v", counted)
@@ -558,5 +625,44 @@ func TestTheListSaysWhatTheRuleSays(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("not in the list: %v", want)
+	}
+}
+
+// What nobody sees is no reason and no name. PostgreSQL has a list of its own, and here it is
+// compared with what Unicode says about each character.
+func TestWhatNobodySees(t *testing.T) {
+	a := apptest.Start(t)
+	shapeless := map[rune]bool{0x034F: true, 0x115F: true, 0x1160: true, 0x17B4: true, 0x17B5: true, 0x2800: true, 0x3164: true, 0xFFA0: true}
+	texts, want := []string{}, []bool{}
+	for r := rune(1); r <= unicode.MaxRune; r++ {
+		switch {
+		case unicode.In(r, unicode.Variation_Selector), shapeless[r]:
+			want = append(want, false)
+		case unicode.In(r, unicode.Prepended_Concatenation_Mark): // these are called formats, and are seen
+			want = append(want, true)
+		case unicode.In(r, unicode.Cc, unicode.Cf, unicode.Z):
+			want = append(want, false)
+		case unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S):
+			want = append(want, true)
+		default: // marks, private use, and what is nothing yet
+			continue
+		}
+		texts = append(texts, string(r))
+	}
+	rows, err := a.Pool.Query(t.Context(), `SELECT is_visible(c) FROM unnest($1::TEXT[]) WITH ORDINALITY u (c, n) ORDER BY n`, texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Errorf("U+%04X: visible %v, want %v", []rune(texts[i])[0], got[i], want[i])
+		}
+	}
+	if len(got) != len(texts) || len(got) < 100_000 {
+		t.Errorf("%d of %d characters", len(got), len(texts))
 	}
 }
