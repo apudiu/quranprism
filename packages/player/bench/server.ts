@@ -12,7 +12,8 @@ import { makeTones, PITCHES, type Sound, type Tones } from "./tones";
 export interface Fault {
   /**
    * `cut`: the line breaks in the middle. `short`: the file itself lacks its second half.
-   * `stalls`: nothing more comes. `slow`: so many bytes in a second.
+   * `stalls`: nothing comes after the middle, but WebKit gets the end, which it asks for first.
+   * `slow`: so many bytes in a second.
    */
   kind: "missing" | "cut" | "short" | "stalls" | "slow";
   times?: number;
@@ -133,7 +134,9 @@ export async function openBench({
       await Bun.sleep(wait_ms);
       return new Response(trickle(piece, { kind: "slow", bytes_per_s }), { status, headers });
     }
-    if (!fault || fault.kind === "short") return new Response(piece, { status, headers });
+    const isWhole = !fault || fault.kind === "short";
+    if (isWhole || (fault.kind === "stalls" && start > file.length / 2))
+      return new Response(piece, { status, headers });
     return new Response(trickle(piece, fault), { status, headers });
   }
 

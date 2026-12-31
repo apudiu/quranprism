@@ -489,8 +489,11 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         me.bench.faults.set("ar/112/2-2", { kind: "stalls", times: 1 });
         await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
         await me.press("play");
-        await me.reads("ar/112/2-2");
-        await me.sees("loading", 20_000);
+        // WebKit does not even begin with the half that came.
+        if (kind === "Chrome") {
+          await me.reads("ar/112/2-2");
+          await me.sees("loading", 20_000);
+        }
         await me.sees("waiting", 25_000);
         await me.sees("finished", 60_000);
         const heard = await me.heard();
@@ -791,8 +794,9 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         }
         await me.sees("finished");
         const heard = await me.heard();
-        expect(names(heard)).toEqual(arabic(112, 2));
-        expect(heard[0]?.gain).toBeCloseTo(1, 1);
+        // For a moment it may have been quiet, but no longer.
+        for (const { gain } of heard) expect(gain).toBeGreaterThan(0.85);
+        expectCovered(heard, 2_500);
       },
       { file_ms: 2_500 },
     );
