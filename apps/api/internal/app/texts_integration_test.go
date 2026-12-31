@@ -146,10 +146,10 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 	set := func(surah, number int16, text, notes string) {
 		textstest.Set(rows, surah, number, func(r *textstest.Ayah) { r.Text, r.Notes = text, notes })
 	}
-	set(2, 10, "Balo kemi (doru vani) \u00A0 seta.  ", "")                    // round brackets, blanks that stay
-	set(2, 11, "Balo kemi [1 doru vani tesi moka.", "[1] Nuro.")              // a bracket that is open
-	set(2, 12, "Balo <b>kemi</b> doru vani tesi moka.", "")                   // markup
-	set(2, 13, "Balo <b>kemi</b> doru vani tesi noka.", "")                   // the same again
+	set(2, 10, "Balo kemi (doru vani) \u00A0 seta.  ", "")                       // round brackets, blanks that stay
+	set(2, 11, "Balo kemi [1 doru vani tesi moka.", "[1] Nuro.")                 // a bracket that is open
+	set(2, 12, "Balo <b>kemi</b> doru vani tesi moka.", "")                      // markup
+	set(2, 13, "Balo <b>kemi</b> doru vani tesi noka.", "")                      // the same again
 	set(2, 20, "Lomi dera safu nite kola beru mina tosa velu[1].", "[1] Dorra.") // joined, not to the last byte
 	set(2, 21, "Lomi dera safu nite kola beru mina tosa velu[1]. ", "[1] Dorra.")
 	file := textstest.CSV("invented", "1.0.0", "2026-01-10", rows)
@@ -466,7 +466,8 @@ func TestNobodyChangesAText(t *testing.T) {
 		`UPDATE segments SET raw = raw || 'a'`, `UPDATE segments SET raw = raw`, `UPDATE segments SET notes_raw = 'a'`, `UPDATE segments SET notes = '[]'`,
 		`UPDATE segments SET ayah_to = ayah_to WHERE surah_id = 1`, `DELETE FROM segments WHERE surah_id = 114`, `TRUNCATE segments`, `TRUNCATE text_versions CASCADE`,
 		`TRUNCATE import_checks`, `DELETE FROM text_versions`, `DELETE FROM import_checks`,
-		`INSERT INTO segments SELECT text_version_id, 114, 6, 6, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256 FROM segments WHERE surah_id = 1 AND ayah_from = 1`,
+		`INSERT INTO segments SELECT v.id, g.surah_id, g.ayah_from, g.ayah_to, g.raw, g.notes_raw, g.runs, g.notes, g.spoken, g.raw_sha256, g.spoken_sha256, g.spoken_without_added_sha256
+			FROM segments g CROSS JOIN text_versions v WHERE v.state = 'checking' AND g.surah_id = 1 AND g.ayah_from = 1`,
 		`INSERT INTO import_checks (text_version_id, position, kind, pattern, details) SELECT id, 999, 'copy', '', '{}' FROM text_versions`,
 		`UPDATE text_versions SET file_sha256 = repeat('0', 64)`, `UPDATE text_versions SET version = '2'`, `UPDATE text_versions SET released_at = NOW()`,
 		`UPDATE text_versions SET segments_sha256 = ''`, `UPDATE text_versions SET edition_id = gen_random_uuid()`, `UPDATE text_versions SET rows_sha256 = ''`,
@@ -605,6 +606,13 @@ func TestACrashInTheMiddle(t *testing.T) {
 	if jobs() != 1 {
 		t.Errorf("%d jobs", jobs())
 	}
+	// Each text has its own, also while another one waits.
+	other := imported(b, e, textstest.CSV("invented", "1.0.1", "2026-02-10", textstest.Whole(2)))
+	if jobs() != 2 {
+		t.Errorf("%d jobs for two texts", jobs())
+	}
+	change(b, 200, other, "refuse", fields{"reason": "r"})
+	a.Exec(`DELETE FROM river_job WHERE args ->> 'text_version_id' = $1`, other)
 	failed := func() bool {
 		return a.Count(`SELECT COALESCE(MAX(attempt), 0) FROM river_job WHERE kind = 'text_import' AND state <> 'completed'`) > 1
 	}
