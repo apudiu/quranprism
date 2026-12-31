@@ -2,13 +2,9 @@ import {
   disableEdition,
   enableEdition,
   getEdition,
-  getSource,
-  getTranslator,
   publishEdition,
   showEditionInDemo,
   type EditionView,
-  type SourceView,
-  type TranslatorView,
 } from "@qp/api-client";
 import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
@@ -25,16 +21,23 @@ import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { Allowed } from "~/components/catalog/Allowed";
 import { Blocks } from "~/components/catalog/Blocks";
+import { EditionTexts } from "~/components/catalog/EditionTexts";
+import { Lacks, lacksIn } from "~/components/catalog/Missing";
 import { EditionState } from "~/components/catalog/State";
 import { useMay } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
 import { allowedNow, blockedIn } from "~/lib/catalog/allowed";
 import { languageName } from "~/lib/catalog/language-name";
-import { useBlocks, useRecordsOf } from "~/lib/catalog/queries";
+import {
+  isBlockedEverywhere,
+  lacksOf,
+  useGround,
+  type Ground,
+  type Lack,
+} from "~/lib/catalog/ground";
 import { c, whereText } from "~/lib/catalog/text";
 
 import { EditionForm } from "./EditionForm";
-import { Lacks, isBlockedEverywhere, lacksIn, lacksOf, type Ground, type Lack } from "./Missing";
 import { words } from "./messages.en";
 
 const w = createTranslator(words);
@@ -61,50 +64,7 @@ export default function EditionPage() {
   });
 
   // Whether it may be offered is the business of its Source, which not everybody may see.
-  const mayRead = (): boolean => may("source:view");
-  const sourceId = (): string | undefined => (mayRead() ? edition.data?.source_id : undefined);
-  const source = useApiQuery<SourceView>(() => {
-    const id = sourceId();
-    return {
-      queryKey: ["sources", id],
-      queryFn: ({ signal }) => getSource(id ?? "", { signal }),
-      enabled: id !== undefined,
-    };
-  });
-  const records = useRecordsOf(sourceId);
-  const blocks = useBlocks(mayRead);
-  const translator = useApiQuery<TranslatorView>(() => {
-    const id = edition.data?.translator_id;
-    return {
-      queryKey: ["translators", id],
-      queryFn: ({ signal }) => getTranslator(id ?? "", { signal }),
-      enabled: id !== undefined,
-    };
-  });
-  /** All of it together, or nothing: a half would say that something is missing which is only not read. */
-  const ground = {
-    get data(): Ground | undefined {
-      if (!source.data || !records.data || !blocks.data || !translator.data) return undefined;
-      return {
-        source: source.data,
-        records: records.data,
-        blocks: blocks.data,
-        isTranslatorDisabled: translator.data.is_disabled,
-      };
-    },
-    get isPrevious() {
-      return false;
-    },
-    get isPending() {
-      return this.data === undefined && this.error === null;
-    },
-    get error() {
-      return source.error ?? records.error ?? blocks.error ?? translator.error;
-    },
-    refetch() {
-      for (const one of [source, records, blocks, translator]) one.refetch();
-    },
-  };
+  const { mayRead, source, ground } = useGround(() => edition.data);
   const lacks = createMemo((): Lack[] | undefined => {
     const { data } = ground;
     return data && edition.data ? lacksOf(edition.data, data) : undefined;
@@ -225,7 +185,7 @@ export default function EditionPage() {
               {(last) => (
                 <Note tone="danger" role="alert" class="mb-6">
                   {w("publishMissing")}
-                  <Lacks lacks={last().lacks} edition={data()} />
+                  <Lacks lacks={last().lacks} edition={data()} texts={ground.data?.texts} />
                 </Note>
               )}
             </Show>
@@ -265,6 +225,7 @@ export default function EditionPage() {
                 )}
               </Loaded>
             </Show>
+            <EditionTexts edition={data()} isFinal={isFinal()} />
             <Section title={w("whatItIs")}>
               <Facts edition={data()} />
             </Section>
@@ -308,7 +269,7 @@ function Standing(props: { edition: EditionView; ground: Ground; lacks: Lack[] }
         <Note tone="danger">
           {w("notOffered")}
           <Show when={props.lacks.length > 0} fallback={<> {w("offeredNowhere")}</>}>
-            <Lacks lacks={props.lacks} edition={props.edition} />
+            <Lacks lacks={props.lacks} edition={props.edition} texts={props.ground.texts} />
           </Show>
         </Note>
       </Show>
@@ -322,7 +283,7 @@ function Standing(props: { edition: EditionView; ground: Ground; lacks: Lack[] }
           >
             <Note tone="attn">
               {w("notReady")}
-              <Lacks lacks={props.lacks} edition={props.edition} />
+              <Lacks lacks={props.lacks} edition={props.edition} texts={props.ground.texts} />
             </Note>
           </Show>
         </Section>

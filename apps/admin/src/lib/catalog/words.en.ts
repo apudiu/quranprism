@@ -152,6 +152,60 @@ export const words = {
   state: "State",
   language: "Language",
 
+  // What an Edition or its text cannot be published without, by what the API names (SRC-1, SRC-4).
+  missing: {
+    source: "Its Source is not approved.",
+    permission: "No permission in force allows its text to be shown.",
+    translator: "Its Translator is disabled.",
+    purge:
+      "Its Source is being deleted, or was. That is final: this Edition can never be published.",
+    text: "None of its texts is published. The text comes first, the Edition after it.",
+    disabled: "Its Edition is disabled.",
+    numbering: "Its Edition counts the Ayahs in another way than this text was imported with.",
+    comparison: "Not every Surah was compared with the publisher’s own page or book.",
+  },
+  goSource: "To the Source",
+  goPermission: "Add a permission",
+  goPermissions: "To the permissions of the Source",
+  goTranslator: "To the Translator",
+  goEdition: "To the Edition",
+  goText: "To the text",
+  goImport: "Import a text",
+  goCompare: "Compare the Surahs",
+
+  // The words of a translation, as they came in one file of its publisher (TRA-10).
+  texts: {
+    title: "Texts",
+    states: {
+      importing: "Being read",
+      checking: "Questions open",
+      building: "Being made",
+      draft: "Draft",
+      published: "Published",
+      withdrawn: "Withdrawn",
+      refused: "Refused",
+    },
+    working: {
+      importing: "The program is reading the file",
+      building: "The program is making the text",
+    },
+    openOne: "1 question to answer",
+    openMany: message<{ count: string }>("{{ count }} questions to answer"),
+    toEnd: "The questions have to be ended",
+    compareOne: "1 Surah to compare",
+    compareMany: message<{ count: string }>("{{ count }} Surahs to compare"),
+    toPublish: "Can be published",
+    version: message<{ version: string }>("Version {{ version }}"),
+    noVersion: "Version not known yet",
+    versionLabel: "Version",
+    released: "Released",
+    retrieved: "Fetched",
+    waits: "Waits for",
+    newest: "The newest",
+    nothingYet: "There is no text of this Edition yet. It comes from a file of its publisher.",
+    import: "Import a text",
+  },
+
   slugTaken: "This short name is in use already. It stays in use for good.",
   history: "History",
 };

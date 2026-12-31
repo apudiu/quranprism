@@ -1,4 +1,4 @@
-import type { EditionView, SourceView } from "@qp/api-client";
+import type { EditionView, SourceView, TextVersionView } from "@qp/api-client";
 import { Badge, type Tone } from "@qp/ui/foundation";
 import type { JSX } from "@solidjs/web";
 
@@ -25,4 +25,11 @@ export function PermissionState(props: { standing: PermissionStanding }): JSX.El
 
 export function EditionState(props: { state: EditionView["state"] }): JSX.Element {
   return <Badge>{c(`editionStates.${props.state}`)}</Badge>;
+}
+
+// Questions are for somebody. What a program does goes on by itself, and "Refused" is an end.
+const TEXT: Partial<Record<TextVersionView["state"], Tone>> = { checking: "attn" };
+
+export function TextState(props: { state: TextVersionView["state"] }): JSX.Element {
+  return <Badge tone={TEXT[props.state]}>{c(`texts.states.${props.state}`)}</Badge>;
 }
