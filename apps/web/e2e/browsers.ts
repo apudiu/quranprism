@@ -56,8 +56,6 @@ if (missing.length > 0) {
 export const BROWSERS = KINDS.filter((one) => typeof one !== "string");
 
 const HARMLESS = [
-  // Nobody is signed in: the API says so, and the browser writes down each 401.
-  /status of 401/,
   /Service Worker registration blocked by Playwright/,
   // A machine with much to do needs its files later than the browser thinks right.
   /was preloaded using link preload but not used/,

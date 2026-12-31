@@ -27,6 +27,7 @@ export function VerifyEmailPage(): JSX.Element {
   const me = useMe();
   const link = useLink<void, void>({
     mutationFn: (token) => verifyEmail({ token }),
+    isRepeatable: true,
     isMine: (before, after) => !before.email_verified_at && !!after.email_verified_at,
   });
   const person = (): Me | undefined => (state() === "signed-in" ? me.data : undefined);
@@ -128,6 +129,7 @@ function SendTo(): JSX.Element {
   const [sentTo, setSentTo] = createSignal<string>();
   const send = useApiMutation<string, unknown>({
     isForGuests: true,
+    isRepeatable: true,
     mutationFn: (email) => resendVerification({ email }),
     onSuccess: (_, email) => {
       mailWasSent();

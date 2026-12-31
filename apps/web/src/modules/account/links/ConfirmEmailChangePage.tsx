@@ -14,6 +14,7 @@ import { useLink } from "./use-link";
 export function ConfirmEmailChangePage(): JSX.Element {
   const link = useLink<void, { changed: boolean }>({
     mutationFn: (token) => confirmEmailChange({ token }),
+    isRepeatable: true,
     isMine: (before, after, { changed }) =>
       changed ? before.email !== after.email : after.pending_email !== undefined,
   });

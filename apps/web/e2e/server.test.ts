@@ -221,6 +221,44 @@ test("tells a search engine of all languages, and of no page that is not for it"
   }
 });
 
+const MAIL_LINKS = ["/verify-email", "/reset-password", "/confirm-email-change"];
+const ACCOUNT = [...MAIL_LINKS, "/sign-in", "/sign-up", "/forgot-password", "/settings"];
+
+test("keeps a page of an account with nobody on the way, and out of every search", async () => {
+  for (const path of ACCOUNT) {
+    for (const address of [path, `/en${path}`, `/fa${path}?token=SECRET`, `/en${path}/`]) {
+      const answer = await ask(address);
+      expect(answer.headers.get("Cache-Control"), address).toBe("private, no-store");
+      expect(answer.headers.get("CDN-Cache-Control"), address).toBeNull();
+      expect(answer.headers.get("Referrer-Policy"), address).toBe("no-referrer");
+      const html = await answer.text();
+      if (answer.status === 308) continue;
+      expect(answer.status, address).toBe(200);
+      expect(html, address).toMatch(/<meta name="robots" content="noindex"/);
+      expect(html, address).not.toMatch(/canonical|hreflang="x-default"/);
+    }
+  }
+});
+
+test("never writes the token of a link into a page, and loads nothing before it is gone", async () => {
+  for (const path of MAIL_LINKS) {
+    for (const address of [
+      `${path}?token=SECRET`,
+      `/fr${path}?token=SECRET`,
+      `/fr${path}?a=SECRET`,
+    ]) {
+      const html = await textOf(address);
+      expect(html, address).not.toContain("SECRET");
+      // The app is not there yet, and no file that could be told the address.
+      expect(html, address).not.toContain("/assets/");
+      for (const language of LANGUAGES) expect(html).toContain(`href="/${language}${path}"`);
+      expect(html).toContain("<noscript>");
+    }
+    // Without a token it is a page like the others.
+    expect(await textOf(`/fr${path}`)).toContain("/assets/");
+  }
+});
+
 test("lets whoever has no script choose a language, and find a Surah", async () => {
   const chooser = await textOf("/search?q=2&b=%22%3E");
   for (const language of LANGUAGES) {

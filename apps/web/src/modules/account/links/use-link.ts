@@ -34,6 +34,8 @@ export interface Link<V, T> {
  */
 export function useLink<V, T>(options: {
   mutationFn: (token: string, value: V) => Promise<T>;
+  /** See useApiMutation. */
+  isRepeatable?: boolean;
   /** Whether the open account shows that it was meant, by what the API says of it before and after. */
   isMine: (before: Person, after: Person, answer: T) => boolean;
 }): Link<V, T> {
@@ -42,19 +44,21 @@ export function useLink<V, T>(options: {
   const me = useMe();
   const [token, setToken] = createSignal<string | null>();
   const [result, setResult] = createSignal<{ answer: T } | "dead">();
-  const [isOther, setOther] = createSignal(false);
+  /** The account was read again after it. */
+  const [isRead, setRead] = createSignal(false);
   onSettled(() => {
     setToken(readToken(withoutLanguage(untrack(() => location.pathname))) ?? null);
     return dropToken;
   });
-  const person = (): Person | undefined =>
-    untrack(() => (state() === "signed-in" ? me.data : undefined));
+  const person = (): Person | undefined => (state() === "signed-in" ? me.data : undefined);
   let before: Person | undefined;
   const save = useApiMutation<V, T>({
     isForGuests: true,
+    isRepeatable: options.isRepeatable,
     invalidates: () => [ME],
     mutationFn: async (value) => {
-      before = person();
+      // As it was: the object itself changes when the account is read again.
+      before = untrack(() => person() && { ...person()! });
       try {
         return await options.mutationFn(untrack(token)!, value);
       } catch (error) {
@@ -68,10 +72,7 @@ export function useLink<V, T>(options: {
     onSuccess: (answer) => {
       dropToken();
       setResult({ answer });
-      void save.settled().then(() => {
-        const after = person();
-        if (before && after) setOther(!options.isMine(before, after, answer));
-      });
+      void save.settled().then(() => setRead(true));
     },
   });
   const step = (): LinkStep => {
@@ -84,6 +85,12 @@ export function useLink<V, T>(options: {
   const answer = (): T | undefined => {
     const now = result();
     return now === "dead" ? undefined : now?.answer;
+  };
+  const isOther = (): boolean => {
+    const now = result();
+    const after = person();
+    if (!isRead() || !now || now === "dead" || !before || !after) return false;
+    return !options.isMine(before, after, now.answer);
   };
   return { step, save, answer, isOther };
 }

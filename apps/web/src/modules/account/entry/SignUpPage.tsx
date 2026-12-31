@@ -59,6 +59,7 @@ export function SignUpPage(): JSX.Element {
 
   const create = useApiMutation<SignupRequest, void>({
     isForGuests: true,
+    isRepeatable: true,
     mutationFn: async (one) => {
       await signUp(one);
       mailWasSent();

@@ -351,6 +351,19 @@ it("sends nothing without a session", async () => {
   expect(api.times(SAVE)).toBe(0);
 });
 
+it("says of what can be done twice only that it failed", async () => {
+  api.fail(SAVE, 503);
+  tab = openPage();
+  await tab.shows("Editors");
+  await save.mutate("x");
+  expect(save.error).toBeInstanceOf(UnclearSaveError);
+  tab.close();
+  tab = openPage({ isRepeatable: true });
+  await tab.shows("Editors");
+  await save.mutate("x");
+  expect(save.error).toBeInstanceOf(ApiError);
+});
+
 it("sends what a guest may without a session, once nobody is known to have one", async () => {
   api.cookie = undefined;
   let known!: (res: Response) => void;

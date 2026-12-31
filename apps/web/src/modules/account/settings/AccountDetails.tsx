@@ -93,6 +93,7 @@ function Row(props: { label: string; onChange: () => void; children: JSX.Element
 /** A new address that still has to be confirmed. */
 function Pending(props: { address: string; isBoth: boolean }): JSX.Element {
   const keep = useApiMutation<void, unknown>({
+    isRepeatable: true,
     mutationFn: () => cancelEmailChange(),
     onSuccess: () => showToast(t("pending.kept")),
   });

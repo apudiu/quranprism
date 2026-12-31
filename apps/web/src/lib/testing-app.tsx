@@ -122,3 +122,39 @@ export const noDialog = (): Promise<void> =>
     expect(dialog()).toBeNull();
     expect(document.activeElement, "the focus is lost").not.toBe(document.body);
   });
+
+/** The control of a field, by its label: in the box on top, or else on the page. */
+export const field = (label: string): Promise<HTMLInputElement> =>
+  until(() => {
+    const labels = [...top().querySelectorAll("label")];
+    const named = labels.find((one) => one.textContent?.trim() === label);
+    expect(named, `"${label}" among ${labels.map((l) => l.textContent).join(" | ")}`).toBeDefined();
+    return (named!.control ?? named!.querySelector("input")) as HTMLInputElement;
+  });
+
+/** Types into a field, as a person or a password manager does. */
+export async function fill(label: string, value: string): Promise<HTMLInputElement> {
+  const input = await field(label);
+  input.focus();
+  input.value = value;
+  input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  return input;
+}
+
+/** What is said to be wrong with a field, as a screen reader finds it. */
+export const saidUnder = (label: string, words: string): Promise<void> =>
+  until(async () => {
+    const control = await field(label);
+    const said = (control.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(said).toContain(words);
+    expect(control.getAttribute("aria-invalid")).toBe("true");
+  });
+
+/** The heading of the page. */
+export const title = (what: string): Promise<void> =>
+  until(() => expect(document.querySelector("main h1")?.textContent).toBe(what));

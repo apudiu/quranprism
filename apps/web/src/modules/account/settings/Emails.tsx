@@ -56,6 +56,7 @@ export function Emails(): JSX.Element {
 /** One kind, saved as it is pressed. */
 function Kind(props: { kind: NotificationPreference }): JSX.Element {
   const save = useApiMutation<{ type: NotificationPreferenceType; email: boolean }, unknown>({
+    isRepeatable: true,
     mutationFn: ({ type, email }) => setNotificationPreference(type, { email }),
     invalidates: () => [EMAILS],
   });

@@ -25,6 +25,7 @@ export function SendAgain(props: {
   const [isSent, setSent] = createSignal(false);
   const save = useApiMutation<{ mail: "verification" | "password"; email: string }, void>({
     isForGuests: true,
+    isRepeatable: true,
     mutationFn: async ({ mail, email }) => {
       try {
         // Either answers alike whether there is such an account or not.

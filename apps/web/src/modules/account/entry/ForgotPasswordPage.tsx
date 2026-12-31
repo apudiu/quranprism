@@ -21,6 +21,7 @@ export function ForgotPasswordPage(): JSX.Element {
   const [sentTo, setSentTo] = createSignal<string>();
   const ask = useApiMutation<string, unknown>({
     isForGuests: true,
+    isRepeatable: true,
     mutationFn: (email) => forgotPassword({ email }),
     onSuccess: (_, email) => {
       mailWasSent();
