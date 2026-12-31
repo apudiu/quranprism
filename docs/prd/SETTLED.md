@@ -85,3 +85,7 @@ rule), high (data or addresses).
 | S74 | Limits of bookmarks | 10,000 for a person, 200 categories, 50 categories on one bookmark. The Ayah of a bookmark cannot be changed, a category can be renamed | Nobody honest reaches them | low |
 | S75 | Why a public link was disabled | Stands on the page, not in the email | Words of staff do not belong in a mailbox | low |
 | S76 | What stays of an erased account | Nothing in `users`; the audit log keeps its entries without the person, whether they acted or were acted on, and is not part of the export | `PRV-5` allows it, and an empty row helps nobody | middle: a lawyer should look at the audit log and the export |
+| S77 | Which text of an Edition is the newest | The one the publisher released last, not the one we imported last | Fetching an old file later must not end a permission that holds only for the newest text (S15) | low |
+| S78 | Round brackets in a translation: words of the translator or an aside? | A person answers it once for each file, nothing is assumed | Publishers use them differently | low |
+| S79 | The same words in another kind of file | Refused with a sentence, no new version | Nothing changed for a listener | low |
+| S80 | Many findings that are alike | One answer may cover all of them, only for reading, markup and odd characters, and only by somebody who states how many there are | Answering 4,000 times the same makes people stop reading | low |
