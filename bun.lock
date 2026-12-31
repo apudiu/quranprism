@@ -115,9 +115,11 @@
       "version": "0.0.0",
       "devDependencies": {
         "@qp/ui": "workspace:*",
+        "@types/bun": "catalog:",
         "fast-check": "catalog:",
         "oxlint": "catalog:",
         "oxlint-tsgolint": "catalog:",
+        "playwright-core": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",
       },

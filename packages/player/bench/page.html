@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <title>Player bench</title>
+    <style>
+      body { font: 18px/1.4 system-ui; margin: 1rem; max-width: 40rem; }
+      button, select { font: inherit; min-height: 3rem; margin: 0.2rem 0; padding: 0 1rem; }
+      #now { font-size: 1.6rem; min-height: 5rem; }
+      pre { font-size: 0.75rem; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="now">loading</div>
+    <button id="play">Play</button>
+    <button id="pause">Pause</button>
+    <button id="previous">Previous</button>
+    <button id="next">Next</button>
+    <p>
+      <select id="setup"></select>
+    </p>
+    <p id="about"></p>
+    <button id="clear">Clear the list</button>
+    <pre id="lines"></pre>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>
