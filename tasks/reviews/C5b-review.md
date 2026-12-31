@@ -51,11 +51,15 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 - A permission that holds only for the newest text (S15) is satisfied by an older text with the same **words**. If only a footnote changed, the older note goes on being shown. That is the contract by its letter (`text_is_latest`, older than this slice), but for a publisher who forbids old texts it may be the wrong side. S87 already counts notes as words for a voice that reads them, and `text_is_latest` does not. For the coordinator to settle.
 - The migration back (`Down`) takes everything away in an order that works, by reading. Not run.
 
+## 10. Faults (going on)
+
+One at a time in the functions of the running test database, with a passing control run before. So far 14 put in, 14 noticed: in `offer_of_reciter` (9), `uses_to_cover` (4) and `offer_of_surah` (1). The control run after them and the rest are not done yet.
+
 ## Stopped here, and what is still unchecked
 
 The computer was needed for something else. **Nothing below was seen, only planned; worst risk first.**
 
-1. **Point 10, faults on purpose: none was put in yet.** So there is no word of mine on which of them the tests notice. Plan: replace the functions in the running test database (`pg_get_functiondef`), one at a time, control run before and after; first `offer_of_reciter`, `offer_of_surah`, `uses_to_cover`, `blocked_in_on`, `surah_stands`, `keep_audio_check`, `audio_findings`, then `EndOffers`, `EndOffersInCountries`. A control run of nine tests of the slice without a fault passed (47 s).
+1. **The rest of point 10.** Plan: replace the functions in the running test database (`pg_get_functiondef`), one at a time, control run before and after; first `offer_of_reciter`, `offer_of_surah`, `uses_to_cover`, `blocked_in_on`, `surah_stands`, `keep_audio_check`, `audio_findings`, then `EndOffers`, `EndOffersInCountries`. A control run of nine tests of the slice without a fault passed (47 s).
 2. **Point 9, speed: not measured.** A catalog of 200 Reciters was filled, and the measurement was ended before its first number. One sign to follow: what ends within 60 days was slow over 1,400 voices with many permissions (four questions took most of five minutes, with JIT on, beside other tests, at low priority). That says nothing yet about 200 voices.
 3. 403 on the staff routes; the migration back; the full integration run.
 
