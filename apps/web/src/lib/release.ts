@@ -28,7 +28,7 @@ export async function partBroke(error: unknown): Promise<void> {
     tried?.path === location.pathname &&
     Date.now() - tried.at < LONGEST_TRY_MS;
   tried = undefined;
-  if (!isStillGone || isPlaying()) return;
+  if (!isStillGone) return;
   const isThere = await fetch("/", { cache: "no-store" }).then(
     (page) => page.ok,
     () => false,

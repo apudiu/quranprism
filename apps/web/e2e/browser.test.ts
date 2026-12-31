@@ -282,6 +282,25 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await close();
   }, 30_000);
 
+  test("a language that did not come is there after trying again, with the focus on it", async () => {
+    const { page, close } = await visit(browser, is);
+    let isGone = true;
+    await page.route(/\/assets\/messages\.fr-/, (route) =>
+      isGone ? route.fulfill({ status: 404 }) : route.continue(),
+    );
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    await press(page, 'footer a[hreflang="fr"]');
+    const again = page.getByRole("button", { name: "Try again" });
+    await again.waitFor();
+    expect(page.url()).toEndWith("/en");
+    isGone = false;
+    await again.click();
+    await page.waitForURL("**/fr");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("hreflang"))).toBe("fr");
+    await close();
+  }, 30_000);
+
   test("every page follows its language, with what stands behind its address (LOC-5)", async () => {
     const { page, close } = await visit(browser, is);
     for (const path of ["/search?q=2#there", "/search", "/nothing", ""]) {

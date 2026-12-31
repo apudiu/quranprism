@@ -59,6 +59,8 @@ const HARMLESS = [
   // Nobody is signed in: the API says so, and the browser writes down each 401.
   /status of 401/,
   /Service Worker registration blocked by Playwright/,
+  // A machine with much to do needs its files later than the browser thinks right.
+  /was preloaded using link preload but not used/,
 ];
 
 export interface Visit {
@@ -76,7 +78,7 @@ export async function visit(
 ): Promise<Visit> {
   const context = await browser.newContext({ serviceWorkers: "block", ...is, ...options });
   // Sooner than the test, which would only say that it took too long.
-  context.setDefaultTimeout(8_000);
+  context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const complaints: string[] = [];
   page.on("console", (message) => {

@@ -35,3 +35,21 @@ hydration; both were seen in the browsers only.
 
 **For the next slice**: `apps/web/AGENTS.md`, "The web app". C7 replaces the inside of `src/lib/surahs.ts` and deletes `src/server/stand-in`. The player goes into `components/player/PlayerPlace.tsx`.
 The hosts for sound go into `MEDIA_ORIGINS`. The `.env.stg` and `.env.live` files hold `REPLACE_ME` for `API_ORIGIN` and `MEDIA_ORIGINS`.
+
+## Second round, after the review (`F-web-review.md`)
+
+All findings are put right. What the next slice has to know:
+
+- **Back** finds its place in Chrome and WebKit, also on a slow line and after a change of language (`lib/place.ts`, `PageBoundary`). A page takes the place of the last one at once when it is there; the skeleton comes after 120 ms.
+- **Chinese** (`S56`): a device with a Chinese font loads none of ours. One without gets five slices with the most used letters, 281 kB, whatever the page says; rarer letters come from the device or stay a box. Before it was 6.5 MB.
+- **Weight**: `/en` loads 113.4 kB in Chrome and 114.1 kB in WebKit until somebody touches it, HTML included, without fonts (149.8 before). The test measures it in both. Two fonts for the Latin and the Arabic names come on top, 73 kB.
+- **Menus** come with the first pointer, key or focus, and so does the service worker. The worker then fetches the scripts of its release one after the other (not for whoever saves data).
+- **"Try again"** asks for the missing script alone. When that is gone for good the page is loaded anew, but never while something plays. For that the player calls `soundIsOn(() => …)` of `lib/playing.ts`.
+- **`packages/app`** holds the hooks and the menu for both apps, and the stand-in API for their tests (`@qp/app/testing`).
+- **Colours** (`W10`): the bar at the top and the place of the player stand on `cover` with a line of gold. The bar of the browser has the colour of the cover by day and by night.
+- `favicon.ico` was damaged since it was added and is drawn anew with the others (`apps/web/tools/icons.ts`).
+- The pages ask no API yet. A second build whose pages do (`--mode asks-the-api`) stands in for the tests of failed pages, until C7.
+
+**Settled:** an account without a chosen language has `en` from the API, so the page to sign up has to send `ui_language`.
+
+**Not checked**: a real iPhone, a screen reader, a real CDN, a page brought back from the browser's memory.
