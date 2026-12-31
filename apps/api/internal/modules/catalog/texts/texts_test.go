@@ -609,6 +609,10 @@ func TestBuilding(t *testing.T) {
 	set(2, 27, long+"[2]", "[2] balo")
 	set(2, 28, long+"[2]", "[2] balo")
 	set(3, 8, "*", "")
+	set(3, 100, long+" ", "")
+	set(3, 101, " "+long, "") // the one that is taken, in the middle
+	set(3, 102, long+"  ", "")
+	set(4, 5, "Balo (zumi) fe tar.", "")
 	set(74, 40, "40-42. "+long, "")
 	set(74, 41, "*", "")
 	set(74, 42, "*", "")
@@ -623,6 +627,10 @@ func TestBuilding(t *testing.T) {
 		switch a := &answers[i]; {
 		case a.Kind == FindJoined && a.Surah == 2:
 			a.Answer.Passages = []JoinedPassage{{From: 27, To: 28}} // of three that look alike, two are one
+		case a.Kind == FindJoined && a.Surah == 3 && a.From == 100:
+			a.Answer.Passages = []JoinedPassage{{From: 100, To: 102, TextOf: 101}}
+		case a.Kind == FindRound:
+			a.Answer = FindingAnswer{Answer: AnswerAdded}
 		case a.Kind == FindJoined && a.Surah == 94:
 			a.Answer = FindingAnswer{Answer: AnswerSeparate}
 		}
@@ -635,7 +643,7 @@ func TestBuilding(t *testing.T) {
 	for _, s := range segments {
 		at[fmt.Sprintf("%d:%d-%d", s.Surah, s.From, s.To)] = s
 	}
-	if len(segments) != 6236-1-1-2 {
+	if len(segments) != 6236-1-1-2-2 {
 		t.Errorf("%d segments", len(segments))
 	}
 	for name, text := range map[string]string{
@@ -647,6 +655,12 @@ func TestBuilding(t *testing.T) {
 	}
 	if s := at["2:27-28"]; s.NotesRaw != "[2] balo" || s.Notes[0].Marker != "2" {
 		t.Errorf("the notes of 2:27: %+v", s)
+	}
+	if s := at["3:100-102"]; s.Raw != " "+long {
+		t.Errorf("the text of 3:101 for three: %q", s.Raw)
+	}
+	if s := at["4:5-5"]; len(s.Runs) != 3 || s.Runs[1] != (TextRun{KindAdded, "(zumi)"}) {
+		t.Errorf("round brackets that are added words: %+v", s.Runs)
 	}
 	// Every text of the file is in a segment to the last byte, but for signs and copies.
 	for _, r := range rows {
@@ -733,6 +747,14 @@ func TestVerifyNoticesEveryChange(t *testing.T) {
 		s.Runs = slices.Clone(good.Runs)
 		if change(&s); len(Verify(s)) == 0 {
 			t.Errorf("%s can be changed", name)
+		}
+	}
+	if rawFingerprint("Balo", "zumi") == rawFingerprint("Balozumi", "") {
+		t.Error("a word can move from the text to the notes")
+	}
+	for _, runs := range [][]TextRun{{{KindText, "Balo"}}, {{KindText, "Balo zumi fe"}}, {{KindText, "Balo "}, {KindText, ""}, {KindText, "zumi"}}, {{KindText, "zumi"}, {KindText, "Balo "}}, nil} {
+		if _, err := NewSegment(Key{2, 5}, 5, "Balo zumi", "", runs, nil); err == nil {
+			t.Errorf("%v are taken for the pieces of \"Balo zumi\"", runs)
 		}
 	}
 	// What changes a segment as a whole, sums and all, changes the sum over the version.
