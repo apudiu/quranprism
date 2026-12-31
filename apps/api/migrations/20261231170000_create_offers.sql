@@ -240,18 +240,20 @@ $$;
 -- All countries in which it is blocked. Those that the same blocks and the same records name
 -- have the same answer, so one of them speaks for all.
 CREATE FUNCTION blocked_countries(p_reciter UUID, p_day DATE) RETURNS TEXT[] LANGUAGE sql STABLE PARALLEL SAFE AS $$
-    WITH alike AS MATERIALIZED (
+    WITH named AS (
+        SELECT x.country, x.id
+        FROM reciters r
+        LEFT JOIN editions e ON e.id = r.edition_id
+        CROSS JOIN LATERAL (
+            SELECT b.country, b.id FROM country_blocks b WHERE b.reciter_id = r.id OR b.edition_id = r.edition_id OR b.source_id IN (r.source_id, e.source_id)
+            UNION ALL SELECT unnest(p.countries), p.id FROM permission_records p WHERE p.source_id IN (r.source_id, e.source_id)
+        ) x
+        WHERE r.id = p_reciter
+    ), alike AS MATERIALIZED (
         SELECT array_agg(n.country) AS countries, MIN(n.country) AS one
         FROM (
-            SELECT c.country, ARRAY (
-                SELECT b.id FROM country_blocks b
-                WHERE b.country = c.country AND (b.reciter_id = r.id OR b.edition_id = r.edition_id OR b.source_id IN (r.source_id, e.source_id))
-                UNION ALL SELECT p.id FROM permission_records p WHERE p.source_id IN (r.source_id, e.source_id) AND c.country = ANY (p.countries)
-                ORDER BY 1) AS named_by
-            FROM reciters r
-            LEFT JOIN editions e ON e.id = r.edition_id
-            CROSS JOIN unnest(country_codes()) c (country)
-            WHERE r.id = p_reciter
+            SELECT c.country, array_agg(m.id ORDER BY m.id) AS named_by
+            FROM unnest(country_codes()) c (country) LEFT JOIN named m ON m.country = c.country GROUP BY c.country
         ) n
         GROUP BY n.named_by
     )

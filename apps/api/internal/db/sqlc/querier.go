@@ -323,7 +323,9 @@ type Querier interface {
 	ListOfferEndings(ctx context.Context, arg ListOfferEndingsParams) ([]OfferEnding, error)
 	// What will stop being offered (ADM-16), if nobody does anything.
 	// Asks the rule for the day after each day on which some permission ends, and says what is
-	// gone then that is offered today. The first such day of each Reciter counts.
+	// gone then that is offered today. The first such day of each Reciter counts. The rule knows a
+	// day only by the permissions, so between two turns of its own ones, all days have the same
+	// answer for a Reciter, and only the first of them is asked for.
 	ListOffersEndingSoon(ctx context.Context, withinDays int32) ([]ListOffersEndingSoonRow, error)
 	ListOpenListeningChecks(ctx context.Context, reciterID uuid.UUID) ([]ListOpenListeningChecksRow, error)
 	// As WasStaff, but for whoever is still there beside this one.

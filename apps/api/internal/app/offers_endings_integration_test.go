@@ -6,15 +6,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.uber.org/fx"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/recitation"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
@@ -235,5 +239,93 @@ func TestWhatWillStopBeingOffered(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
+	}
+}
+
+// endingByAskingEachDay is ListOffersEndingSoon without anything that spares time: it asks the
+// whole rule, for each Reciter on each day on which any permission ends.
+const endingByAskingEachDay = `WITH days AS MATERIALIZED (
+    SELECT DISTINCT e.last_day FROM permission_ending e WHERE e.last_day <= catalog_today() + 60
+), today AS MATERIALIZED (
+    SELECT o.reciter_id, array_agg(o.surah_id) AS surahs, blocked_countries(o.reciter_id, catalog_today()) AS blocked FROM offered_recitation o GROUP BY o.reciter_id
+), later AS (
+    SELECT t.reciter_id, d.last_day, a.missing, t.blocked,
+        CASE WHEN a.missing <> '{}' THEN t.surahs ELSE ARRAY (SELECT rs.surah_id FROM reciter_surahs rs
+            CROSS JOIN LATERAL offer_of_surah(rs.reciter_id, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b (missing)
+            WHERE rs.reciter_id = t.reciter_id AND rs.surah_id = ANY (t.surahs) AND b.missing <> '{}') END AS ending
+    FROM today t CROSS JOIN days d JOIN reciters r ON r.id = t.reciter_id
+    CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, d.last_day + 1) a (missing, only_latest, selectable, is_demo)
+), found AS (
+    SELECT l.reciter_id, l.last_day, l.ending, CASE WHEN l.missing <> '{}' THEN l.missing WHEN l.ending <> '{}' THEN ARRAY ['text.latest'] ELSE '{}' END AS missing,
+        CASE WHEN l.missing <> '{}' THEN '{}' ELSE ARRAY (SELECT unnest(blocked_countries(l.reciter_id, l.last_day + 1)) EXCEPT SELECT unnest(l.blocked) ORDER BY 1) END AS countries
+    FROM later l
+)
+SELECT DISTINCT ON (f.last_day, r.name, r.slug) r.id AS reciter_id, r.slug, r.name, f.last_day::DATE AS last_day, (f.last_day - catalog_today())::INTEGER AS days_left,
+    ARRAY (SELECT unnest(f.ending) ORDER BY 1)::SMALLINT[] AS surahs, f.missing::TEXT[] AS missing, f.countries::TEXT[] AS countries
+FROM found f JOIN reciters r ON r.id = f.reciter_id
+WHERE (f.ending <> '{}' OR f.countries <> '{}')
+  AND NOT EXISTS (SELECT FROM found g WHERE g.reciter_id = f.reciter_id AND g.last_day < f.last_day AND g.ending @> f.ending AND g.countries @> f.countries)
+ORDER BY f.last_day, r.name NULLS LAST, r.slug`
+
+// What is spared may change nothing. Random catalogs with ends, beginnings and followers on
+// many days, in both modes.
+func TestWhatWillStopIsTheSameAsAskingEachDay(t *testing.T) {
+	a := apptest.Start(t)
+	ingested(t, a)
+	seed := rand.Uint64()
+	r := rand.New(rand.NewPCG(seed, 7))
+	t.Logf("seed %d", seed)
+	ends, later := 0, 0
+	for n := range 12 {
+		w := aWorld(r, n%3 == 0, 60)
+		for i := range w.records {
+			p := &w.records[i]
+			switch r.IntN(6) {
+			case 0, 1:
+				p.until = inDays(r.IntN(66))
+			case 2:
+				p.from, p.until = inDays(r.IntN(40)), ""
+			case 3:
+				begins := r.IntN(30)
+				p.from, p.until = inDays(begins), inDays(begins+r.IntN(40))
+			}
+			if r.IntN(5) == 0 { // another one goes on from there, for as much or for less
+				next := *p
+				next.id, next.follows, next.from, next.until = uuid.New(), p.id, inDays(r.IntN(50)), ""
+				if r.IntN(2) == 0 {
+					next.countries = []string{"DE", "FR"}
+				}
+				if !slices.ContainsFunc(w.records, func(o record) bool { return o.follows == p.id }) {
+					w.records = append(w.records, next)
+				}
+			}
+		}
+		w.put(t, a)
+		got, err := sqlcdb.New(a.Pool).ListOffersEndingSoon(t.Context(), 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := a.Pool.Query(t.Context(), endingByAskingEachDay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlcdb.ListOffersEndingSoonRow])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(got, want, func(x, y sqlcdb.ListOffersEndingSoonRow) bool { return reflect.DeepEqual(x, y) }) {
+			t.Fatalf("seed %d, catalog %d: %d rows, and by asking each day %d\n%v\n\n%v", seed, n, len(got), len(want), got, want)
+		}
+		for _, e := range got {
+			if e.DaysLeft > 2 {
+				later++
+			}
+		}
+		ends += len(got)
+		w.emptied(t, a)
+	}
+	t.Logf("%d ends, %d of them later than in two days", ends, later)
+	if later < 100 {
+		t.Errorf("only %d ends in days to come: this proves little", later)
 	}
 }

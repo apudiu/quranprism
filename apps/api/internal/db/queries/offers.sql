@@ -152,17 +152,37 @@ UPDATE offer_listeners SET told_to = @told_to WHERE name = @name;
 
 -- name: ListOffersEndingSoon :many
 -- Asks the rule for the day after each day on which some permission ends, and says what is
--- gone then that is offered today. The first such day of each Reciter counts.
+-- gone then that is offered today. The first such day of each Reciter counts. The rule knows a
+-- day only by the permissions, so between two turns of its own ones, all days have the same
+-- answer for a Reciter, and only the first of them is asked for.
 WITH days AS MATERIALIZED (
     SELECT DISTINCT e.last_day FROM permission_ending e WHERE e.last_day <= catalog_today() + @within_days::INTEGER
+), turns AS MATERIALIZED (
+    -- From here on another record counts than before. One too many costs time, one too few an end.
+    SELECT DISTINCT r.id AS reciter_id, x.day::DATE AS day
+    FROM reciters r LEFT JOIN editions e ON e.id = r.edition_id
+    JOIN permission_records p ON p.source_id IN (r.source_id, e.source_id) AND p.withdrawn_at IS NULL
+    LEFT JOIN permission_records n ON n.follows_id = p.id
+    CROSS JOIN LATERAL (VALUES (p.valid_from), (p.valid_until + 1), (n.valid_from)) x (day)
+    WHERE x.day > catalog_today()
+      AND (p.whole_source OR EXISTS (SELECT FROM permission_scope s WHERE s.record_id = p.id AND (s.edition_id = r.edition_id OR s.reciter_id = r.id)))
+), asked AS MATERIALIZED (
+    SELECT u.reciter_id, u.day, MIN(d.last_day) AS last_day
+    FROM (SELECT reciter_id, day, LEAD(day) OVER (PARTITION BY reciter_id ORDER BY day) AS next FROM turns) u
+    JOIN days d ON d.last_day + 1 >= u.day AND (u.next IS NULL OR d.last_day + 1 < u.next)
+    GROUP BY u.reciter_id, u.day
 ), today AS MATERIALIZED (
-    SELECT o.reciter_id, array_agg(o.surah_id) AS surahs, blocked_countries(o.reciter_id, catalog_today()) AS blocked FROM offered_recitation o GROUP BY o.reciter_id
-), later AS (
+    SELECT o.reciter_id, array_agg(o.surah_id) AS surahs, blocked_countries(o.reciter_id, catalog_today()) AS blocked
+    FROM offered_recitation o WHERE o.reciter_id IN (SELECT reciter_id FROM asked) GROUP BY o.reciter_id
+), later AS MATERIALIZED (
     SELECT t.reciter_id, d.last_day, a.missing, t.blocked,
-        CASE WHEN a.missing <> '{}' THEN t.surahs ELSE ARRAY (SELECT rs.surah_id FROM reciter_surahs rs
+        -- Of what a Surah needs by itself, only the newest text depends on the day: whether it is
+        -- asked for. Where it is today already, the text of all that is offered is that one.
+        CASE WHEN a.missing <> '{}' THEN t.surahs WHEN NOT a.only_latest OR n.only_latest THEN '{}' ELSE ARRAY (SELECT rs.surah_id FROM reciter_surahs rs
             CROSS JOIN LATERAL offer_of_surah(rs.reciter_id, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b (missing)
             WHERE rs.reciter_id = t.reciter_id AND rs.surah_id = ANY (t.surahs) AND b.missing <> '{}') END AS ending
-    FROM today t CROSS JOIN days d JOIN reciters r ON r.id = t.reciter_id
+    FROM today t JOIN asked d ON d.reciter_id = t.reciter_id JOIN reciters r ON r.id = t.reciter_id
+    CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, catalog_today()) n (missing, only_latest, selectable, is_demo)
     CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, d.last_day + 1) a (missing, only_latest, selectable, is_demo)
 ), found AS (
     SELECT l.reciter_id, l.last_day, l.ending, CASE WHEN l.missing <> '{}' THEN l.missing WHEN l.ending <> '{}' THEN ARRAY ['text.latest'] ELSE '{}' END AS missing,
