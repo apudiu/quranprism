@@ -242,6 +242,20 @@ it("opens the menu of a phone, chooses there, and gives the focus back", async (
   await until(() => expect(document.activeElement?.textContent).toBe("Plus"));
 });
 
+it("shows a reader of Persian no Latin letters, and still finds a Surah by them (S52)", async () => {
+  await openApp("/en/search?q=baqa");
+  await shows("Al-Baqarah");
+  expect(main().textContent).toContain("البقرة");
+  await openApp("/fa/search?q=baqa");
+  await shows("البقرة");
+  const row = document.querySelector("main ol li")!;
+  expect(row.textContent).toBe("۲البقرةگاو");
+  expect(row.querySelector("[lang=ar]")!.textContent).toBe("البقرة");
+  await openApp("/fa");
+  await shows("الناس");
+  expect(document.querySelector("main ol")!.textContent).not.toMatch(/[a-z]/i);
+});
+
 it("searches from the header, by an address that can be sent on", async () => {
   await openApp("/en");
   await title(SURAHS);

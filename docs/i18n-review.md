@@ -25,5 +25,3 @@ Religious words are written as Muslims write them in that language, and the same
 | Ayah | verset | 节 | آیه | আয়াত | |
 | Reciter | récitateur | 诵读者 | قاری | ক্বারী | bn: ক্বারী or কারী? |
 | human voice | voix humaine | 真人诵读 | صدای انسان | মানুষের কণ্ঠ | Does it sound respectful beside the Quran? |
-
-Other questions: fa shows the name of a Surah in Latin letters beside the Arabic one, as `LOC-6` says. Is that of use to somebody who reads Arabic letters?
