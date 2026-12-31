@@ -25,11 +25,12 @@ type Guard struct {
 	perms    PermissionLister
 	rdb      *redis.Client
 	log      *slog.Logger
+	uploads  chan struct{} // a place for each that is running
 }
 
 // NewGuard is the fx constructor.
 func NewGuard(jwtSvc *jwt.Service, accounts AccountChecker, perms PermissionLister, rdb *redis.Client, log *slog.Logger) *Guard {
-	return &Guard{jwt: jwtSvc, accounts: accounts, perms: perms, rdb: rdb, log: log}
+	return &Guard{jwt: jwtSvc, accounts: accounts, perms: perms, rdb: rdb, log: log, uploads: make(chan struct{}, uploadsAtOnce)}
 }
 
 // SignedIn asks for a valid access token and nothing else, without a look into the

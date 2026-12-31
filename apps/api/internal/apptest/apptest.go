@@ -15,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"sync"
@@ -43,7 +44,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/logger"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/media"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
 
 // Fields is a JSON object.
@@ -58,6 +61,9 @@ type App struct {
 	URL  string
 	Pool *pgxpool.Pool
 	Mail *Mailbox
+	// Files is the store with the keys of the API, JobFiles with those of the worker. They
+	// reach one only in a test that calls storagetest.Env before Start.
+	Files, JobFiles *storage.Store
 
 	jobs   []queue.Jobs
 	worker *queue.Client
@@ -105,6 +111,12 @@ var containers = sync.OnceValues(func() (urls [2]string, err error) {
 	_, err = m.Migrate(ctx, rivermigrate.DirectionUp, nil)
 	return urls, err
 })
+
+// platform is what every program here stands on. Mails go into the box, and no NATS is there.
+func (a *App) platform() fx.Option {
+	return fx.Options(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module, media.Module,
+		fx.Provide(func() mailer.Mailer { return a.Mail }))
+}
 
 type jobsIn struct {
 	fx.In
@@ -174,16 +186,28 @@ func Start(t *testing.T) *App {
 	} {
 		t.Setenv(k, v)
 	}
+	if os.Getenv("S3_ENDPOINT") == "" { // nobody listens on port 1
+		for k, v := range map[string]string{
+			"S3_ENDPOINT": "http://127.0.0.1:1", "S3_PRIVATE_BUCKET": "private", "S3_PUBLIC_BUCKET": "public", "S3_PUBLIC_URL": "http://127.0.0.1:1/public",
+			"S3_ACCESS_KEY": "api", "S3_SECRET_KEY": "api", "S3_WORKER_ACCESS_KEY": "worker", "S3_WORKER_SECRET_KEY": "worker",
+		} {
+			t.Setenv(k, v)
+		}
+	}
 	a := &App{t: t, Mail: &Mailbox{}}
 	var handler *chi.Mux
 	var rdb *goredis.Client
-	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
-		fx.Provide(func() mailer.Mailer { return a.Mail }), app.API,
-		fx.Populate(&handler, &a.Pool, &rdb), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
+	program := fx.New(a.platform(), app.API, fx.Populate(&handler, &a.Pool, &rdb, &a.Files))
 	if err := program.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = program.Stop(context.Background()) })
+	// A program of its own, as in reality: what the API may not do fails in the API here too.
+	worker := fx.New(a.platform(), app.Jobs, fx.Populate(&a.JobFiles), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
+	if err := worker.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = worker.Stop(context.Background()) })
 	if err := rdb.FlushAll(t.Context()).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +233,7 @@ func (a *App) Process(options ...fx.Option) (stop func()) {
 		// Cut off, it does not give up being the leader, and the next one would wait 15 seconds.
 		a.Exec(`DELETE FROM river_leader`)
 	}
-	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
-		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains)...)
+	program := fx.New(append(options, a.platform(), app.Jobs)...)
 	if err := program.Start(a.t.Context()); err != nil {
 		a.t.Fatal(err)
 	}
