@@ -97,6 +97,15 @@ func TestPermissionsOfTheAdminOperations(t *testing.T) {
 		"answer-text-finding": "edition:import_text", "answer-alike-text-findings": "edition:import_text",
 		"complete-text-check": "edition:import_text", "refuse-text-version": "edition:import_text",
 		"publish-text-version": "edition:publish", "withdraw-text-version": "edition:publish",
+
+		"list-reciters": "reciter:view", "get-reciter": "reciter:view", "create-reciter": "reciter:create", "update-reciter": "reciter:update",
+		"disable-reciter": "reciter:disable", "enable-reciter": "reciter:disable",
+		"list-voice-confirmations": "reciter:view", "create-voice-confirmation": "source:update", "withdraw-voice-confirmation": "source:update",
+		"get-voice-evidence": "source:update", "upload-raw-take": "source:update",
+		"list-listening-checks": "reciter:view", "create-listening-check": "reciter:update", "withdraw-listening-check": "reciter:update",
+		"list-reciter-surahs": "audio_file:view", "get-reciter-surah": "audio_file:view", "list-audio-files": "audio_file:view",
+		"get-audio-file-address": "audio_file:view", "get-audio-file-cover": "audio_file:view", "list-audio-uploads": "audio_file:view",
+		"upload-audio": "audio_file:upload", "upload-audio-zip": "audio_file:upload",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
