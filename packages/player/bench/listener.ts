@@ -63,8 +63,9 @@ export interface Listener {
   /**
    * What the machine did to the test, if anything. WebKit for Linux plays through GStreamer and
    * PulseAudio, which no phone has. Now and then that breaks down after many quick changes
-   * ("Assertion 'm' failed at pulse/thread-mainloop.c"), and on a busy machine about one file in
-   * 200 comes out silent: with a bare audio element and none of our code just as often.
+   * ("Assertion 'm' failed at pulse/thread-mainloop.c"), and on a busy machine a few files in a
+   * thousand come out silent, with a bare audio element too. A rare silence of our own making
+   * would look the same, so each repeat is printed.
    */
   mishap: () => Promise<string | null>;
   close: () => Promise<void>;
