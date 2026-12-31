@@ -1,0 +1,78 @@
+# Running it
+
+Every command is typed at the root of the repository. `make` alone lists them.
+
+## Two ways, one at a time
+
+- **`make up`**: everything in Docker, with live reload: `air` rebuilds the API, vite the web apps. `make logs` follows them, `make down` stops them and keeps the data.
+- **`make dev`**: PostgreSQL, Redis, NATS and Mailpit in Docker, the API on this machine. Beside it, each in a terminal of its own: `make web`, `make admin`, `make worker`, `make cron`. Without the worker no link for a new password goes out.
+
+Both use the same ports, so end one before you start the other. `make infra` starts only what the programs need.
+
+On this machine, the programs get their addresses from `tools/on-stack.sh`, which asks Docker for the containers of **this** checkout and refuses to run without them.
+Do not start `qp` by hand with an address you remember: port 5432 may be the database of another project, and `make fresh` empties what it is pointed at.
+
+## Ports, and a second clone
+
+Copy `.env.example` to `.env`. It has every port, and `COMPOSE_PROJECT_NAME`, the name of the stack with its containers and data. A second clone needs another name and
+other ports; `make up` refuses to take over the stack of another checkout. When a clone was moved: `docker compose down && tools/on-stack.sh --adopt`.
+
+## Settings
+
+Each app has `.env.dev`, `.env.stg` and `.env.live`; what the API reads is in `internal/platform/config/config.go`. The files are in git and hold **no secrets**: outside
+development they say `REPLACE_ME`, and the real values come from the secrets of Kubernetes. A new setting goes into all three files, never into `docker-compose.yml`, which only sets what
+follows from the ports. PostgreSQL in Docker reads the file of the API, because its user and password stand in `DATABASE_URL` too.
+
+## Database
+
+| Command | What it does |
+|---|---|
+| `make migrate` | applies what is new, also the tables of the job queue. Deletes nothing |
+| `make migrate-status` | says what was applied |
+| `make migrate-down` | takes back the last migration (development only) |
+| `make fresh` | drops every table, migrates, writes the permissions (development only) |
+| `make seed` | writes the catalog of permissions. Safe to repeat, needed after each new permission |
+| `make grant EMAIL=…` | makes an existing account an administrator, with every permission |
+| `make sqlc` | writes the Go code of `internal/db/queries` |
+
+A new migration is a file in `apps/api/migrations`, `YYYYMMDDHHMMSS_what.sql`, with a way up and a way down. The API never migrates when it starts: in Docker and in production it is a step of its own that has to end first.
+
+## The API client
+
+`bun run generate` writes the TypeScript client from `packages/api-client/openapi.json`; needed once after a clone, since the result is not in git. After a change of the API: `make client`, and commit
+`openapi.json`.
+
+## Checks
+
+| Command | What it does |
+|---|---|
+| `make check` | everything that needs no containers: linters, types, tests, builds, and that generated files fit |
+| `make lint-api`, `make test-api`, `make test-web` | one part of it |
+| `make test-integration` | the API against a real PostgreSQL and Redis, in containers that it starts and removes itself |
+| `make format` | lays out all code |
+| `make drift` | only the generated files: queries and API description |
+
+The linter for Go is a program of its own; `make lint-api` says how to get it. The CI runs the same commands (`.github/workflows/ci.yml`).
+
+## Production
+
+Two images. Both take their settings from the environment.
+
+- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:worker`, `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `admin:grant`.
+  Before each new version: `migrate:up`, `migrate:queue`, `seed:run`. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
+- **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
+  the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
+  the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
+
+What has to be right in front of them:
+
+- **https everywhere.** Outside `APP_ENV=development` the refresh cookie is sent over https only.
+- `APP_BASE_URL` is the address of the web app: links in mails point there. `CORS_ORIGINS` names the admin app.
+- `CLIENT_IP_HEADER` is the header with the caller's address (`CF-Connecting-IP`). **The origin then has to refuse everybody but Cloudflare**, or a caller writes that header himself and gets past the limits.
+- `JWT_SECRETS` is a list. To change the secret, put the new one first and take the old one out after 15 minutes.
+
+The manifests for Kubernetes are not written yet (`infra/k8s`).
+
+## Documents as a site
+
+`make docs`, then http://localhost:8000.

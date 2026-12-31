@@ -1,0 +1,12 @@
+{
+  "paths": {
+    "/v1/playlists/preview": { "post": { "operationId": "preview-playlist" } },
+    "/v1/playlists/preview/save": { "post": { "operationId": "save-preview" } },
+    "/v1/preview/playlists": { "post": { "operationId": "create-in-preview" } },
+    "/v1/playlist-preview": { "post": { "operationId": "create-playlist-preview" } },
+    "/v1/files/{id}/verify": {
+      "post": { "operationId": "verify-file" },
+      "put": { "operationId": "replace-check" }
+    }
+  }
+}

@@ -1,67 +1,64 @@
-# apps/api
+# apps/api: rules for the Go module
 
-The Go backend. Single binary with three entrypoints. Not part of the Bun workspace.
+Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra). How to run it: `docs/RUNNING.md`. Why it is built so: ADR 0001 (fx), 0003 (Huma, errors, client).
 
-## Module path
+## Layout
 
-`github.com/apudiu/quranprism/api`.
+- `cmd/qp` · one command per process or job: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `admin:grant`, `openapi`. No business rules.
+- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS). Knows no module; depguard checks it.
+- `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `router`.
+- `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
+- `internal/db/queries/*.sql` is written by hand, `internal/db/sqlc` by `make sqlc`. `migrations/` belongs to goose.
+- `internal/app` puts it together. `internal/apptest` runs it for integration tests.
 
-## Entrypoints
+## A request
 
-Single binary `cmd/qp/` (cobra root). Long-running services + one-shot ops share the same binary, picked by subcommand. Colon-namespaced names (`qp serve:api`, `qp admin:grant`).
+chi middleware (request id, client, log, recover, CORS) → Huma reads and checks the input → the operation's Guard → handler → service → SQL. The handler only translates; rules are in the service.
 
-- `qp serve:api` — HTTP server. Serves the public API consumed by `apps/web/` and `apps/admin/`.
-- `qp serve:worker` — Background job processor. Consumes the River queue.
-- `qp serve:cron` — Periodic scheduler. Enqueues due jobs into River. Uses Postgres advisory locks so only one instance schedules at a time.
-- `qp migrate:up` / `:down` / `:status` — Apply / roll back / list goose migrations (embedded via `go:embed`).
-- `qp migrate:queue` — Apply River's internal migrations.
-- `qp seed:run` — Reconcile the ACL permission catalog into Postgres (same logic that runs on every `serve:*` boot). Idempotent; lets deploy pipelines populate perms without booting a server.
-- `qp admin:grant --email=… [--group=Admin]` — Bootstrap admin: upsert group, link every catalog perm to it, join the user. Calls the seed inline so it's safe on a freshly-migrated DB. Idempotent. Writes one `audit_log` row with `actor_kind='cli'`.
+- **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for every operation that writes, a test checks it), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`.
+- Whether a row belongs to the caller is not the Guard's business: put `user_id` into the `WHERE`, and answer 404.
+- A permission is `resource:action`, listed in `acl/catalog.go` together with the operation that asks for it. Never check the name of a group.
+- **Every change by staff writes the audit log** in the same transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
 
-**Deploy pipeline order (k8s Jobs / CI):** `qp migrate:up` → `qp migrate:queue` → (`qp seed:run` OR run `qp admin:grant` which seeds inline) → start `serve:*` pods. The seed also runs on every `serve:*` boot, so a hot redeploy of an existing cluster picks up new catalog entries automatically.
+## Huma
 
-Adding a new subcommand: drop a `newFooCmd() *cobra.Command` constructor in a new or existing `cmd/qp/<family>.go`, register it in `cmd/qp/main.go`. One-shot commands that don't need the full fx graph load `DATABASE_URL` via the `databaseURL()` helper; long-running services build `fx.New(app.XApp).Run()`.
+- Operation ids are verbs in kebab-case (`list-groups`) and become the names of the client's functions.
+- **A schema has the name of its Go type, without the package.** Two modules with a `Request` stop the program at start: `CreateGroupRequest`, `AuditEntry`.
+- Huma sees embedded structs only when their type is exported (`IDInput`, `pagination.Query`). Pointers mean "may be absent".
+- Unknown fields are refused, and so is a NUL in any text (`middleware.NoNUL`). Put into tags what a client can check itself, and into the service what needs a message or a code of its own.
+- Constructors must not do anything: `qp openapi` builds the graph without a database. Work belongs into fx hooks.
+- After a change of the API: `make openapi`, and commit `packages/api-client/openapi.json`.
 
-## Internal package layout
+## Errors
 
-Internal packages are added under `internal/<domain>/` as the application grows. Standard cross-cutting packages we expect:
+Every error body is a problem with a stable `code`; `detail` may be reworded. Return `httperr.New`, `Invalid` or `InvalidAs` (422 for one field) as sentinels of the module. Anything else becomes a 500 whose cause is only in the log. A 429 comes from `TooManyRequests`, which sends `Retry-After`. Behind the Guard a 401 only says that the session is over: the client then refreshes and asks again. (`invalid_credentials` at sign-in is the one other 401.)
 
-- `internal/config/` — Environment-based configuration loading. Single source of truth for env vars.
-- `internal/db/` — sqlc-generated code. Do not hand-edit files in `internal/db/sqlc/`; regenerate via `make sqlc`.
-- `internal/auth/` — Authentication and session management (defined once we pick the auth model).
-- `internal/jobs/` — River job definitions. One file per job kind.
-- `internal/email/` — SES client wrapper plus email templates.
-- `internal/httpapi/` — HTTP handlers. Wires routes (chi), middleware, request/response types.
-- `internal/admin/` — Admin-only handlers. Same package conventions but scoped under a separate router with auth middleware.
+## SQL
 
-Domain-specific internal packages (recitation, translation, user preferences, subscription, etc.) are added as the product surface is defined in `prd/`.
+- sqlc for every query, in the file of the table's module. Raw pgx only in `platform/db`.
+- Several statements that belong together: `db.InTx`. The service of another module takes part through a method that gets the `*sqlc.Queries` (`users.CreateTx`).
+- "Read, decide, write" needs a lock or one statement that does it all. Whoever changes somebody's sessions or password holds `LockUser` first, before any other row.
+- What must be counted or ended even if the caller has gone away runs on `context.WithoutCancel` (`memory/request-context-ends-on-half-close.md`).
+- Name parameters that appear twice (`sqlc.arg`), and cast what sqlc cannot infer (`memory/sqlc-conventions.md`).
+- `TIMESTAMPTZ` always, explicit `ON DELETE`. Never edit an applied migration. No schema change when a program starts.
 
-## Conventions
+## Personal data
 
-- Error wrapping: `fmt.Errorf("recitation: load surah: %w", err)`. Include enough context that the wrap chain reads as a sentence.
-- Sentinel errors are exported. Example: `var ErrSurahNotFound = errors.New("surah not found")` in the relevant package's `errors.go`.
-- All exported functions that perform I/O take `ctx context.Context` as the first parameter.
-- Logging: use `*slog.Logger` injected via struct field, never `slog.Default()`.
-- Tests: table-driven. Use `t.Run` for subtests. No `testify` mocks; write handwritten test doubles in `_test.go` files. Use `github.com/stretchr/testify/require` for assertions only.
-- Integration tests use a real Postgres via `testcontainers-go`, not a mock.
+Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. Email addresses are masked wherever they stand. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
 
-## Migrations
+## Jobs and messages
 
-- Domain migrations live in `apps/api/migrations/` and are managed by goose.
-- River's internal migrations are managed separately via `rivermigrate.New(...).Migrate()`. They live in River's package, not in our migrations directory.
-- Migrations are forward-only in production. If a deployed migration was wrong, write a new one to correct it.
+**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. (`auth.send_link` holds an address, because the request must not look it up; it deletes its job.) A module gives its workers to the fx group `jobs`. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again, and never where the answer must not tell whether an address is known.
 
-## Job queue patterns
+## A new module
 
-- Every job worker implements `river.Worker[ArgsType]`. Args are the only input.
-- Side-effecting state lives in struct fields injected at worker construction.
-- Idempotency: assume any job may run more than once.
-- Long-running jobs check `ctx.Done()` periodically and return cleanly on cancellation.
+1. Migration (`YYYYMMDDHHMMSS_what.sql`, with Down), queries, `make sqlc`.
+2. `internal/modules/<name>` as in `audit` (small) or `auth`. `module.go` provides the handler in the group `routes`.
+3. One line in `Domains` in `internal/app/module.go`. The handler gives its operations full paths under `/v1`.
+4. Tests, `make openapi`.
 
-## Adding a new HTTP endpoint
+A module may use another one's `Service`, never its queries' results as its API. fx reports a cycle at start; break it with a small interface where it is needed (`middleware.AccountChecker`).
 
-1. Define request/response types in `internal/httpapi/types.go`.
-2. Write the handler in `internal/httpapi/<area>.go`.
-3. Register the route in `internal/httpapi/router.go`.
-4. Add a table-driven test in `internal/httpapi/<area>_test.go`.
-5. If the endpoint requires a new DB query, add SQL to `internal/db/queries/` and regenerate sqlc: `make sqlc`.
+## Tests
+
+Table-driven, doubles by hand. Against the real thing with `//go:build integration` and `apptest.Start(t)`: `SignUp`, `Grant`, `Send`, `Refused`, `Mail.Token`. Test what happens twice and at once, and with somebody else's data. Break the rule once and see that the test notices. `make test-api`, `make test-integration`, `make lint-api`.

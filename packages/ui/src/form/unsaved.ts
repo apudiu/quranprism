@@ -4,7 +4,7 @@ let accountIsLeaving = false;
 
 /**
  * When a session ends the page is replaced at once, and what was typed goes with
- * it (ADR 0013). The browser must not offer to stay: the page is hidden by then,
+ * it. The browser must not offer to stay: the page is hidden by then,
  * and the next person may be the one who is asked.
  */
 export function dropUnsaved(leaving: boolean): void {

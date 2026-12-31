@@ -56,6 +56,7 @@ func NewRouter(in routerIn) *chi.Mux {
 	r.Use(httpmw.Logger(in.Log))
 	r.Use(httpmw.Recoverer(in.Log))
 	r.Use(httpmw.CORS(in.Cfg.Origins()))
+	r.Use(httpmw.NoNUL(in.Log))
 
 	problem := func(status int, code, message string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +85,7 @@ func newAPI(r chi.Router, in routerIn) huma.API {
 	}
 	cfg.Transformers = append(cfg.Transformers, func(ctx huma.Context, _ string, v any) (any, error) {
 		if p, ok := v.(*httperr.Problem); ok {
-			p.Finish(ctx.Context(), in.Log.With("operation", ctx.Operation().OperationID), chimiddleware.GetReqID(ctx.Context()))
+			p.Finish(ctx.Context(), in.Log.With("operation", ctx.Operation().OperationID), chimiddleware.GetReqID(ctx.Context()), ctx.SetHeader)
 		}
 		return v, nil
 	})

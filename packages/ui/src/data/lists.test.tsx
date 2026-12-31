@@ -19,8 +19,8 @@ const wait = async (ms = 20): Promise<void> => {
   await new Promise((done) => setTimeout(done, ms));
 };
 const OPTIONS = [
-  { value: "s", label: "Sales" },
-  { value: "f", label: "Finance" },
+  { value: "s", label: "French" },
+  { value: "f", label: "Persian" },
 ];
 
 function bar(first: Record<string, string | undefined> = {}, more: Filter[] = []) {
@@ -37,16 +37,22 @@ function bar(first: Record<string, string | undefined> = {}, more: Filter[] = []
   const shown = show(() => (
     <DataProvider text={dataWords}>
       <FilterBar
-        label="Find employees"
+        label="Find reciters"
         search={{ label: "Name or code", value: text(), onSearch }}
         filters={[
-          { id: "team", label: "Team", any: "All teams", options: OPTIONS, value: set().team },
           {
-            id: "office",
-            label: "Office",
-            any: "All offices",
+            id: "language",
+            label: "Language",
+            any: "All languages",
             options: OPTIONS,
-            value: set().office,
+            value: set().language,
+          },
+          {
+            id: "source",
+            label: "Source",
+            any: "All sources",
+            options: OPTIONS,
+            value: set().source,
           },
           ...more,
         ]}
@@ -106,48 +112,48 @@ it("does not take away what is typed on while the page answers, and takes anothe
 });
 
 it("shows what the page says is set, also after something was chosen", async () => {
-  const b = bar({ team: "s" });
+  const b = bar({ language: "s" });
   await wait();
-  expect(b.select("Team").value).toBe("s");
-  expect(b.chips()).toEqual(["Team: Sales"]);
-  choose(b.select("Office"), "f");
-  expect(b.onFilter).toHaveBeenLastCalledWith("office", "f");
+  expect(b.select("Language").value).toBe("s");
+  expect(b.chips()).toEqual(["Language: French"]);
+  choose(b.select("Source"), "f");
+  expect(b.onFilter).toHaveBeenLastCalledWith("source", "f");
   await wait();
-  expect(b.chips()).toEqual(["Team: Sales", "Office: Finance"]);
-  b.setSet({ team: "f" });
+  expect(b.chips()).toEqual(["Language: French", "Source: Persian"]);
+  b.setSet({ language: "f" });
   await wait();
-  expect([b.select("Team").value, b.select("Office").value]).toEqual(["f", ""]);
-  choose(b.select("Team"), "");
-  expect(b.onFilter).toHaveBeenLastCalledWith("team", undefined);
+  expect([b.select("Language").value, b.select("Source").value]).toEqual(["f", ""]);
+  choose(b.select("Language"), "");
+  expect(b.onFilter).toHaveBeenLastCalledWith("language", undefined);
   await wait();
-  b.setSet({ team: "s", office: "s" });
+  b.setSet({ language: "s", source: "s" });
   await wait();
-  expect([b.select("Team").value, b.select("Office").value]).toEqual(["s", "s"]);
+  expect([b.select("Language").value, b.select("Source").value]).toEqual(["s", "s"]);
 });
 
 it("shows and takes away a filter that is not offered, or no longer", async () => {
-  const b = bar({ team: "old" }, [
-    { id: "manager", label: "Manager", value: "p1", valueLabel: "Rina Akter" },
+  const b = bar({ language: "old" }, [
+    { id: "narrator", label: "Narrator", value: "p1", valueLabel: "Rina Akter" },
   ]);
   await wait();
-  expect(b.select("Team").value).toBe("old");
-  expect(b.chips()).toEqual(["Team", "Manager: Rina Akter"]);
+  expect(b.select("Language").value).toBe("old");
+  expect(b.chips()).toEqual(["Language", "Narrator: Rina Akter"]);
   expect([...b.root.querySelectorAll("select")].map((s) => s.getAttribute("aria-label"))).toEqual([
-    "Team",
-    "Office",
+    "Language",
+    "Source",
   ]);
-  b.named("button", "Remove Manager: Rina Akter").click();
-  expect(b.onFilter).toHaveBeenCalledWith("manager", undefined);
+  b.named("button", "Remove Narrator: Rina Akter").click();
+  expect(b.onFilter).toHaveBeenCalledWith("narrator", undefined);
 });
 
 it("leaves the focus with the next chip, and at the start after the last", async () => {
-  const b = bar({ team: "s", office: "f" });
+  const b = bar({ language: "s", source: "f" });
   await wait();
-  const chip = b.named("button", "Remove Team: Sales");
+  const chip = b.named("button", "Remove Language: French");
   chip.focus();
   chip.click();
   await wait();
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Office: Finance");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Source: Persian");
   const all = b.named("button", "Clear all");
   all.focus();
   all.click();
@@ -157,15 +163,15 @@ it("leaves the focus with the next chip, and at the start after the last", async
 });
 
 it("has the filters behind a button on the phone", async () => {
-  const b = bar({ team: "s" });
+  const b = bar({ language: "s" });
   await wait();
   b.named("button", "Filters (1)").click();
   await until(() => expect(document.querySelector("[role=dialog] select")).toBeTruthy());
   const select = document.querySelector<HTMLSelectElement>("[role=dialog] select")!;
-  expect(select.labels[0]!.textContent).toBe("Team");
+  expect(select.labels[0]!.textContent).toBe("Language");
   choose(select, "f");
   await wait();
-  expect(b.chips()).toEqual(["Team: Finance"]);
+  expect(b.chips()).toEqual(["Language: Persian"]);
   expect(select.isConnected).toBe(true);
   b.named("button", "Show the list").click();
   await until(() => expect(document.querySelector("[role=dialog]")).toBeNull());
@@ -178,9 +184,9 @@ it("lists what changed, from what to what", async () => {
         label="Changes"
         beforeLabel="Version 1"
         changes={[
-          { id: "a", label: "Team", before: "Sales", after: "Finance" },
-          { id: "b", label: "Manager", before: null, after: "" },
-          { id: "c", label: "Pay", before: () => <i>1.00</i>, after: () => <i>−2.00</i> },
+          { id: "a", label: "Language", before: "French", after: "Persian" },
+          { id: "b", label: "Narrator", before: null, after: "" },
+          { id: "c", label: "Plays", before: () => <i>1.00</i>, after: () => <i>−2.00</i> },
           { id: "d", label: "Account", isHidden: true, before: "123", after: "456" },
         ]}
       />
@@ -191,9 +197,9 @@ it("lists what changed, from what to what", async () => {
   );
   expect(cells).toEqual([
     ["Field", "Version 1", "After"],
-    ["Team", "Sales", "Finance"],
-    ["Manager", "Nothing", "Nothing"],
-    ["Pay", "1.00", "−2.00"],
+    ["Language", "French", "Persian"],
+    ["Narrator", "Nothing", "Nothing"],
+    ["Plays", "1.00", "−2.00"],
     ["Account", "Changed"],
   ]);
   expect(root.textContent).not.toContain("123");
@@ -215,7 +221,7 @@ function bulk(picked?: string[]) {
   const shown = show(() => (
     <DataProvider text={dataWords}>
       <h1 tabindex="-1">People</h1>
-      <button>Approve</button>
+      <button>Publish</button>
       <BulkResult items={answer()} onClose={onClose} onRetry={onRetry} picked={keys()} />
       <Toaster />
     </DataProvider>
@@ -226,7 +232,7 @@ function bulk(picked?: string[]) {
 it("tells of those that were refused, first and with the reason, and tries them again", async () => {
   const b = bulk();
   const answer = items("done", "unknown", "refused", "unchanged", "refused");
-  b.named("button", "Approve").focus();
+  b.named("button", "Publish").focus();
   b.setAnswer(answer);
   await until(() =>
     expect(b.$("[role=alert]").textContent).toBe(
@@ -248,7 +254,7 @@ it("tells of those that were refused, first and with the reason, and tries them 
   close.focus();
   close.click();
   await until(() => expect(b.root.querySelector("section")).toBeNull());
-  expect(document.activeElement).toBe(b.named("button", "Approve"));
+  expect(document.activeElement).toBe(b.named("button", "Publish"));
 });
 
 it("comes into view with the focus, once the box that asked is gone", async () => {
@@ -257,12 +263,12 @@ it("comes into view with the focus, once the box that asked is gone", async () =
   box.setAttribute("role", "alertdialog");
   document.body.append(box);
   const seen = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
-  b.named("button", "Approve").focus();
+  b.named("button", "Publish").focus();
   b.setAnswer(items("done", "refused"));
   await until(() => expect(b.$("[role=alert]")).toBeTruthy());
   await wait(60);
   expect(seen).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(b.named("button", "Approve"));
+  expect(document.activeElement).toBe(b.named("button", "Publish"));
   box.remove();
   await until(() => expect(document.activeElement).toBe(b.$("[role=alert]")));
   expect(seen.mock.contexts).toEqual([b.$("[role=alert]")]);
@@ -365,7 +371,7 @@ it("asks for a Bangla letter in the one way the API compares", async () => {
 });
 
 it("clears a text, too, that was not searched yet", async () => {
-  const b = bar({ team: "s" });
+  const b = bar({ language: "s" });
   await wait();
   type(b.input(), "rina");
   b.named("button", "Clear all").click();

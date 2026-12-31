@@ -59,7 +59,7 @@ export function SelectionBar(props: {
       {/* A fieldset turns off every button in it, whatever the page puts there. */}
       <fieldset
         disabled={props.isOff}
-        class={["ml-auto flex min-w-0 flex-wrap gap-2", { hidden: !isShown() }]}
+        class={["ms-auto flex min-w-0 flex-wrap gap-2", { hidden: !isShown() }]}
       >
         {props.children}
       </fieldset>

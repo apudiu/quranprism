@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
 	"net/http"
 	"time"
@@ -18,29 +20,43 @@ import (
 // Guard says who may call an operation. Each method returns the operation with the
 // checks and the matching entry in the OpenAPI document, so that the two cannot differ.
 type Guard struct {
-	jwt   *jwt.Service
-	users EmailVerifier
-	perms PermissionLister
-	rdb   *redis.Client
-	log   *slog.Logger
+	jwt      *jwt.Service
+	accounts AccountChecker
+	perms    PermissionLister
+	rdb      *redis.Client
+	log      *slog.Logger
 }
 
 // NewGuard is the fx constructor.
-func NewGuard(jwtSvc *jwt.Service, users EmailVerifier, perms PermissionLister, rdb *redis.Client, log *slog.Logger) *Guard {
-	return &Guard{jwt: jwtSvc, users: users, perms: perms, rdb: rdb, log: log}
+func NewGuard(jwtSvc *jwt.Service, accounts AccountChecker, perms PermissionLister, rdb *redis.Client, log *slog.Logger) *Guard {
+	return &Guard{jwt: jwtSvc, accounts: accounts, perms: perms, rdb: rdb, log: log}
 }
 
-// SignedIn asks for a valid access token.
+// SignedIn asks for a valid access token and nothing else, without a look into the
+// database. It is for reading only: after an account was disabled it lets the last token
+// through until that ends, at most 15 minutes later.
 func (g *Guard) SignedIn(op huma.Operation) huma.Operation {
 	return secured(op, AuthRequired(g.jwt, g.log))
 }
 
-// Permission asks for a signed-in user with a verified address and this permission.
+// Active asks for a signed-in user whose account is not disabled (ACC-7). Every operation
+// that writes needs at least this. It suits what an unconfirmed account may do too.
+func (g *Guard) Active(op huma.Operation) huma.Operation {
+	return secured(op, AuthRequired(g.jwt, g.log), accountRequired(g.accounts.CheckEnabled, g.log))
+}
+
+// Verified also asks for a confirmed address. Everything that saves or shares something
+// needs it (ACC-2).
+func (g *Guard) Verified(op huma.Operation) huma.Operation {
+	return secured(op, AuthRequired(g.jwt, g.log), accountRequired(g.accounts.CheckAccount, g.log))
+}
+
+// Permission asks for what Verified asks for, and this permission.
 func (g *Guard) Permission(name string, op huma.Operation) huma.Operation {
 	op.Description = "Needs the permission `" + name + "`."
 	return secured(op,
 		AuthRequired(g.jwt, g.log),
-		EmailVerifiedRequired(g.users, g.log),
+		accountRequired(g.accounts.CheckAccount, g.log),
 		RequirePermission(g.perms, g.log, name),
 	)
 }
@@ -49,6 +65,13 @@ func (g *Guard) Permission(name string, op huma.Operation) huma.Operation {
 func (g *Guard) Limited(scope string, limit int, window time.Duration, op huma.Operation) huma.Operation {
 	op.Middlewares = append(op.Middlewares, inHuma(RateLimit(g.rdb, g.log, scope, limit, window, IPKeyFunc)))
 	return op
+}
+
+// Allow is Limited for something other than the address that a request comes from, such as
+// an email address in its body. Redis gets the text only as a hash.
+func (g *Guard) Allow(ctx context.Context, scope, text string, limit int, window time.Duration) error {
+	sum := sha256.Sum256([]byte(text))
+	return take(ctx, g.rdb, g.log, scope, hex.EncodeToString(sum[:]), limit, window)
 }
 
 func secured(op huma.Operation, checks ...func(http.Handler) http.Handler) huma.Operation {
@@ -70,7 +93,7 @@ func inHuma(mw func(http.Handler) http.Handler) func(huma.Context, func(huma.Con
 	}
 }
 
-// UserID is the id of the caller. Only for operations behind SignedIn or Permission.
+// UserID is the id of the caller. Only for operations behind a check of the Guard.
 func UserID(ctx context.Context) (uuid.UUID, error) {
 	id, err := uuid.Parse(MustIdentity(ctx).UserID)
 	if err != nil {

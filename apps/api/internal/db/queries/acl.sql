@@ -55,10 +55,12 @@ WHERE gu.user_id = $1
 ORDER BY g.name;
 
 -- name: ListPermissionsForUser :many
+-- A disabled account has none, from the next request on (ACC-7).
 SELECT DISTINCT p.*
 FROM permissions p
 JOIN group_permission gp ON gp.permission_id = p.id
 JOIN group_user       gu ON gu.group_id      = gp.group_id
+JOIN users            u  ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
 WHERE gu.user_id = $1
 ORDER BY p.name;
 
@@ -110,13 +112,21 @@ JOIN group_user gu ON gu.user_id = u.id
 WHERE gu.group_id = $1 AND u.deleted_at IS NULL
 ORDER BY u.email;
 
--- name: CountUsersWithPermission :one
--- Distinct users currently holding the named permission via any group.
+-- name: LockLastAdminCheck :exec
+-- Two changes at once would each count the other's admin as the one who remains. The counts
+-- below take only accounts that can use the permission: confirmed and not disabled.
+SELECT pg_advisory_xact_lock(hashtextextended('last_admin', 0));
+
+-- name: CountUsersWithPermissionExcludingUser :one
+-- Who else holds the permission. Used before a user is disabled.
 SELECT COUNT(DISTINCT gu.user_id)::BIGINT AS n
 FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
-WHERE p.name = $1;
+JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
+WHERE p.name = $1
+  AND gu.user_id <> $2;
 
 -- name: CountUsersWithPermissionExcludingGroup :one
 -- Distinct users holding the perm via any group OTHER than the named
@@ -126,6 +136,8 @@ SELECT COUNT(DISTINCT gu.user_id)::BIGINT AS n
 FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
+JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
 WHERE p.name = $1
   AND gu.group_id <> $2;
 
@@ -136,6 +148,8 @@ SELECT COUNT(DISTINCT gu.user_id)::BIGINT AS n
 FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
+JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
 WHERE p.name = $1
   AND NOT (gu.user_id = $2 AND gu.group_id = $3);
 

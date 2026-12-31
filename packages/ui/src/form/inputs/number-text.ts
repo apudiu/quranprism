@@ -1,4 +1,4 @@
-/** Days, hours and percentages. Decimal strings, like money: 0.1 is no binary number. */
+/** Counts, seconds and percentages. Decimal strings: 0.1 is no binary number. */
 
 import { tidied } from "./typed";
 

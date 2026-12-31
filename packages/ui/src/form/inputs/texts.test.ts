@@ -25,6 +25,8 @@ describe("a typed date", () => {
     ["29/2/28", "2028-02-29"],
     ["৫/১২/২৬", "2026-12-05"],
     ["০৫-১২-২০২৬", "2026-12-05"],
+    ["۰۵/۱۲/۲۰۲۶", "2026-12-05"],
+    ["٠٥/١٢/٢٠٢٦", "2026-12-05"],
     ["৫ Dec ২০২৬", "2026-12-05"],
     ["5th December, 2026", "2026-12-05"],
     ["December 5th 2026", "2026-12-05"],
@@ -125,7 +127,7 @@ describe("a typed date", () => {
     expect(read("3/4/85", { birth: true })).toBe("1985-04-03");
   });
 
-  test.each(["en-GB", "en-US", "en-IN", "bn-BD", "de-DE"])(
+  test.each(["en-GB", "en-US", "en-IN", "bn-BD", "de-DE", "fa"])(
     "what the field shows is read as the same day in %s",
     (locale) => {
       for (let month = 1; month <= 12; month++) {

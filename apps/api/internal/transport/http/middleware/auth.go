@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
 
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
@@ -70,27 +71,25 @@ func refuse(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error)
 	httperr.Write(w, r, log, chimiddleware.GetReqID(r.Context()), err)
 }
 
-// EmailVerifier is the small contract EmailVerifiedRequired needs from
-// the user module. Defined here so middleware doesn't import modules
-// directly and keeps the transport → domain dependency arrow one-way.
-type EmailVerifier interface {
-	IsEmailVerified(ctx context.Context, userID string) (bool, error)
+// AccountChecker is what the Guard needs of the user module. Each answers with nil, or with
+// the error that says why not.
+type AccountChecker interface {
+	// CheckEnabled refuses accounts that are disabled (ACC-7).
+	CheckEnabled(ctx context.Context, id uuid.UUID) error
+	// CheckAccount also refuses those without a confirmed address (ACC-2).
+	CheckAccount(ctx context.Context, id uuid.UUID) error
 }
 
-// EmailVerifiedRequired rejects with 403 when the authenticated user has
-// not verified their email yet. Must be chained AFTER AuthRequired.
-func EmailVerifiedRequired(v EmailVerifier, log *slog.Logger) func(http.Handler) http.Handler {
+// accountRequired has to run after AuthRequired.
+func accountRequired(check func(context.Context, uuid.UUID) error, log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id := MustIdentity(r.Context())
-			ok, err := v.IsEmailVerified(r.Context(), id.UserID)
+			id, err := UserID(r.Context())
+			if err == nil {
+				err = check(r.Context(), id)
+			}
 			if err != nil {
 				refuse(w, r, log, err)
-				return
-			}
-			if !ok {
-				e := httperr.New(http.StatusForbidden, "email_not_verified", "email address not verified")
-				refuse(w, r, log, e)
 				return
 			}
 			next.ServeHTTP(w, r)

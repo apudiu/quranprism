@@ -99,6 +99,8 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
   /** The mouse is on the row already: scrolling to it would move it away. */
   let isByMouse = false;
   let isReset = false;
+  /** Puts what should stand in the field there. */
+  let agree: (() => void) | undefined;
 
   const rowId = (key: string): string => `${own}-${encodeURIComponent(key)}`;
   /** The one that stands in the field. */
@@ -218,16 +220,17 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
     const isLong = createMemo(() => nodes().length > LONG);
     const at = (): number => nodes().findIndex((node) => node.key === keys().focusedKey());
 
-    createEffect(
-      () => [text(), box.inputValue()] as const,
-      ([wanted, now]) => {
-        if (now !== wanted) box.setInputValue(wanted);
+    agree = () =>
+      untrack(() => {
+        const wanted = text();
+        // Setting it comes back here, once the field has it.
+        if (box.inputValue() !== wanted) return void box.setInputValue(wanted);
         // The browser puts this into the field at a reset, before anybody hears of it.
         if (input) input.defaultValue = wanted;
         // Chosen, or back after a search: the next letter takes its place, and is not added to it.
-        if (now === wanted && untrack(single) && document.activeElement === input) input?.select();
-      },
-    );
+        if (single() && document.activeElement === input) input?.select();
+      });
+    createEffect(text, () => agree?.());
     createEffect(
       () => (props.isWaiting ? keys().focusedKey() : undefined),
       (key) => {
@@ -311,7 +314,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
           */}
           <span class="contents">
             <Show when={single()?.isPerson}>
-              <span class="flex items-center pl-3">
+              <span class="flex items-center ps-3">
                 <Avatar name={single()?.label ?? ""} size="small" />
               </span>
             </Show>
@@ -338,7 +341,11 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
             autocapitalize="none"
             dir="auto"
             placeholder={inShort() ?? (props.chosen.length === 0 ? props.placeholder : undefined)}
-            class={[BARE, "text-ellipsis", { "placeholder:text-ink!": inShort() !== undefined }]}
+            class={[
+              BARE,
+              "from-page-edge text-ellipsis",
+              { "placeholder:text-ink!": inShort() !== undefined },
+            ]}
             onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) => {
               isByMouse = false;
               opened = undefined;
@@ -414,7 +421,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
           {/* For the mouse alone: the field opens the list itself. */}
           <Kobalte.Trigger
             aria-hidden="true"
-            class="flex shrink-0 cursor-pointer items-center pr-3 pl-1 text-ink-2"
+            class="flex shrink-0 cursor-pointer items-center pe-3 ps-1 text-ink-2"
           >
             <ChevronDown class="size-4.5" />
           </Kobalte.Trigger>
@@ -475,7 +482,7 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
               )}
             </Kobalte.Listbox>
             <Show when={props.isMany && props.chosen.length > 0}>
-              <div class="flex items-center justify-between gap-4 border-t border-line py-1 pr-1 pl-4">
+              <div class="flex items-center justify-between gap-4 border-t border-line py-1 pe-1 ps-4">
                 <span class="text-small text-ink-2">
                   {inputs.text.selectedOf(props.chosen.length, props.count ?? props.shown.length)}
                 </span>
@@ -511,6 +518,8 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
       return !isReset;
     },
     closeOnSelection: false,
+    // After what was typed has reached us: until then the two differ by right.
+    onInputChange: () => queueMicrotask(() => agree?.()),
     allowsEmptyCollection: true,
     shouldFocusWrap: true,
     removeOnBackspace: false,

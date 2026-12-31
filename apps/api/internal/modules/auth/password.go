@@ -1,30 +1,39 @@
-// Package auth implements the credential lifecycle:
-//   - signup + email verification (ACC-1, ACC-2)
-//   - login + refresh + logout (ACC-5)
-//   - password reset + change-password
-//   - lockout policy (ACC-6)
-//
-// User-table reads/writes are delegated to the user module. The auth
-// module owns tokens, refresh sessions, and login_attempts.
 package auth
 
 import (
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
-// bcryptCost is the work factor used for password hashing. Per ACC-4 we
-// stay at 12 minimum; bump it together with hardware capacity, never
-// silently below.
-const bcryptCost = 12
+const (
+	bcryptCost       = 12 // at least 12 (ACC-4)
+	passwordMinRunes = 8  // ACC-4
+	passwordMaxBytes = 72 // bcrypt reads no more (settled as S1)
 
-// HashPassword returns the bcrypt hash of plain.
-func HashPassword(plain string) (string, error) {
-	if plain == "" {
-		return "", fmt.Errorf("auth: empty password")
+	// hashOfNobody belongs to no password. A sign-in to an address without an account is
+	// compared with it, so that it takes as long as any other.
+	hashOfNobody = "$2a$12$mFCeS38D/ebUa0Vobqm4seCdspq6UVncOt2mwZNxrhS.d0cYw9ANW"
+)
+
+// checkNewPassword names the field, which is not the same in every form.
+func checkNewPassword(field, s string) error {
+	if utf8.RuneCountInString(s) < passwordMinRunes {
+		return httperr.InvalidAs("password_too_short", field, fmt.Sprintf("the password needs at least %d characters", passwordMinRunes))
 	}
+	if len(s) > passwordMaxBytes {
+		return httperr.InvalidAs("password_too_long", field,
+			"the password is too long: at most 72 bytes, which is 72 plain letters and fewer of other scripts")
+	}
+	return nil
+}
+
+// HashPassword returns the bcrypt hash of a password that checkNewPassword let through.
+func HashPassword(plain string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(plain), bcryptCost)
 	if err != nil {
 		return "", fmt.Errorf("auth: hash: %w", err)
@@ -32,16 +41,15 @@ func HashPassword(plain string) (string, error) {
 	return string(b), nil
 }
 
-// VerifyPassword reports whether plain matches the stored bcrypt hash.
-// Returns (true, nil) on match, (false, nil) on mismatch, and a non-nil
-// error only for unexpected failures (malformed hash, allocator OOM, ...).
+// VerifyPassword says whether plain belongs to hash. An error means a broken hash.
 func VerifyPassword(plain, hash string) (bool, error) {
 	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(plain))
-	if err == nil {
-		return true, nil
-	}
 	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 		return false, nil
 	}
-	return false, fmt.Errorf("auth: verify: %w", err)
+	if err != nil {
+		return false, fmt.Errorf("auth: verify: %w", err)
+	}
+	// bcrypt compares only the first 72 bytes, so that a longer text would fit as well.
+	return len(plain) <= passwordMaxBytes, nil
 }

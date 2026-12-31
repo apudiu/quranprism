@@ -57,15 +57,10 @@ func (h *Handler) Register(api huma.API) {
 	huma.Register(api, op("permission:view", "get-permission", get, "/permissions/{id}", "One permission", ok), h.getPermission)
 	huma.Register(api, op("user:view", "list-users", get, "/users", "List users", ok), h.listUsers)
 	huma.Register(api, op("user:view", "get-user", get, "/users/{id}", "One user with their groups", ok), h.getUser)
-}
-
-// actor is who the audit log names.
-func actor(ctx context.Context) (audit.Actor, error) {
-	id, err := httpmw.UserID(ctx)
-	if err != nil {
-		return audit.Actor{}, err
-	}
-	return audit.Actor{UserID: &id, Kind: audit.KindUser}, nil
+	huma.Register(api, op("user:disable", "disable-user", post, "/users/{id}/disable",
+		"Bar a user from their account and sign them out", empty), h.disableUser)
+	huma.Register(api, op("user:disable", "enable-user", post, "/users/{id}/enable",
+		"Let a disabled user in again", empty), h.enableUser)
 }
 
 // IDInput is exported because Huma does not look into embedded types that are not.
@@ -92,7 +87,7 @@ type groupOutput struct{ Body GroupView }
 type createGroupInput struct{ Body CreateGroupRequest }
 
 func (h *Handler) createGroup(ctx context.Context, in *createGroupInput) (*groupOutput, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +112,7 @@ type updateGroupInput struct {
 }
 
 func (h *Handler) updateGroup(ctx context.Context, in *updateGroupInput) (*groupOutput, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +124,7 @@ func (h *Handler) updateGroup(ctx context.Context, in *updateGroupInput) (*group
 }
 
 func (h *Handler) deleteGroup(ctx context.Context, in *IDInput) (*struct{}, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +139,7 @@ type addGroupPermissionInput struct {
 }
 
 func (h *Handler) addGroupPermission(ctx context.Context, in *addGroupPermissionInput) (*struct{}, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +152,7 @@ type removeGroupPermissionInput struct {
 }
 
 func (h *Handler) removeGroupPermission(ctx context.Context, in *removeGroupPermissionInput) (*struct{}, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +167,7 @@ type addUserToGroupInput struct {
 }
 
 func (h *Handler) addUserToGroup(ctx context.Context, in *addUserToGroupInput) (*struct{}, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +180,7 @@ type removeUserFromGroupInput struct {
 }
 
 func (h *Handler) removeUserFromGroup(ctx context.Context, in *removeUserFromGroupInput) (*struct{}, error) {
-	who, err := actor(ctx)
+	who, err := audit.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +215,8 @@ func (h *Handler) getPermission(ctx context.Context, in *IDInput) (*permissionOu
 
 type listUsersInput struct {
 	pagination.Query
-	Email string `query:"email" doc:"Only addresses that contain this text."`
+	Email   string    `query:"email" doc:"Only addresses that contain this text."`
+	GroupID uuid.UUID `query:"group_id" format:"uuid" doc:"Only members of this group."`
 }
 
 type usersOutput struct{ Body pagination.Page[UserView] }
@@ -230,7 +226,7 @@ func (h *Handler) listUsers(ctx context.Context, in *listUsersInput) (*usersOutp
 	if in.Email != "" {
 		like = &in.Email
 	}
-	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like)
+	items, total, err := h.svc.ListUsers(ctx, in.Limit, in.Offset, like, in.GroupID)
 	if err != nil {
 		return nil, err
 	}
@@ -245,4 +241,20 @@ func (h *Handler) getUser(ctx context.Context, in *IDInput) (*adminUserOutput, e
 		return nil, err
 	}
 	return &adminUserOutput{Body: *view}, nil
+}
+
+func (h *Handler) disableUser(ctx context.Context, in *IDInput) (*struct{}, error) {
+	return nil, h.setDisabled(ctx, in.ID, true)
+}
+
+func (h *Handler) enableUser(ctx context.Context, in *IDInput) (*struct{}, error) {
+	return nil, h.setDisabled(ctx, in.ID, false)
+}
+
+func (h *Handler) setDisabled(ctx context.Context, id uuid.UUID, disabled bool) error {
+	who, err := audit.ActorFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return h.svc.SetUserDisabled(ctx, who, id, disabled)
 }

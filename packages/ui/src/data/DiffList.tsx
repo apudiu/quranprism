@@ -5,9 +5,9 @@ import { useDataText } from "./settings";
 
 export interface Change {
   id: string;
-  /** What changed: "Department". */
+  /** What changed: "Language". */
   label: string;
-  /** Text, or `() => <Money … />`. Nothing where it was or is empty. */
+  /** Text, or `() => <DateText … />`. Nothing where it was or is empty. */
   before?: string | (() => JSX.Element) | null;
   after?: string | (() => JSX.Element) | null;
   /** That it changed may be known, and not from what to what. */

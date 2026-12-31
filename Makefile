@@ -10,6 +10,10 @@ QP := $(GO) run ./cmd/qp
 ON_DB := tools/on-stack.sh postgres
 ON_ALL := tools/on-stack.sh "postgres redis nats mailpit"
 
+# Password hashing is slow on purpose, and eight times slower when it is watched for races.
+# It shares nothing between goroutines, so that one package is left out.
+RACE := -race -gcflags=golang.org/x/crypto/blowfish=-race=false
+
 SQLC_VERSION := v1.32.0
 GOLANGCI_VERSION := v2.16.0
 
@@ -72,7 +76,7 @@ web: ## the web app on this machine
 	tools/on-stack.sh "" sh -c 'cd apps/web && exec bun run dev --port "$${WEB_PORT:-3002}"'
 
 admin: ## the admin app on this machine
-	tools/on-stack.sh "" sh -c 'cd apps/admin && exec bun run dev --port "$${ADMIN_PORT:-3001}"'
+	tools/on-stack.sh "" sh -c 'cd apps/admin && export VITE_WEB_URL="$${VITE_WEB_URL:-http://localhost:$${WEB_PORT:-3002}}" && exec bun run dev --port "$${ADMIN_PORT:-3001}"'
 
 ## --- database ---
 
@@ -142,18 +146,18 @@ typecheck: ## types of the web apps and packages
 test: test-api test-web ## all tests without containers
 
 test-api:
-	$(GO) test -race ./...
+	$(GO) test $(RACE) ./...
 	tools/on-stack-test.sh
 
 test-web:
 	bun run test
 
 test-integration: ## tests against a real Postgres and Redis (needs Docker)
-	$(GO) test -race -timeout=15m -tags=integration ./...
+	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
 
-build: ## production builds of everything
+build: ## production builds of everything, to see that they work (what is deployed are the images)
 	$(GO) build -o bin/qp ./cmd/qp
-	bun run build
+	VITE_WEB_URL="$${VITE_WEB_URL:-https://quranprism.example}" bun run build
 
 drift: ## what is generated has to fit what it is generated from
 	$(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) diff

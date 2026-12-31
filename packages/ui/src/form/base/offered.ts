@@ -6,7 +6,7 @@ export interface Offered {
 
 /**
  * The options, with the one the record holds before them if it is not among them:
- * a department that was archived, or a list that is still loading. Without it the
+ * a source that was withdrawn, or a list that is still loading. Without it the
  * control would show and send another one, although nobody touched it.
  */
 export function withValue<T extends Offered>(
@@ -27,5 +27,6 @@ export function labelOf(props: {
   defaultLabel?: string;
 }): string | undefined {
   if (!props.defaultValue) return "";
+  // oxlint-disable-next-line solid/reactivity -- called where its answer is tracked
   return props.options.find((o) => o.value === props.defaultValue)?.label ?? props.defaultLabel;
 }

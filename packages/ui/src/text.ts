@@ -1,6 +1,7 @@
 /**
  * Every word the shared parts say themselves. An app gives them once, from its
- * dictionary, to UiProvider; no text lives in this package (D79).
+ * dictionary, to UiProvider; no text lives in this package, which speaks
+ * whatever language the app does.
  */
 export interface UiText {
   /** The cross of a dialog, a sheet and a message. */
@@ -86,5 +87,4 @@ export interface UiText {
   /** For what cannot be undone: "Type December 2026 to confirm." */
   typeToConfirm: (value: string) => string;
   typedWrong: string;
-
 }

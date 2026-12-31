@@ -1,4 +1,3 @@
-export { type DayTone } from "./Calendar";
 export { ChooseSeveral } from "./ChooseSeveral";
 export { Combobox, type Choice } from "./Combobox";
 export { DateInput } from "./DateInput";

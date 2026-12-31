@@ -1,0 +1,72 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "labels": ["dependencies"],
+  "internalChecksFilter": "strict",
+  "packageRules": [
+    {
+      "description": "A bad release is mostly found and taken back within days. Security updates do not wait",
+      "matchDatasources": ["npm", "go", "github-tags", "github-releases"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Solid 2 moves as one: each of these is written against the others",
+      "matchPackageNames": [
+        "solid-js",
+        "@solidjs/**",
+        "@solid-primitives/**",
+        "@kobalte/core",
+        "@tanstack/solid-query",
+        "eslint-plugin-solid",
+        "filesystem-routing"
+      ],
+      "groupName": "solid 2"
+    },
+    {
+      "description": "solid-query for Solid 2 is a release candidate so far, and the testing library too",
+      "matchPackageNames": ["@tanstack/solid-query", "@solidjs/testing-library"],
+      "ignoreUnstable": false
+    },
+    {
+      "description": "Bun stands in .bun-version, package.json, the images and the CI. They move together",
+      "matchPackageNames": ["bun", "oven/bun", "oven-sh/bun", "@types/bun"],
+      "groupName": "bun"
+    },
+    {
+      "description": "Go stands in go.mod and two images",
+      "matchPackageNames": ["go", "golang"],
+      "groupName": "go"
+    },
+    {
+      "description": "A new major version of PostgreSQL needs its data moved, so a person begins it",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The tools that the Makefile names",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["SQLC_VERSION := (?<currentValue>\\S+)"],
+      "depNameTemplate": "sqlc-dev/sqlc",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "The CI reads this version from the Makefile too",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["GOLANGCI_VERSION := (?<currentValue>\\S+)"],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "The integration tests start the images that docker-compose.yml names",
+      "managerFilePatterns": ["/^apps/api/internal/apptest/apptest\\.go$/"],
+      "matchStrings": ["\"(?<depName>postgres|redis):(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

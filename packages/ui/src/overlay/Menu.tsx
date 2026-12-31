@@ -108,7 +108,7 @@ export function Menu(props: {
         fallback={
           <Button {...trigger} variant={props.variant} size={props.size} icon={props.icon}>
             {props.label}
-            <ChevronDown class="-mr-1 size-4" />
+            <ChevronDown class="-me-1 size-4" />
           </Button>
         }
       >

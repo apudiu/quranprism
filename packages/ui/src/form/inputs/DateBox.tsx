@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { merge, omit } from "solid-js";
 
 import { monthName, weekdayName } from "../../calendar/names";
+import { localDigits } from "../../foundation/digits";
 import { CalendarDays } from "../../icons";
 import { useUi } from "../../provider";
 import { parseDate, readTyped, writeDate, type DateReading } from "./date-text";
@@ -42,7 +43,7 @@ export function DateBox(
       case "monthEnds":
         return text.monthEnds(monthName(problem.month, ui.locale), problem.days);
       case "dayFirst":
-        return text.dayFirst(problem.instead);
+        return text.dayFirst(localDigits(problem.instead, ui.locale));
       case "weekday":
         return text.otherWeekday(
           writeDate(problem.day, ui.locale),
@@ -69,42 +70,39 @@ export function DateBox(
     return props.wrong?.(day, false);
   };
 
-  return (
-    <TypedInput
-      {...merge(
-        omit(props, "min", "max", "birth", "wrong", "isOpen", "canOpen", "popupId", "onToggle"),
-        {
-          read: (text: string) => parseDate(text, ui.locale, how()),
-          write: (day: string) => writeDate(day, ui.locale),
-          inWords: (day: string) => inFull(day, ui.locale),
-          problem,
-          isMedium: true,
-          get end() {
-            return (
-              <button
-                type="button"
-                title={inputs.text.openCalendar}
-                aria-label={inputs.text.openCalendar}
-                aria-haspopup="dialog"
-                aria-expanded={props.isOpen ? "true" : "false"}
-                aria-controls={props.isOpen ? props.popupId : undefined}
-                disabled={!props.canOpen || props.disabled === true}
-                class="flex w-[44px] shrink-0 items-center justify-center rounded-control text-ink-2 hover:text-ink focus-visible:outline-offset-[-4px] disabled:cursor-default disabled:opacity-50"
-                onClick={() => props.onToggle()}
-              >
-                <CalendarDays />
-              </button>
-            );
-          },
-        },
-      )}
-    />
+  const given = merge(
+    omit(props, "min", "max", "birth", "wrong", "isOpen", "canOpen", "popupId", "onToggle"),
+    {
+      read: (text: string) => parseDate(text, ui.locale, how()),
+      write: (day: string) => writeDate(day, ui.locale),
+      inWords: (day: string) => inFull(day, ui.locale),
+      problem,
+      isMedium: true,
+      get end() {
+        return (
+          <button
+            type="button"
+            title={inputs.text.openCalendar}
+            aria-label={inputs.text.openCalendar}
+            aria-haspopup="dialog"
+            aria-expanded={props.isOpen ? "true" : "false"}
+            aria-controls={props.isOpen ? props.popupId : undefined}
+            disabled={!props.canOpen || props.disabled === true}
+            class="flex w-[44px] shrink-0 items-center justify-center rounded-control text-ink-2 hover:text-ink focus-visible:outline-offset-[-4px] disabled:cursor-default disabled:opacity-50"
+            onClick={() => props.onToggle()}
+          >
+            <CalendarDays />
+          </button>
+        );
+      },
+    },
   );
+  return <TypedInput {...given} />;
 }
 
 /** "5 December 2026" */
 const inFull = (day: string, locale: string): string =>
-  `${Number(day.slice(8, 10))} ${monthName(day.slice(0, 7), locale)}`;
+  `${localDigits(String(Number(day.slice(8, 10))), locale)} ${monthName(day.slice(0, 7), locale)}`;
 
 /** Writes a chosen day into the field, as if it had been typed. */
 export function fillIn(input: HTMLInputElement | undefined, text: string): void {

@@ -55,16 +55,16 @@ const DEPTS = ["a", "b", "c"].map((value) => ({ value, label: `Dept ${value}` })
 
 interface Person {
   id: string;
-  pay: string;
+  plays: string;
 }
 
 function people(save: FormSave = idle, answer: boolean | Promise<boolean> = false) {
-  const [person, setPerson] = createSignal<Person | undefined>({ id: "1", pay: "10000" });
+  const [person, setPerson] = createSignal<Person | undefined>({ id: "1", plays: "10000" });
   const onSubmit = vi.fn<(fields: FormData, record: Person) => typeof answer>(() => answer);
   show(() => (
     <Form record={person()} save={save} onSubmit={onSubmit}>
-      <Field name="pay" label="Pay">
-        {(c) => <NumberInput {...c} defaultValue={person()?.pay} />}
+      <Field name="plays" label="Plays">
+        {(c) => <NumberInput {...c} defaultValue={person()?.plays} />}
       </Field>
       <Field name="note" label="Note" />
       <SaveBar />
@@ -76,17 +76,17 @@ function people(save: FormSave = idle, answer: boolean | Promise<boolean> = fals
 it("starts afresh for another record: nothing typed goes along", async () => {
   const { setPerson, onSubmit } = people();
   await wait();
-  type(field("pay"), "999999");
+  type(field("plays"), "999999");
   type(field("note"), "for One");
   await until(() => expect(isUnsaved()).toBe(true));
-  setPerson({ id: "2", pay: "20000" });
-  await until(() => expect(field("pay").value).toBe("20000"));
+  setPerson({ id: "2", plays: "20000" });
+  await until(() => expect(field("plays").value).toBe("20000"));
   expect(field("note").value).toBe("");
   await until(() => expect(isUnsaved()).toBe(false));
   send();
   await until(() => expect(onSubmit).toHaveBeenCalledOnce());
-  expect(onSubmit.mock.calls[0]![0].get("pay")).toBe("20000");
-  expect(onSubmit.mock.calls[0]![1]).toEqual({ id: "2", pay: "20000" });
+  expect(onSubmit.mock.calls[0]![0].get("plays")).toBe("20000");
+  expect(onSubmit.mock.calls[0]![1]).toEqual({ id: "2", plays: "20000" });
 });
 
 it("starts afresh while the next record is loading, and sends nothing until it is there", async () => {
@@ -101,8 +101,8 @@ it("starts afresh while the next record is loading, and sends nothing until it i
   expect(onSubmit).not.toHaveBeenCalled();
   await until(() => expect(button("Save").disabled).toBe(true));
   // It loads: that is the same form, and what was typed stays.
-  setPerson({ id: "2", pay: "20000" });
-  await until(() => expect(field("pay").value).toBe("20000"));
+  setPerson({ id: "2", plays: "20000" });
+  await until(() => expect(field("plays").value).toBe("20000"));
   expect(field("note").value).toBe("early, for Two");
   await until(() => expect(button("Save").disabled).toBe(false));
 });
@@ -111,14 +111,14 @@ it("a late answer does not mark the next record as saved, or change it", async (
   let answer!: (ok: boolean) => void;
   const { setPerson } = people(idle, new Promise((done) => (answer = done)));
   await wait();
-  type(field("pay"), "999999");
+  type(field("plays"), "999999");
   send();
-  setPerson({ id: "2", pay: "20000" });
-  await until(() => expect(field("pay").value).toBe("20000"));
+  setPerson({ id: "2", plays: "20000" });
+  await until(() => expect(field("plays").value).toBe("20000"));
   type(field("note"), "for Two");
   answer(true);
   await wait(20);
-  expect(field("pay").value).toBe("20000");
+  expect(field("plays").value).toBe("20000");
   expect(field("note").value).toBe("for Two");
   expect(isUnsaved()).toBe(true);
   expect($("form [role=status]").textContent).toBe("Unsaved changes");
@@ -127,8 +127,8 @@ it("a late answer does not mark the next record as saved, or change it", async (
 it("tells the save which record it is about", async () => {
   const begin = vi.fn();
   const { setPerson } = people({ ...idle, begin });
-  await until(() => expect(begin).toHaveBeenLastCalledWith("1", { id: "1", pay: "10000" }));
-  setPerson({ id: "2", pay: "20000" });
+  await until(() => expect(begin).toHaveBeenLastCalledWith("1", { id: "1", plays: "10000" }));
+  setPerson({ id: "2", plays: "20000" });
   await until(() =>
     expect(begin).toHaveBeenLastCalledWith("2", expect.objectContaining({ id: "2" })),
   );
@@ -141,23 +141,23 @@ const RECORD = {
   name: "  Rina  ",
   empty: "",
   address: "House 7\r\nRoad 3",
-  dept: "gone",
-  dept2: "gone",
+  lang: "gone",
+  lang2: "gone",
   kind: "",
   basic: "-500.00",
   rate: "10.555",
   half: "gone",
   unit: "gone",
-  night: "on",
+  offline: "on",
   off: null,
   locked: "fixed",
-  lockedDept: "gone",
+  lockedLang: "gone",
   starts: "1850-01-31",
   time: "09:00:30",
   days: "0.25",
   from: "2019-01-01",
   to: "2019-01-02",
-  manager: "9",
+  narrator: "9",
 };
 
 function odd(
@@ -172,12 +172,12 @@ function odd(
         <Field name="address" label="Address">
           {(c) => <TextArea {...c} defaultValue={record().address} />}
         </Field>
-        <Field name="dept" label="Department" required>
-          {(c) => <Select {...c} options={DEPTS} defaultValue={record().dept} />}
+        <Field name="lang" label="Language" required>
+          {(c) => <Select {...c} options={DEPTS} defaultValue={record().lang} />}
         </Field>
-        <Field name="dept2" label="Second department">
+        <Field name="lang2" label="Second language">
           {(c) => (
-            <Select {...c} placeholder="Choose" options={DEPTS} defaultValue={record().dept2} />
+            <Select {...c} placeholder="Choose" options={DEPTS} defaultValue={record().lang2} />
           )}
         </Field>
         <Field name="kind" label="Kind">
@@ -197,11 +197,11 @@ function odd(
           required
         />
         <Segmented name="unit" label="Unit" options={DEPTS} defaultValue={record().unit} />
-        <Checkbox name="night" label="Night" defaultChecked={record().night === "on"} />
+        <Checkbox name="offline" label="Offline" defaultChecked={record().offline === "on"} />
         <Checkbox name="off" label="Off" />
         <Field name="locked" label="Locked" required disabled defaultValue={record().locked} />
-        <Field name="lockedDept" label="Locked department" required>
-          {(c) => <Select {...c} disabled options={DEPTS} defaultValue={record().lockedDept} />}
+        <Field name="lockedLang" label="Locked language" required>
+          {(c) => <Select {...c} disabled options={DEPTS} defaultValue={record().lockedLang} />}
         </Field>
         <Field name="starts" label="Starts">
           {(c) => <DateInput {...c} min="2020-01-01" defaultValue={record().starts} />}
@@ -217,13 +217,13 @@ function odd(
           to={{ name: "to", label: "To", defaultValue: record().to }}
           min="2020-01-01"
         />
-        <Field name="manager" label="Manager">
+        <Field name="narrator" label="Narrator">
           {(c) => (
             <Combobox
               {...c}
-              label="Manager"
+              label="Narrator"
               choices={[]}
-              defaultChoice={{ value: record().manager, label: "Karim" }}
+              defaultChoice={{ value: record().narrator, label: "Karim" }}
             />
           )}
         </Field>
@@ -240,7 +240,7 @@ it.each([
   ["as it was loaded", RECORD],
   [
     "as it was loaded again",
-    { ...RECORD, dept: "b", half: "a", unit: "c", basic: "7.00", to: "2019-03-01" },
+    { ...RECORD, lang: "b", half: "a", unit: "c", basic: "7.00", to: "2019-03-01" },
   ],
 ])("changing only the note sends the whole record %s", async (_, latest) => {
   const onSubmit = vi.fn<(fields: FormData) => boolean | Promise<boolean>>(() => false);
@@ -284,14 +284,14 @@ it("chooses nothing for a person who chose nothing", async () => {
   const onSubmit = vi.fn();
   show(() => (
     <Form record={newRecord("one")} save={idle} onSubmit={onSubmit}>
-      <Field name="dept" label="Department" required>
+      <Field name="lang" label="Language" required>
         {(c) => <Select {...c} options={DEPTS} />}
       </Field>
     </Form>
   ));
-  expect(field("dept").value).toBe("");
+  expect(field("lang").value).toBe("");
   send();
-  await until(() => expect(describedBy(field("dept"))).toEqual(["Choose one."]));
+  await until(() => expect(describedBy(field("lang"))).toEqual(["Choose one."]));
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
@@ -299,18 +299,18 @@ it("does not ask for what cannot be filled in", async () => {
   const onSubmit = vi.fn<(fields: FormData) => boolean | Promise<boolean>>(() => false);
   show(() => (
     <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
-      <Field name="tin" label="Tax number" required disabled />
+      <Field name="isbn" label="ISBN" required disabled />
       <RadioGroup name="half" label="Half" options={DEPTS} required disabled />
     </Form>
   ));
   send();
   await until(() => expect(onSubmit).toHaveBeenCalledOnce());
-  expect(Object.fromEntries(onSubmit.mock.calls[0]![0])).toEqual({ tin: "" });
+  expect(Object.fromEntries(onSubmit.mock.calls[0]![0])).toEqual({ isbn: "" });
 });
 
 // --- H2: what somebody chose wins, until it is saved or discarded
 
-const FIRST = { dept: "b", half: "a", unit: "a", night: true, name: "Rina" };
+const FIRST = { lang: "b", half: "a", unit: "a", offline: true, name: "Rina" };
 
 function shared(first: typeof FIRST | undefined, save: FormSave = idle) {
   const [record, setRecord] = createSignal(first);
@@ -321,33 +321,33 @@ function shared(first: typeof FIRST | undefined, save: FormSave = idle) {
   show(() => (
     <Form record={record() && { id: "1", ...record() }} save={save} onSubmit={onSubmit}>
       <Field name="name" label="Name" defaultValue={record()?.name} />
-      <Field name="dept" label="Department">
-        {(c) => <Select {...c} options={options()} defaultValue={record()?.dept} />}
+      <Field name="lang" label="Language">
+        {(c) => <Select {...c} options={options()} defaultValue={record()?.lang} />}
       </Field>
       <RadioGroup name="half" label="Half" options={DEPTS} defaultValue={record()?.half} />
       <Segmented name="unit" label="Unit" options={DEPTS} defaultValue={record()?.unit} />
-      <Checkbox name="night" label="Night" defaultChecked={record()?.night} />
+      <Checkbox name="offline" label="Offline" defaultChecked={record()?.offline} />
       <SaveBar />
     </Form>
   ));
   const all = () => ({
-    dept: field("dept").value,
+    lang: field("lang").value,
     half: chosen("half"),
     unit: chosen("unit"),
-    night: field("night").checked,
+    offline: field("offline").checked,
     name: field("name").value,
   });
   const chooseAll = () => {
-    choose("dept", "c");
+    choose("lang", "c");
     $("[name=half][value=c]").click();
     $("[name=unit][value=c]").click();
-    field("night").click();
+    field("offline").click();
     type(field("name"), "Rina Akter");
   };
   return { setRecord, setOptions, onSubmit, all, chooseAll };
 }
-const MINE = { dept: "c", half: "c", unit: "c", night: false, name: "Rina Akter" };
-const THEIRS = { dept: "a", half: "b", unit: "b", night: true, name: "Theirs" };
+const MINE = { lang: "c", half: "c", unit: "c", offline: false, name: "Rina Akter" };
+const THEIRS = { lang: "a", half: "b", unit: "b", offline: true, name: "Theirs" };
 
 it("keeps a choice when somebody else saved another one", async () => {
   const { setRecord, setOptions, all, chooseAll } = shared(FIRST);
@@ -371,11 +371,11 @@ it("keeps a choice made before the record is there", async () => {
   const { setRecord, all, chooseAll } = shared(undefined);
   await wait();
   chooseAll();
-  field("night").click();
+  field("offline").click();
   setRecord(FIRST);
   await wait();
   // Ticked and unticked again is not touched.
-  expect(all()).toEqual({ ...MINE, night: field("night").checked });
+  expect(all()).toEqual({ ...MINE, offline: field("offline").checked });
   expect(isUnsaved()).toBe(true);
 });
 
@@ -383,23 +383,23 @@ it("keeps what was typed or chosen before the page was live", () => {
   // As the server sent it, and nobody was listening yet.
   document.body.innerHTML = `<form>
     <input name="name" value="Rina">
-    <select name="dept"><option selected>a<option>b<option>c</select>
+    <select name="lang"><option selected>a<option>b<option>c</select>
     <input type="radio" name="half" value="a" checked><input type="radio" name="half" value="c">
   </form>`;
   const el = $<HTMLFormElement>("form");
   field("name").value = "Rina Akter";
-  field("dept").value = "c";
+  field("lang").value = "c";
   $("[name=half][value=c]").checked = true;
   const keeper = keepTouched(el);
   keeper.follow();
   expect(keeper.hasChanges()).toBe(true);
-  const options = (field("dept") as unknown as HTMLSelectElement).options;
+  const options = (field("lang") as unknown as HTMLSelectElement).options;
   options[0]!.defaultSelected = false;
   options[1]!.defaultSelected = true;
   field("name").defaultValue = "Theirs";
   keeper.follow();
   expect(field("name").value).toBe("Rina Akter");
-  expect(field("dept").value).toBe("c");
+  expect(field("lang").value).toBe("c");
   expect(chosen("half")).toBe("c");
   document.body.replaceChildren();
 });
@@ -428,7 +428,7 @@ it("goes back to what was saved, not to what was loaded before", async () => {
   send();
   await until(() => expect(isUnsaved()).toBe(false));
   type(field("name"), "x");
-  choose("dept", "a");
+  choose("lang", "a");
   await until(() => expect(isUnsaved()).toBe(true));
   button("Discard").click();
   await until(() => expect(all()).toEqual(MINE));
@@ -477,22 +477,22 @@ const said = (name: string) => $(`[data-field=${name}]`).textContent;
 
 it.each([
   ["a text", "note", () => type(field("note"), "mine"), "mine"],
-  ["a number", "pay", () => type(field("pay"), "7"), "7"],
-  ["a list", "dept", () => choose("dept", "c"), "c"],
+  ["a number", "plays", () => type(field("plays"), "7"), "7"],
+  ["a list", "lang", () => choose("lang", "c"), "c"],
   ["a radio button", "kind", () => $("[name=kind][value=c]").click(), "c"],
-  ["a tick", "night", () => $("[name=night]").click(), true],
+  ["a tick", "offline", () => $("[name=offline]").click(), true],
   ["a date", "from", () => type(visible("from"), "05-03-2026"), "05-03-2026"],
 ])(
   "keeps %s that somebody else changed, and says so at the field",
   async (_, name, change, mine) => {
     // With only two answers it is the same one, so nobody is in the way of anybody.
-    const isTick = name === "night";
+    const isTick = name === "offline";
     const FIRST = {
       note: "old",
-      pay: "1.00",
-      dept: "a",
+      plays: "1.00",
+      lang: "a",
       kind: "a",
-      night: false,
+      offline: false,
       from: "2026-01-01",
     };
     const [r, setRecord] = createSignal(FIRST);
@@ -500,14 +500,14 @@ it.each([
       <InputProvider text={inputWords} today="2026-12-23">
         <Form record={{ id: "1" }} save={idle} onSubmit={() => false}>
           <Field name="note" label="Note" defaultValue={r().note} />
-          <Field name="pay" label="Pay">
-            {(c) => <NumberInput {...c} defaultValue={r().pay} />}
+          <Field name="plays" label="Plays">
+            {(c) => <NumberInput {...c} defaultValue={r().plays} />}
           </Field>
-          <Field name="dept" label="Department">
-            {(c) => <Select {...c} options={DEPTS} defaultValue={r().dept} />}
+          <Field name="lang" label="Language">
+            {(c) => <Select {...c} options={DEPTS} defaultValue={r().lang} />}
           </Field>
           <RadioGroup name="kind" label="Kind" options={DEPTS} defaultValue={r().kind} />
-          <Checkbox name="night" label="Night" defaultChecked={r().night} />
+          <Checkbox name="offline" label="Offline" defaultChecked={r().offline} />
           <Field name="from" label="From">
             {(c) => <DateInput {...c} defaultValue={r().from} />}
           </Field>
@@ -517,7 +517,14 @@ it.each([
     await wait();
     change();
     await wait(20);
-    setRecord({ note: "hers", pay: "2.00", dept: "b", kind: "b", night: true, from: "2026-02-02" });
+    setRecord({
+      note: "hers",
+      plays: "2.00",
+      lang: "b",
+      kind: "b",
+      offline: true,
+      from: "2026-02-02",
+    });
     if (isTick) {
       await wait(30);
       expect(said(name)).not.toContain(CLASH);
@@ -526,7 +533,7 @@ it.each([
     await until(() => expect(said(name)).toContain(CLASH));
     expect(name === "kind" ? chosen(name) : visible(name).value).toBe(mine);
     // The fields nobody touched here just follow.
-    for (const other of ["note", "pay", "dept", "kind", "night", "from"]) {
+    for (const other of ["note", "plays", "lang", "kind", "offline", "from"]) {
       if (other !== name) expect(said(other)).not.toContain(CLASH);
     }
     // Gone with what was typed, and not back with the next change.
@@ -542,22 +549,22 @@ it.each([
 it("reads the clash out with the field", async () => {
   const { setPerson } = people();
   await wait();
-  type(field("pay"), "7");
-  setPerson({ id: "1", pay: "12000" });
-  await until(() => expect(describedBy(field("pay"))).toEqual(["Now 12000."]));
+  type(field("plays"), "7");
+  setPerson({ id: "1", plays: "12000" });
+  await until(() => expect(describedBy(field("plays"))).toEqual(["Now 12000."]));
 });
 
 it("what the API makes of a save is not somebody else's change", async () => {
   const { setPerson } = people(idle, Promise.resolve(true));
   await wait();
-  type(field("pay"), "7");
+  type(field("plays"), "7");
   send();
   await wait(20);
-  type(field("pay"), "8");
-  setPerson({ id: "1", pay: "7.50" });
+  type(field("plays"), "8");
+  setPerson({ id: "1", plays: "7.50" });
   await wait(30);
-  expect(field("pay").value).toBe("8");
-  expect(said("pay")).not.toContain(CLASH);
+  expect(field("plays").value).toBe("8");
+  expect(said("plays")).not.toContain(CLASH);
 });
 
 it("a field that a save sent along unchanged can clash afterwards", async () => {
@@ -566,9 +573,9 @@ it("a field that a save sent along unchanged can clash afterwards", async () => 
   type(field("note"), "a");
   send();
   await wait(20);
-  type(field("pay"), "8");
-  setPerson({ id: "1", pay: "77777.00" });
-  await until(() => expect(said("pay")).toContain(CLASH));
+  type(field("plays"), "8");
+  setPerson({ id: "1", plays: "77777.00" });
+  await until(() => expect(said("plays")).toContain(CLASH));
 });
 
 it("offers to read again, and gives the focus back to the form", async () => {
@@ -588,7 +595,7 @@ it("offers to read again, and gives the focus back to the form", async () => {
   button("Try again").focus();
   button("Try again").click();
   expect(upToDate).toHaveBeenCalledOnce();
-  await until(() => expect(document.activeElement).toBe(field("pay")));
+  await until(() => expect(document.activeElement).toBe(field("plays")));
 });
 
 // --- H4, M5: asked before it is lost
@@ -941,16 +948,16 @@ it("keeps what the API refused when the same record is read again", async () => 
   const { save, setError, begin } = saving();
   const { setPerson } = people(save);
   await wait();
-  setError(wrong("pay", "Too high."));
-  await until(() => expect($("[data-field=pay]").textContent).toContain("Too high."));
-  setPerson({ id: "1", pay: "10000" });
+  setError(wrong("plays", "Too high."));
+  await until(() => expect($("[data-field=plays]").textContent).toContain("Too high."));
+  setPerson({ id: "1", plays: "10000" });
   await wait(20);
-  setPerson({ id: "1", pay: "12000" });
-  await until(() => expect(field("pay").value).toBe("12000"));
-  expect($("[data-field=pay]").textContent).toContain("Too high.");
+  setPerson({ id: "1", plays: "12000" });
+  await until(() => expect(field("plays").value).toBe("12000"));
+  expect($("[data-field=plays]").textContent).toContain("Too high.");
   expect(begin).toHaveBeenCalledOnce();
-  setPerson({ id: "2", pay: "20000" });
-  await until(() => expect($("[data-field=pay]").textContent).not.toContain("Too high."));
+  setPerson({ id: "2", plays: "20000" });
+  await until(() => expect($("[data-field=plays]").textContent).not.toContain("Too high."));
 });
 
 it("shows a record whose earlier save is still running, and lets nobody change it", async () => {
@@ -958,7 +965,7 @@ it("shows a record whose earlier save is still running, and lets nobody change i
   const { onSubmit } = people(save);
   setHeld(true);
   await until(() => expect($("form").hasAttribute("inert")).toBe(true));
-  expect(field("pay").value).toBe("10000");
+  expect(field("plays").value).toBe("10000");
   expect(document.body.textContent).toContain("Still being saved");
   send();
   await wait(20);
@@ -1112,7 +1119,7 @@ it("a new thing on a page about another waits until that is known", async () => 
   const [person, setPerson] = createSignal<string>();
   const onSubmit = vi.fn();
   show(() => (
-    <Form record={newRecord("contract", person())} save={idle} onSubmit={onSubmit}>
+    <Form record={newRecord("reciter", person())} save={idle} onSubmit={onSubmit}>
       <Field name="note" label="Note" />
     </Form>
   ));
@@ -1133,7 +1140,7 @@ it("takes a record, and nothing that could come from the address", () => {
   const nothing = () => false;
   void [
     () => (
-      <Form record={{ id: "1", pay: "5" }} save={idle} onSubmit={(_, r) => r.pay === "5"}>
+      <Form record={{ id: "1", plays: "5" }} save={idle} onSubmit={(_, r) => r.plays === "5"}>
         x
       </Form>
     ),

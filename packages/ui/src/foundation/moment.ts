@@ -38,14 +38,17 @@ export function formatDate(
   return options.weekday ? text.replace(",", "") : text;
 }
 
-/** "9:21 am", as the clock showed it in `zone`. */
+/**
+ * "9:21 am", as the clock showed it in `zone`. English has am and pm, like the field for a time;
+ * every other language its own way, such as 21:21 in French.
+ */
 export function formatTime(value: string, locale: string, zone: string): string {
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return value;
   return formatter(locale, {
     hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h12",
+    ...(locale.startsWith("en") ? { hourCycle: "h12" } : {}),
     timeZone: zone,
   })
     .format(at)

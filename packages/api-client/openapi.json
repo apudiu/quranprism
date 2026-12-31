@@ -27,6 +27,92 @@
         ],
         "type": "object"
       },
+      "AuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "examples": [
+              "group.create"
+            ],
+            "type": "string"
+          },
+          "actor_email": {
+            "type": "string"
+          },
+          "actor_kind": {
+            "description": "Who acted: a user, somebody at the command line of a server, or the system itself.",
+            "enum": [
+              "user",
+              "cli",
+              "system"
+            ],
+            "type": "string"
+          },
+          "actor_name": {
+            "description": "Absent when no user acted, or the user was deleted.",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {},
+            "description": "What changed. The keys depend on the action. Beside group_id stands group_name, the name that the group has now, null when it is gone.",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "subject_name": {
+            "description": "The name that the user or group has now. Null when there is none any more.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject_type": {
+            "examples": [
+              "group"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "actor_kind",
+          "action",
+          "subject_type",
+          "subject_name",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ChangeEmailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_email"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -34,12 +120,38 @@
             "type": "string"
           },
           "new_password": {
+            "description": "At least 8 characters and at most 72 bytes.",
             "type": "string"
           }
         },
         "required": [
           "current_password",
           "new_password"
+        ],
+        "type": "object"
+      },
+      "ConfirmEmailChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "ConfirmEmailChangeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "False while the other address has not confirmed yet.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed"
         ],
         "type": "object"
       },
@@ -206,7 +318,7 @@
         ],
         "type": "object"
       },
-      "MeView": {
+      "Me": {
         "additionalProperties": false,
         "properties": {
           "avatar_url": {
@@ -220,10 +332,12 @@
             "type": "string"
           },
           "email_verified_at": {
+            "description": "Absent until the address is confirmed. Until then the account can only do what a guest can.",
             "format": "date-time",
             "type": "string"
           },
           "groups": {
+            "description": "For display. Decide by permissions, never by the name of a group.",
             "items": {
               "type": "string"
             },
@@ -233,20 +347,71 @@
             "format": "uuid",
             "type": "string"
           },
-          "is_disabled": {
-            "type": "boolean"
-          },
           "name": {
+            "type": "string"
+          },
+          "pending_email": {
+            "description": "An address that waits to be confirmed on both sides.",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "What the user may do, as resource:action. The API checks it again on every request.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ui_language": {
+            "description": "The language of the interface and of emails.",
+            "enum": [
+              "en",
+              "fr",
+              "zh-Hans",
+              "fa",
+              "bn"
+            ],
             "type": "string"
           }
         },
         "required": [
           "groups",
+          "permissions",
           "id",
           "email",
           "name",
-          "is_disabled",
+          "ui_language",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "PageAuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
         ],
         "type": "object"
       },
@@ -455,6 +620,7 @@
         "additionalProperties": false,
         "properties": {
           "new_password": {
+            "description": "At least 8 characters and at most 72 bytes.",
             "type": "string"
           },
           "token": {
@@ -477,17 +643,38 @@
             "type": "string"
           },
           "password": {
+            "description": "At least 8 characters and at most 72 bytes.",
+            "type": "string"
+          },
+          "terms_version": {
+            "description": "The version of the texts that were shown. It is kept with the time (PRV-18).",
+            "enum": [
+              "2026-12-31"
+            ],
             "type": "string"
           },
           "tos_accepted": {
+            "description": "The box: agrees to the terms and the privacy policy, and is at least 16 years old.",
             "type": "boolean"
+          },
+          "ui_language": {
+            "description": "The language of the interface and of emails.",
+            "enum": [
+              "en",
+              "fr",
+              "zh-Hans",
+              "fa",
+              "bn"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "email",
           "password",
           "name",
-          "tos_accepted"
+          "tos_accepted",
+          "terms_version"
         ],
         "type": "object"
       },
@@ -527,10 +714,21 @@
         "additionalProperties": false,
         "properties": {
           "avatar_url": {
-            "description": "An empty text removes the picture.",
+            "description": "An https address. An empty text removes the picture.",
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "ui_language": {
+            "description": "The language of the interface and of emails.",
+            "enum": [
+              "en",
+              "fr",
+              "zh-Hans",
+              "fa",
+              "bn"
+            ],
             "type": "string"
           }
         },
@@ -550,6 +748,7 @@
             "type": "string"
           },
           "email_verified_at": {
+            "description": "Absent until the address is confirmed. Until then the account can only do what a guest can.",
             "format": "date-time",
             "type": "string"
           },
@@ -557,10 +756,18 @@
             "format": "uuid",
             "type": "string"
           },
-          "is_disabled": {
-            "type": "boolean"
-          },
           "name": {
+            "type": "string"
+          },
+          "ui_language": {
+            "description": "The language of the interface and of emails.",
+            "enum": [
+              "en",
+              "fr",
+              "zh-Hans",
+              "fa",
+              "bn"
+            ],
             "type": "string"
           }
         },
@@ -568,7 +775,7 @@
           "id",
           "email",
           "name",
-          "is_disabled",
+          "ui_language",
           "created_at"
         ],
         "type": "object"
@@ -640,6 +847,106 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/admin/audit-log": {
+      "get": {
+        "description": "Needs the permission `audit_log:view`.",
+        "operationId": "list-audit-log",
+        "parameters": [
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "actor_user_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "subject_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "subject_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAuditEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What was changed, by whom, newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/groups": {
       "get": {
         "description": "Needs the permission `group:view`.",
@@ -1150,6 +1457,17 @@
               "description": "Only addresses that contain this text.",
               "type": "string"
             }
+          },
+          {
+            "description": "Only members of this group.",
+            "explode": false,
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "description": "Only members of this group.",
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1228,6 +1546,88 @@
           }
         ],
         "summary": "One user with their groups",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users/{id}/disable": {
+      "post": {
+        "description": "Needs the permission `user:disable`.",
+        "operationId": "disable-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bar a user from their account and sign them out",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users/{id}/enable": {
+      "post": {
+        "description": "Needs the permission `user:disable`.",
+        "operationId": "enable-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Let a disabled user in again",
         "tags": [
           "admin"
         ]
@@ -1334,6 +1734,74 @@
         ]
       }
     },
+    "/v1/auth/cancel-email-change": {
+      "post": {
+        "operationId": "cancel-email-change",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Keep the old email address",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/change-email": {
+      "post": {
+        "operationId": "change-email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask for another email address",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/change-password": {
       "post": {
         "operationId": "change-password",
@@ -1379,6 +1847,47 @@
           }
         ],
         "summary": "Change the password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/confirm-email-change": {
+      "post": {
+        "operationId": "confirm-email-change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmailChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmEmailChangeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Confirm a new email address, from the old or the new one",
         "tags": [
           "auth"
         ]
@@ -1503,6 +2012,42 @@
           }
         },
         "summary": "Sign out",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout-everywhere": {
+      "post": {
+        "operationId": "log-out-everywhere",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sign out on every device",
         "tags": [
           "auth"
         ]
@@ -1742,7 +2287,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeView"
+                  "$ref": "#/components/schemas/Me"
                 }
               }
             },
@@ -1808,7 +2353,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change name or picture",
+        "summary": "Change name, picture or language",
         "tags": [
           "me"
         ]

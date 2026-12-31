@@ -11,7 +11,7 @@ export const noBareForm = {
     type: "problem",
     docs: { description: "require forms and fields the browser does not refill" },
     messages: {
-      form: "Use Form from @qp/ui/form: a bare form can show one company's unsaved text to the next.",
+      form: "Use Form from @qp/ui/form: a bare form can show one person's unsaved text to the next.",
       control:
         'Use Field from @qp/ui/form, or outside a form set autocomplete="off": the browser refills it, whoever is signed in by then.',
     },

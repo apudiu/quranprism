@@ -12,18 +12,16 @@ import (
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
-// rateLimitScript is a tiny Lua atom:
-//   - INCR key
-//   - if the post-incr count is 1 (first hit), set the window TTL
-//   - return the post-incr count
-//
-// Atomic so a race between two requests can't lose the TTL set.
+// rateLimitScript counts a request and answers with the count and the milliseconds that
+// are left of the window. One script, so that no request can come between the two steps.
 var rateLimitScript = redis.NewScript(`
 local n = redis.call('INCR', KEYS[1])
-if n == 1 then
+local left = redis.call('PTTL', KEYS[1])
+if left < 0 then
   redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  left = tonumber(ARGV[1])
 end
-return n
+return {n, left}
 `)
 
 // KeyFunc derives the bucket key from the request. Returning "" skips the limit.
@@ -52,24 +50,32 @@ func RateLimit(rdb *redis.Client, log *slog.Logger, scope string, limit int, win
 				next.ServeHTTP(w, r)
 				return
 			}
-			redisKey := fmt.Sprintf("ratelimit:%s:%s", scope, k)
-			ctx, cancel := context.WithTimeout(r.Context(), 100*time.Millisecond)
-			defer cancel()
-
-			res, err := rateLimitScript.Run(ctx, rdb, []string{redisKey}, window.Milliseconds()).Int64()
-			if err != nil {
-				// Failing open is the right call: a Redis blip should not
-				// take down auth. Log loudly so the on-call sees it.
-				log.Warn("rate limit redis err — failing open", "scope", scope, "key", k, "err", err)
-				next.ServeHTTP(w, r)
-				return
-			}
-			if int(res) > limit {
-				log.Warn("rate limit exceeded", "scope", scope, "key", k, "count", res, "limit", limit)
-				refuse(w, r, log, httperr.TooManyRequests())
+			if err := take(r.Context(), rdb, log, scope, k, limit, window); err != nil {
+				refuse(w, r, log, err)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// take counts one request, and answers with a 429 when it is one too many.
+func take(ctx context.Context, rdb *redis.Client, log *slog.Logger, scope, key string, limit int, window time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	res, err := rateLimitScript.Run(ctx, rdb, []string{fmt.Sprintf("ratelimit:%s:%s", scope, key)}, window.Milliseconds()).Int64Slice()
+	if err == nil && len(res) != 2 {
+		err = fmt.Errorf("the script answered %v", res)
+	}
+	if err != nil {
+		// Failing open is the right call: a Redis blip should not
+		// take down auth. Log loudly so the on-call sees it.
+		log.Warn("rate limit redis err — failing open", "scope", scope, "key", key, "err", err)
+		return nil
+	}
+	if res[0] > int64(limit) {
+		log.Warn("rate limit exceeded", "scope", scope, "key", key, "count", res[0], "limit", limit)
+		return httperr.TooManyRequests("rate_limited", "too many requests; try again later", time.Duration(res[1])*time.Millisecond)
+	}
+	return nil
 }

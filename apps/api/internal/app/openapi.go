@@ -15,6 +15,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 )
 
 // OpenAPI builds the document that describes the API, from which the TypeScript
@@ -26,8 +27,8 @@ func OpenAPI() ([]byte, error) {
 	app := fx.New(
 		fx.NopLogger,
 		fx.Supply(&config.Config{}, slog.New(slog.DiscardHandler)),
-		fx.Provide(func() (*pgxpool.Pool, *sqlcdb.Queries, *redis.Client, *jwt.Service, mailer.Mailer) {
-			return nil, nil, nil, nil, nil
+		fx.Provide(func() (*pgxpool.Pool, *sqlcdb.Queries, *redis.Client, *jwt.Service, mailer.Mailer, *queue.Client) {
+			return nil, nil, nil, nil, nil, nil
 		}),
 		Domains,
 		fx.Invoke(func(in routerIn) { api = newAPI(chi.NewRouter(), in) }),

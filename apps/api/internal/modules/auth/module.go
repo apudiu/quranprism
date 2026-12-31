@@ -9,12 +9,12 @@ import (
 // Module wires the auth package into the fx graph.
 var Module = fx.Module("auth",
 	fx.Provide(
-		NewRepository,
 		NewService,
 		NewHandler,
 		fx.Annotate(
 			func(h *Handler) router.Registrar { return h },
 			fx.ResultTags(`group:"routes"`),
 		),
+		fx.Annotate(newJobs, fx.ResultTags(`group:"jobs"`)),
 	),
 )

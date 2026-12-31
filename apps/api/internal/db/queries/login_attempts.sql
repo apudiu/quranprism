@@ -1,15 +1,25 @@
--- name: RecordLoginAttempt :exec
-INSERT INTO login_attempts (email, ip, succeeded)
-VALUES ($1, $2, $3);
+-- name: LockLoginAttempts :exec
+-- One attempt per address at a time is counted, so that guesses sent together do not all
+-- see the count from before them.
+SELECT pg_advisory_xact_lock(hashtextextended('login:' || sqlc.arg('email')::TEXT, 0));
 
--- name: CountRecentFailedLogins :one
--- Drives the ACC-6 lockout: caller passes the cutoff (NOW() - window).
-SELECT COUNT(*)::INT AS failures
+-- name: LastLoginAttempts :many
+-- Newest first, with their age in seconds by the clock of the database.
+SELECT succeeded,
+       EXTRACT(EPOCH FROM clock_timestamp() - created_at)::FLOAT8 AS age
 FROM login_attempts
 WHERE email = $1
-  AND succeeded = FALSE
-  AND created_at >= $2;
+ORDER BY created_at DESC
+LIMIT $2;
+
+-- name: RecordLoginAttempt :one
+INSERT INTO login_attempts (email, succeeded, created_at)
+VALUES ($1, $2, clock_timestamp())
+RETURNING id;
+
+-- name: MarkLoginAttemptSucceeded :exec
+UPDATE login_attempts SET succeeded = TRUE WHERE id = $1;
 
 -- name: DeleteOldLoginAttempts :exec
--- Keeps the table from growing unboundedly. Cron-driven; safe to run any time.
+-- Keeps the table from growing without end. Safe to run at any time.
 DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days';

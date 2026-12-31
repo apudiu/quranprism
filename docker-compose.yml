@@ -92,10 +92,10 @@ services:
       - -c
       - >
         mkdir -p /repo/node_modules/.bun /repo/apps/web/node_modules /repo/apps/admin/node_modules
-        /repo/packages/api-client/node_modules /repo/packages/ui/node_modules &&
+        /repo/packages/api-client/node_modules /repo/packages/start/node_modules /repo/packages/ui/node_modules &&
         chown "$$(stat -c %u /repo):$$(stat -c %g /repo)"
         /repo/node_modules /repo/node_modules/.bun /repo/apps/web/node_modules /repo/apps/admin/node_modules
-        /repo/packages/api-client/node_modules /repo/packages/ui/node_modules
+        /repo/packages/api-client/node_modules /repo/packages/start/node_modules /repo/packages/ui/node_modules
 
   # The generated client is not in git. Made once here and not by each app: two containers
   # writing the same files is a race.
@@ -121,6 +121,7 @@ services:
       - /app/apps/web/node_modules
       - /app/apps/admin/node_modules
       - /app/packages/api-client/node_modules
+      - /app/packages/start/node_modules
       - /app/packages/ui/node_modules
 
   # A step of its own that has to end first. The API never migrates when it starts.
@@ -180,6 +181,7 @@ services:
       - /app/apps/web/node_modules
       - /app/apps/admin/node_modules
       - /app/packages/api-client/node_modules
+      - /app/packages/start/node_modules
       - /app/packages/ui/node_modules
 
   admin:

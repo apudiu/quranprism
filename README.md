@@ -1,72 +1,40 @@
 # quranprism
 
-A multilingual Quran listening service. Plays Quran recitation interleaved with user-configurable translations — Arabic → English → Spanish → Bangla, etc., verse by verse.
+A free Quran listening service in many languages: the Arabic verse, then the translations a listener picks, read by people, verse by verse. No ads.
 
-## Prerequisites
+## Start
 
-- Go 1.26.0+
-- Bun 1.3.14+ (pinned in `.bun-version`)
-- Docker (for local Postgres 18.4)
-- PostgreSQL client tools (psql) for ad hoc DB work
-
-## Project layout
-
-This is a polyglot monorepo. Bun manages the TypeScript apps in `apps/web/` and `apps/admin/`. The Go module lives at `apps/api/` and is independent of the Bun workspace.
-
-See `CLAUDE.md` for the full conventions document.
-
-## First-time setup
-
-1. Clone the repository.
-2. Install Bun if you haven't already: `curl -fsSL https://bun.sh/install | bash`
-3. Verify version: `bun --version` should print 1.3.14 or newer.
-4. Install root JS deps: `bun install`
-5. Initialize the Go module deps:
-   - `cd apps/api && go mod tidy`
-
-## Daily development
+You need Docker, [Go](https://go.dev/dl/) and [Bun](https://bun.sh) in the versions of `apps/api/go.mod` and `.bun-version`, and `make`.
 
 ```
-docker compose up -d                                 # full dev stack (postgres + api + web + admin)
-cd apps/api && make run-api                          # API server
-cd apps/api && make run-worker                       # background worker (separate terminal)
-bun run dev:web                                      # web frontend (separate terminal)
-bun run dev:admin                                    # admin frontend (separate terminal)
+bun install
+make up
 ```
 
-## Troubleshooting
+`make up` builds and starts everything in Docker and migrates the database. The first time takes some minutes.
 
-**Added a JS dependency but the dev container can't find it** (e.g. `Cannot find module '@tanstack/solid-query'`).
+| What | Address |
+|---|---|
+| Web app for listeners | http://localhost:3002 |
+| Admin app | http://localhost:3001 |
+| API, with its description | http://localhost:3000/docs |
+| Mails that were sent | http://localhost:8025 |
 
-The `web`/`admin` containers keep their installed `node_modules` in **anonymous** volumes that mask the bind-mounted host tree. Rebuild and recreate to re-seed them from the fresh image:
+Is a port taken, or do you have a second clone? Copy `.env.example` to `.env` and give this one its own ports and name.
 
-```
-docker compose down
-docker compose up -d --build web admin
-```
+**The first administrator:** sign up in the web app (until it has that page: `POST /v1/auth/signup` at the API's `/docs`), confirm the address with the mail at port 8025, then `make seed` and `make grant EMAIL=you@example.com`.
 
-`down` removes the containers and orphans their anonymous `node_modules` volumes, so the rebuilt image's dependencies are seeded into brand-new ones. (Tidy up the orphaned volumes occasionally with `docker volume prune`.) A plain `up --build` *without* `down` first won't pick up new deps — Compose preserves the old volume across an in-place recreate.
+`make` alone lists every command. More, also about production: [docs/RUNNING.md](docs/RUNNING.md).
 
-## Documentation
+## Where things are
 
-- `CLAUDE.md` — Repository conventions, version pins, hard constraints
-- `docs/architecture.md` — Service boundaries and deployment topology
-- `prd/` — Product requirements
-- `docs/database-schema.md` — Schema with rationale
-- `docs/privacy-policy.md` and `docs/terms-of-service.md` — Legal documents
-- `docs/decisions/` — Architecture decision records
+| Folder | What |
+|---|---|
+| `apps/api` | the API, worker and scheduler: one Go program, `qp` |
+| `apps/web`, `apps/admin` | the app for listeners, and the one for staff |
+| `packages` | TypeScript that both share: components, API client |
+| `docs/prd` | what the product does and why |
+| `docs` | how it is built and run, and the decisions |
+| `tasks`, `memory` | the state of the work, and what was learned |
 
-- M-1 — move GetUserByEmail inside the admin:grant tx (close TOCTOU race)
-- M-3 — align admin:grant timeout from 30s to 60s
-- L-2 — --email format check (reject input without @)
-- L-3 — .air.toml watch coverage for the root migrations.go
-- L-4 — flip SilenceUsage: false so flag errors include a help hint
-
-Out of scope entirely:
-- k8s manifests (already deferred by T-002 plan).
-- L-5 (idempotent admin:grant description-clobber).
-- L-6 (worker/cron compose services).
-- L-7 (binary-path standardisation across dev/container/prod).
-- Per-mode binary stripping via build tags.
-- Test refactor to inject a fake *sqlcdb.Queries for unit-testing acl.Service and audit.Service.Record directly.
-- Restructuring colon-namespaced cobra commands into space-separated nested commands.
+Rules for working on it: [AGENTS.md](AGENTS.md).

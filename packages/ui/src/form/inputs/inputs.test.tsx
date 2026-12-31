@@ -23,15 +23,18 @@ type FormProps = Parameters<typeof Form>[0];
 const TODAY = "2026-12-23";
 const idle: FormSave = { isPending: false, isBlocked: false, error: null };
 
-function form(content: () => FormProps["children"]) {
+function form(content: () => FormProps["children"], locale?: string) {
   const onSubmit = vi.fn<(fields: FormData) => boolean | Promise<boolean>>(() => false);
-  const shown = show(() => (
-    <InputProvider text={inputWords} today={TODAY}>
-      <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
-        {content()}
-      </Form>
-    </InputProvider>
-  ));
+  const shown = show(
+    () => (
+      <InputProvider text={inputWords} today={TODAY}>
+        <Form record={{ id: "1" }} save={idle} onSubmit={onSubmit}>
+          {content()}
+        </Form>
+      </InputProvider>
+    ),
+    locale ? { locale } : {},
+  );
   const el = shown.$<HTMLFormElement>("form");
   const input = (name: string) =>
     shown.$<HTMLInputElement>(`[data-name="${name}"], [name="${name}"]:not([type=hidden])`);
@@ -109,36 +112,36 @@ it("what is no date stays as it was typed, and is not sent", async () => {
 it("limits refuse a date and name the limit; they never make another one of it", async () => {
   const [limits, setLimits] = createSignal<{ min?: string; max?: string }>({ max: TODAY });
   const { input, enter, send, onSubmit } = form(() => (
-    <Field name="hired" label="Hired on">
+    <Field name="published" label="Published on">
       {(c) => <DateInput {...c} {...limits()} />}
     </Field>
   ));
-  enter("hired", "1/1/27");
-  expect(input("hired").value).toBe("1 Jan 2027");
+  enter("published", "1/1/27");
+  expect(input("published").value).toBe("1 Jan 2027");
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not after 23 Dec 2026."]);
+  expect(describedBy(input("published"))).toEqual(["Not after 23 Dec 2026."]);
   // The limit moves after the date was typed.
-  type(input("hired"), "5/12/26");
-  expect(await send()).toEqual({ hired: "2026-12-05" });
+  type(input("published"), "5/12/26");
+  expect(await send()).toEqual({ published: "2026-12-05" });
   setLimits({ max: "2026-12-01" });
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not after 1 Dec 2026."]);
+  expect(describedBy(input("published"))).toEqual(["Not after 1 Dec 2026."]);
   setLimits({ min: "2026-12-10" });
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not before 10 Dec 2026."]);
-  enter("hired", "1/1/50");
-  expect(input("hired").value).toBe("1 Jan 1950");
+  expect(describedBy(input("published"))).toEqual(["Not before 10 Dec 2026."]);
+  enter("published", "1/1/50");
+  expect(input("published").value).toBe("1 Jan 1950");
   // Dashes are no exception, and what was read shows in full.
-  enter("hired", "26-12-05");
-  expect(input("hired").value).toBe("26 Dec 2005");
+  enter("published", "26-12-05");
+  expect(input("published").value).toBe("26 Dec 2005");
   await send();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(describedBy(input("hired"))).toEqual(["Not before 10 Dec 2026."]);
-  enter("hired", "10-12-26");
-  expect(await send()).toEqual({ hired: "2026-12-10" });
+  expect(describedBy(input("published"))).toEqual(["Not before 10 Dec 2026."]);
+  enter("published", "10-12-26");
+  expect(await send()).toEqual({ published: "2026-12-10" });
 });
 
 it("a birth date is in the past, also when it is sent at once", async () => {
@@ -264,14 +267,7 @@ it("a date that loads later shows, but not over what was typed", async () => {
 it("the calendar opens on the date, moves by keyboard and fills in the field", async () => {
   const { $, input, named, send } = form(() => (
     <Field name="on" label="On">
-      {(c) => (
-        <DateInput
-          {...c}
-          defaultValue="2026-12-31"
-          max="2027-01-20"
-          dayTone={(d) => (d === "2027-01-01" ? { tone: "holiday", label: "New Year" } : undefined)}
-        />
-      )}
+      {(c) => <DateInput {...c} defaultValue="2026-12-31" max="2027-01-20" />}
     </Field>
   ));
   await settle();
@@ -287,9 +283,7 @@ it("the calendar opens on the date, moves by keyboard and fills in the field", a
   expect($("[role=columnheader]").getAttribute("aria-label")).toBe("Sunday");
 
   press(document.activeElement!, "ArrowRight");
-  expect(document.activeElement?.getAttribute("aria-label")).toBe(
-    "Friday 1 January 2027, New Year",
-  );
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Friday 1 January 2027");
   press(document.activeElement!, "PageDown");
   // Not past the last day that is allowed.
   expect(document.activeElement?.getAttribute("data-day")).toBe("2027-01-20");
@@ -304,6 +298,52 @@ it("the calendar opens on the date, moves by keyboard and fills in the field", a
   expect(document.activeElement).toBe(button);
   expect(await send()).toEqual({ on: "2027-01-17" });
 });
+
+it.each([
+  ["fa", "۳۱ دسامبر ۲۰۲۶", "۵ دسامبر ۲۰۲۶", "۱٫۵", "−۱۲٫۵", "At least −۲۰.", "۲۰۲۶", "ی"],
+  ["bn", "৩১ ডিসে ২০২৬", "৫ ডিসে ২০২৬", "১.৫", "−১২.৫", "At least −২০.", "২০২৬", "রবি"],
+])(
+  "dates, numbers and the calendar have the digits of the language: %s (LOC-10)",
+  async (locale, last, first, half, less, limit, year, sunday) => {
+    const { $, input, enter, named, send } = form(
+      () => (
+        <>
+          <Field name="on" label="On">
+            {(c) => <DateInput {...c} defaultValue="2026-12-31" />}
+          </Field>
+          <Field name="pause" label="Pause">
+            {(c) => <NumberInput {...c} defaultValue="1.5" min="-20" step="0.5" />}
+          </Field>
+        </>
+      ),
+      locale,
+    );
+    expect(input("on").value).toBe(last);
+    expect(input("pause").value).toBe(half);
+    // Typed in the digits of any language that we have, and written in those of the page.
+    for (const typed of ["5/12/2026", "۵/۱۲/۲۰۲۶", "৫/১২/২০২৬"]) {
+      enter("on", "");
+      enter("on", typed);
+      expect(input("on").value).toBe(first);
+    }
+    for (const typed of ["-12.5", "-۱۲٫۵", "-১২.৫"]) {
+      enter("pause", "");
+      enter("pause", typed);
+      expect(input("pause").value).toBe(less);
+    }
+    expect(await send()).toEqual({ on: "2026-12-05", pause: "-12.5" });
+    enter("pause", "-30");
+    await send();
+    await until(() => expect(describedBy(input("pause"))).toEqual([limit]));
+
+    await settle();
+    click(named("button", "Choose a day"));
+    await until(() => expect($("[data-day='2026-12-05']").textContent).toBe(first.split(" ")[0]));
+    expect($<HTMLSelectElement>("[aria-label=Year]").selectedOptions[0]?.text).toBe(year);
+    // The whole word where a language has no short one would run into the next.
+    expect($("[role=columnheader]").textContent).toBe(sunday);
+  },
+);
 
 it("without a day to open on there is no calendar, but typing works", () => {
   const shown = show(() => (
@@ -556,7 +596,7 @@ it("a number takes no letters, and what is pasted stays as it was", async () => 
       <Field name="days" label="Days">
         {(c) => <NumberInput {...c} />}
       </Field>
-      <Field name="pay" label="Pay">
+      <Field name="plays" label="Plays">
         {(c) => <NumberInput {...c} step="0.01" />}
       </Field>
     </>
@@ -569,7 +609,7 @@ it("a number takes no letters, and what is pasted stays as it was", async () => 
   // Letters are refused from the start.
   expect(isTaken("days", "a")).toBe(false);
   await counts(input("days"));
-  for (const name of ["days", "pay"]) {
+  for (const name of ["days", "plays"]) {
     expect([..."1৫.,-\u2212/½ "].filter((key) => !isTaken(name, key))).toEqual([]);
     expect([..."aZé%@অ:"].filter((key) => isTaken(name, key))).toEqual([]);
     expect(isTaken(name, "12 days", "insertFromPaste")).toBe(true);
@@ -641,7 +681,7 @@ it("the arrows count up and down, on the steps and within the limits", async () 
       <Field name="more" label="More">
         {(c) => <NumberInput {...c} min="-1" />}
       </Field>
-      <Field name="pay" label="Pay">
+      <Field name="plays" label="Plays">
         {(c) => <NumberInput {...c} step="0.01" />}
       </Field>
     </>
@@ -668,11 +708,8 @@ it("the arrows count up and down, on the steps and within the limits", async () 
   ]);
   expect(["0", "-1"].map((n) => press("more", n, "ArrowDown"))).toEqual(["\u22121", "-1"]);
   expect(press("more", "-7", "ArrowUp")).toBe("\u22121");
-  expect(["1249999", "10.50"].map((n) => press("pay", n, "ArrowUp"))).toEqual([
-    "1250000",
-    "11",
-  ]);
-  expect(["10.50", "0"].map((n) => press("pay", n, "ArrowDown"))).toEqual(["10", "0"]);
+  expect(["1249999", "10.50"].map((n) => press("plays", n, "ArrowUp"))).toEqual(["1250000", "11"]);
+  expect(["10.50", "0"].map((n) => press("plays", n, "ArrowDown"))).toEqual(["10", "0"]);
 });
 
 it("two cells pasted into a number do not become one", async () => {
@@ -750,9 +787,9 @@ it("a month steps to the one before and after, up to its limits", () => {
 });
 
 const PEOPLE: Choice[] = [
-  { value: "1", label: "Rina Akter", detail: "E-0031" },
-  { value: "2", label: "Rina Akter", detail: "E-0032" },
-  { value: "3", label: "নুসরাত জাহান", detail: "E-0012" },
+  { value: "1", label: "Rina Akter", detail: "R-31" },
+  { value: "2", label: "Rina Akter", detail: "R-32" },
+  { value: "3", label: "নুসরাত জাহান", detail: "R-12" },
   { value: "4", label: "Imran Hossain" },
 ];
 const options = () => [...document.querySelectorAll("[role=option]")].map((o) => o.textContent);
@@ -770,20 +807,20 @@ it("a choice is looked for and taken with the keyboard", async () => {
   ));
   await settle();
   typeIn(input("who"), "rina");
-  await until(() => expect(options()).toEqual(["Rina AkterE-0031", "Rina AkterE-0032"]));
+  await until(() => expect(options()).toEqual(["Rina AkterR-31", "Rina AkterR-32"]));
   await until(() => expect(document.querySelector("[role=status]")?.textContent).toBe("2 choices"));
   // The first is marked already.
   press(input("who"), "ArrowDown");
   await until(() => {
     const active = input("who").getAttribute("aria-activedescendant");
-    expect(document.getElementById(active ?? "")?.textContent).toBe("Rina AkterE-0032");
+    expect(document.getElementById(active ?? "")?.textContent).toBe("Rina AkterR-32");
   });
   // Enter takes it, and does not send the form.
   expect(press(input("who"), "Enter")).toBe(false);
   await until(() => expect(document.querySelector("[role=listbox]")).toBeNull());
   expect(input("who").value).toBe("Rina Akter");
   // Which of the two it is: beside the name, for who sees it and for who hears it.
-  expect(describedBy(input("who"))).toEqual(["E-0032"]);
+  expect(describedBy(input("who"))).toEqual(["R-32"]);
   expect(document.activeElement).toBe(input("who"));
   expect(isUnsaved()).toBe(true);
   expect(await send()).toEqual({ who: "2" });
@@ -980,7 +1017,7 @@ it("a name typed in full is a choice, but not when two have it", async () => {
 
 it("a name typed in full is a choice also when a longer one begins with it", async () => {
   const places = [
-    { value: "epz", label: "Dhaka EPZ" },
+    { value: "north", label: "Dhaka North" },
     { value: "dhk", label: "Dhaka" },
     { value: "old", label: "Old Dhaka" },
   ];
@@ -1104,14 +1141,14 @@ it("answers of a search are shown as they come, and what went wrong is said", as
   input("who").focus();
   click(input("who"));
   expect(onSearch).toHaveBeenLastCalledWith("");
-  type(input("who"), " E-0031\u200b ");
+  type(input("who"), " R-31\u200b ");
   // As a person means it.
-  expect(onSearch).toHaveBeenLastCalledWith("E-0031");
+  expect(onSearch).toHaveBeenLastCalledWith("R-31");
   await until(() => expect(status()).toBe("Searching"));
   // Found by its code, which its name does not hold: the API knows best.
-  await answer("E-0031", [{ value: "1", label: "Rina Akter" }]);
+  await answer("R-31", [{ value: "1", label: "Rina Akter" }]);
   await until(() => expect(options()).toEqual(["Rina Akter"]));
-  await answer("E-0031", []);
+  await answer("R-31", []);
   await until(() => expect(status()).toBe("No one matches."));
   setFailed(true);
   await until(() => expect(status()).toBe("Could not search."));
@@ -1121,7 +1158,7 @@ it("answers of a search are shown as they come, and what went wrong is said", as
   await settle();
   onSearch.mockClear();
   press(input("who"), "ArrowDown");
-  expect(onSearch).toHaveBeenLastCalledWith("E-0031");
+  expect(onSearch).toHaveBeenLastCalledWith("R-31");
 });
 
 it("before the first answer it searches, and has nothing to choose or to deny", async () => {
@@ -1132,7 +1169,7 @@ it("before the first answer it searches, and has nothing to choose or to deny", 
   await until(() => expect(status()).toBe("Searching"));
   expect(options()).toEqual([]);
   await answer("", PEOPLE.slice(0, 1));
-  await until(() => expect(options()).toEqual(["Rina AkterE-0031"]));
+  await until(() => expect(options()).toEqual(["Rina AkterR-31"]));
 });
 
 it("Enter while it searches leaves the list open for the answer", async () => {
@@ -1217,10 +1254,10 @@ it("the highlight stays on the person, wherever the row goes", async () => {
   press(input("who"), "ArrowDown");
   await settle();
   press(input("who"), "ArrowDown");
-  await until(() => expect(active()).toBe("Rina AkterE-0032"));
+  await until(() => expect(active()).toBe("Rina AkterR-32"));
   await answer("rina", [{ value: "0", label: "Rina Begum" }, ...PEOPLE.slice(0, 2)]);
   await until(() => expect(options()).toHaveLength(3));
-  expect(active()).toBe("Rina AkterE-0032");
+  expect(active()).toBe("Rina AkterR-32");
   press(input("who"), "Enter");
   await settle();
   expect(await send()).toEqual({ who: "2" });
@@ -1405,15 +1442,17 @@ it("a disabled choice opens no list, asks for nothing and is sent as the record 
 });
 
 it("an answer read again into the same object changes the choice that is sent, not only its name", async () => {
-  const [record, setRecord] = createStore({ boss: { value: "7", label: "Rina", detail: "HR" } });
+  const [record, setRecord] = createStore({
+    narrator: { value: "7", label: "Rina", detail: "Editor" },
+  });
   const { input, send } = form(() => (
     <Field name="who" label="Who">
-      {(c) => <Combobox {...c} label="Who" choices={[]} defaultChoice={record.boss} />}
+      {(c) => <Combobox {...c} label="Who" choices={[]} defaultChoice={record.narrator} />}
     </Field>
   ));
   await settle();
   setRecord((r) => {
-    Object.assign(r.boss, { value: "8", label: "Karim", detail: "Sales" });
+    Object.assign(r.narrator, { value: "8", label: "Karim", detail: "Reader" });
   });
   await settle();
   expect(input("who").value).toBe("Karim");
@@ -1421,7 +1460,7 @@ it("an answer read again into the same object changes the choice that is sent, n
 });
 
 it("a choice from a list stays who it was when the list is read again into the same objects", async () => {
-  const [list, setList] = createStore([{ value: "7", label: "Rina", detail: "HR" }]);
+  const [list, setList] = createStore([{ value: "7", label: "Rina", detail: "Editor" }]);
   const { input, send } = form(() => (
     <Field name="who" label="Who">
       {(c) => <Combobox {...c} label="Who" choices={list} />}
@@ -1429,18 +1468,18 @@ it("a choice from a list stays who it was when the list is read again into the s
   ));
   await settle();
   typeIn(input("who"), "rina");
-  await until(() => expect(options()).toEqual(["RinaHR"]));
+  await until(() => expect(options()).toEqual(["RinaEditor"]));
   press(input("who"), "ArrowDown");
   await settle();
   press(input("who"), "Enter");
   await settle();
   setList((l) => {
-    Object.assign(l[0]!, { value: "8", label: "Karim", detail: "Sales" });
+    Object.assign(l[0]!, { value: "8", label: "Karim", detail: "Reader" });
   });
   await settle();
   expect(input("who").value).toBe("Rina");
-  expect(document.body.textContent).toContain("HR");
-  expect(document.body.textContent).not.toContain("Sales");
+  expect(document.body.textContent).toContain("Editor");
+  expect(document.body.textContent).not.toContain("Reader");
   expect(await send()).toEqual({ who: "7" });
 });
 
@@ -1519,13 +1558,13 @@ it("the code of a loaded choice shows, goes with its text and comes back with it
     </Field>
   ));
   await settle();
-  expect(describedBy(input("who"))).toEqual(["E-0031"]);
+  expect(describedBy(input("who"))).toEqual(["R-31"]);
   type(input("who"), "Rina Akte");
   await settle();
   expect(describedBy(input("who"))).toEqual([]);
   el.reset();
   await settle();
-  expect(describedBy(input("who"))).toEqual(["E-0031"]);
+  expect(describedBy(input("who"))).toEqual(["R-31"]);
 });
 
 it("something new can be added from the typed text", async () => {
@@ -1666,7 +1705,7 @@ it("Escape closes the list in a dialog, and only the next one the dialog", async
   const [open, setOpen] = createSignal(true);
   show(() => (
     <InputProvider text={inputWords} today={TODAY}>
-      <Dialog open={open()} onOpenChange={setOpen} title="Manager">
+      <Dialog open={open()} onOpenChange={setOpen} title="Narrator">
         <Form record={{ id: "1" }} save={idle} onSubmit={() => false}>
           <Field name="who" label="Who">
             {(c) => <Combobox {...c} label="Who" choices={PEOPLE} />}
@@ -1723,4 +1762,24 @@ it("a choice that was taken out and saved follows the record again", async () =>
   await until(() => expect(box.value).toBe("Karim"));
   expect($<HTMLInputElement>("[name=who]").value).toBe("p9");
   expect(isUnsaved()).toBe(false);
+});
+
+it("puts the text of a search field where the page begins", async () => {
+  const { input } = form(() => (
+    <Field name="who" label="Who">
+      {(c) => <Combobox {...c} label="Who" choices={PEOPLE} />}
+    </Field>
+  ));
+  // In the direction of what is typed, and at the edge of the page in both fields (LOC-3).
+  const isAtEdge = () => {
+    expect(input("who").dir).toBe("auto");
+    expect(input("who").classList).toContain("from-page-edge");
+  };
+  isAtEdge();
+  input("who").focus();
+  type(input("who"), "Ri");
+  await until(() => expect(document.querySelector("[role=listbox]")).not.toBeNull());
+  await settle();
+  isAtEdge();
+  expect(input("who").value).toBe("Ri");
 });

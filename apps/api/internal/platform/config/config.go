@@ -33,9 +33,11 @@ type AppConfig struct {
 // others that CORS_ORIGINS names, such as the admin app.
 func (c Config) Origins() []string { return append([]string{c.App.BaseURL}, c.HTTP.CORSOrigins...) }
 
-// IsProduction returns true when the app is running in the production
-// environment. Drives logger format, cookie Secure flag, etc.
+// IsProduction decides about the format of the log and whether the API document is served.
 func (a AppConfig) IsProduction() bool { return a.Env == "production" }
+
+// IsDevelopment is true only on a developer's machine, where there is no https.
+func (a AppConfig) IsDevelopment() bool { return a.Env == "development" }
 
 type HTTPConfig struct {
 	Port int `env:"PORT" envDefault:"3000"`

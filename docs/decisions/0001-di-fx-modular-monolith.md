@@ -3,6 +3,9 @@
 Date: 2026-05-28
 Status: accepted
 
+Changed since, the decision stands (2026-12-31): the entrypoints are commands of one binary, `cmd/qp`. Services call sqlc themselves, without a
+repository layer between. Redis is version 8. Operations are registered with Huma ([ADR 0003](0003-api-contract.md)).
+
 ## Context
 
 The Go API will grow into ~15 domain modules (auth, user, ACL, content,

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -100,6 +101,21 @@ func TestEveryFailureIsAProblem(t *testing.T) {
 	}
 }
 
+// What is worth trying again says when, to the second and never "at once".
+func TestRetryAfter(t *testing.T) {
+	const body = `{"password":"long-enough-1"}`
+	for want, err := range map[string]error{
+		"90": httperr.TooManyRequests("rate_limited", "x", 89500*time.Millisecond),
+		"1":  httperr.TooManyRequests("rate_limited", "x", 0),
+		"5":  context.DeadlineExceeded,
+		"":   httperr.Unauthorized(),
+	} {
+		if w, _, _ := call(t, err, "POST", "/fake", body); w.Header().Get("Retry-After") != want {
+			t.Errorf("%v: %q, want %q", err, w.Header().Get("Retry-After"), want)
+		}
+	}
+}
+
 func TestCORSAllowsOnlyOurApps(t *testing.T) {
 	h := NewRouter(routerIn{
 		Cfg: &config.Config{
@@ -117,6 +133,9 @@ func TestCORSAllowsOnlyOurApps(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if got := w.Header().Get("Access-Control-Allow-Origin"); got != want || w.Code != http.StatusNoContent {
 			t.Errorf("%q: %d, allowed %q, want %q", origin, w.Code, got, want)
+		}
+		if got := w.Header().Get("Access-Control-Expose-Headers"); (got == "Retry-After") != (want != "") {
+			t.Errorf("%q: may read %q", origin, got)
 		}
 	}
 }

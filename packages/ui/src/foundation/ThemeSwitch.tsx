@@ -34,7 +34,7 @@ export function ThemeSwitch(props: { row?: boolean }): JSX.Element {
       <button
         type="button"
         aria-label={label()}
-        class="flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-ink-2 hover:bg-sunken hover:text-ink lg:min-h-9"
+        class="flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-start text-ink-2 hover:bg-sunken hover:text-ink lg:min-h-9"
         onClick={press}
       >
         <Glyph icon={icon()} />

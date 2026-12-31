@@ -31,21 +31,21 @@ func (h *Handler) Register(api huma.API) {
 		OperationID: "get-me", Method: http.MethodGet, Path: "/v1/me",
 		Summary: "The signed-in user", Tags: tags,
 	}), h.get)
-	huma.Register(api, h.guard.SignedIn(huma.Operation{
+	huma.Register(api, h.guard.Active(huma.Operation{
 		OperationID: "update-me", Method: http.MethodPatch, Path: "/v1/me",
-		Summary: "Change name or picture", Tags: tags,
+		Summary: "Change name, picture or language", Tags: tags,
 	}), h.update)
-	huma.Register(api, h.guard.SignedIn(huma.Operation{
+	huma.Register(api, h.guard.Active(huma.Operation{
 		OperationID: "delete-me", Method: http.MethodDelete, Path: "/v1/me",
 		Summary: "Ask for the account to be deleted", Tags: tags, DefaultStatus: http.StatusAccepted,
 	}), h.requestDeletion)
-	huma.Register(api, h.guard.SignedIn(huma.Operation{
+	huma.Register(api, h.guard.Active(huma.Operation{
 		OperationID: "request-data-export", Method: http.MethodPost, Path: "/v1/me/data-export",
 		Summary: "Ask for a copy of all own data", Tags: tags, DefaultStatus: http.StatusAccepted,
 	}), h.requestDataExport)
 }
 
-type meOutput struct{ Body MeView }
+type meOutput struct{ Body Me }
 
 func (h *Handler) get(ctx context.Context, _ *struct{}) (*meOutput, error) {
 	id, err := httpmw.UserID(ctx)
@@ -68,7 +68,7 @@ func (h *Handler) update(ctx context.Context, in *updateMeInput) (*userOutput, e
 	if err != nil {
 		return nil, err
 	}
-	updated, err := h.svc.UpdateProfile(ctx, id, in.Body.Name, in.Body.AvatarURL)
+	updated, err := h.svc.UpdateProfile(ctx, id, in.Body)
 	if err != nil {
 		return nil, err
 	}

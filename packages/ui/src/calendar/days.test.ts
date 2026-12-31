@@ -14,6 +14,7 @@ import {
   weeksOf,
   monthsBetween,
 } from "./days";
+import { monthName, monthNames } from "./names";
 
 afterEach(() => void vi.unstubAllEnvs());
 
@@ -68,6 +69,12 @@ test("a month is shown in whole weeks from Sunday to Saturday", () => {
   expect(weeksOf("2026-02")).toHaveLength(4);
   expect(weekStart("2026-12-23")).toBe("2026-12-20");
   expect(weekEnd("2026-12-26")).toBe("2026-12-26");
+});
+
+test("a month has the name of our calendar in every language", () => {
+  // Persian counts in another calendar by itself, whose months begin on other days.
+  expect(monthName("2026-12", "fa")).toBe("دسامبر ۲۰۲۶");
+  expect(monthNames("fa", "long")[0]).toBe("ژانویه");
 });
 
 test("a day outside the limits becomes the nearest one inside", () => {
