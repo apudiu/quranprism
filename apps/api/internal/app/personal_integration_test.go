@@ -384,15 +384,17 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 		return b.Send(201, "POST", "/v1/admin/reciters/"+fr+"/listening-checks", fields{
 			"surah": 112, "text_version_id": v1, "files_sha256": files, "listened_by": name, "is_not_the_narrator": true, "listened_to_all": true})["id"].(string)
 	}
-	confirms := func(b *apptest.Browser, name string) string {
-		return b.Send(201, "POST", "/v1/admin/reciters/"+fr+"/voice-confirmations", fields{
+	confirms := func(b *apptest.Browser, reciter, name string) string {
+		return b.Send(201, "POST", "/v1/admin/reciters/"+reciter+"/voice-confirmations", fields{
 			"confirmed_by": name, "confirmed_on": inDays(-3), "document": doc, "document_name": "Letter.pdf"})["id"].(string)
 	}
 	checks := map[string]string{
 		listens(s.Browser, "Amina"): "–", listens(boss, "amina  EXAMPLE."): "–", listens(boss, "Boss Example"): "Boss Example",
 	}
+	// Of another voice: whoever signs for one ends their own checks of it.
+	other := s.reciter("b-voice", nil)
 	voices := map[string]string{
-		confirms(s.Browser, "Head of the press"): "Head of the press", confirms(boss, "Amina Example"): "–",
+		confirms(s.Browser, fr, "Head of the press"): "Head of the press", confirms(boss, other, "Amina Example"): "–",
 	}
 	// What was recorded for us: the narrator signed, and is staff as well.
 	ours := s.reciter("ours", fields{"commissioned": true, "name": "Amina Example"})
@@ -432,7 +434,7 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 	}{
 		{"/listening-checks", "listened_by", "listening_check", checks}, {"/voice-confirmations", "confirmed_by", "voice_confirmation", voices},
 	} {
-		rows := listOf(boss, "/v1/admin/reciters/"+fr+l.path)
+		rows := append(listOf(boss, "/v1/admin/reciters/"+fr+l.path), listOf(boss, "/v1/admin/reciters/"+other+l.path)...)
 		if len(rows) != len(l.want) {
 			t.Errorf("%s: %d rows", l.path, len(rows))
 		}
@@ -446,7 +448,7 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 			}
 		}
 	}
-	if boss.Send(200, "GET", "/v1/admin/reciters/"+fr, nil)["is_confirmed"] != true || boss.Send(200, "GET", "/v1/admin/reciters/"+fr+"/surahs", nil)["items"].([]any)[111].(fields)["is_listened"] != true {
+	if boss.Send(200, "GET", "/v1/admin/reciters/"+other, nil)["is_confirmed"] != true || boss.Send(200, "GET", "/v1/admin/reciters/"+fr+"/surahs", nil)["items"].([]any)[111].(fields)["is_listened"] != true {
 		t.Error("a proof without a name does not count any more")
 	}
 	if left := a.Rows(`SELECT confirmed_by FROM voice_confirmations WHERE commissioned`); fmt.Sprint(left) != "[[Amina Example]]" {
