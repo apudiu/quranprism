@@ -1,11 +1,11 @@
 # apps/api: rules for the Go module
 
-Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra). Why: ADR 0001 (fx), 0003 (Huma, errors, client).
+Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra). ADR 0001 (fx), 0003 (Huma, errors, client).
 
 ## Layout
 
 - `cmd/qp` · one command each, listed in `commands.go`: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `source:purge`, `admin:grant`, `openapi`.
-- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module (depguard).
+- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module.
 - `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
 - `internal/db/queries/*.sql` is written by hand, `internal/db/sqlc` by `make sqlc`. `migrations/` belongs to goose.

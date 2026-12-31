@@ -75,11 +75,11 @@ func newRoot(all []command) *cobra.Command {
 
 func (m modeCheck) check(ctx context.Context) error {
 	switch m {
+	case undecided:
+		return errors.New("this command does not say how it looks at CATALOG_MODE: see commands.go")
 	case noCheck, atItsStart:
 		return nil
 	case sameMode, sameModeOrNew:
-	default:
-		return errors.New("this command does not say how it looks at CATALOG_MODE: see commands.go")
 	}
 	mode, err := catalogMode()
 	if err != nil {
