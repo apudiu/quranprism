@@ -69,6 +69,12 @@ export default defineConfig(({ command }) => ({
                   name: "kit",
                   test: /\/packages\/ui\/src\/(?:direction|provider|text|verse-font|i18n\/|form\/(?:look|unsaved)|foundation\/(?:Button|Glyph|IconButton|PageHeader|Section|local|digits)|overlay\/(?:Dialog|Toaster|at-risk|on-demand|opener))|\/@lucide\/solid\/dist\/source\/(?:useLucideIcon|iconProps|context)|\/@kobalte\/core\/dist\/i18n-provider\//,
                 },
+                {
+                  // The frame, and who is signed in: the pages of an account use parts of it, which
+                  // would otherwise come as a file each.
+                  name: "frame",
+                  test: /\/apps\/web\/src\/(?:lib\/(?:account|account-pages|box|chinese|idle|language|navigation|pages|paths|session|tabs|surahs|i18n\/(?:index|languages|t))|components\/(?:Page|shell\/(?:LanguageLinks|Frame|ConfirmNotice|EndedNotice|PageBoundary|SearchBox|TabBar|AccountMenu)))\.tsx?$|\/packages\/app\/src\/(?:session-state|focus|keyboard|menu)\.tsx?$/,
+                },
               ],
             },
           },
