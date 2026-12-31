@@ -54,3 +54,4 @@ What the product owner decided, in one place. Every entry was confirmed by the p
 | W7 | 2026-12-31 | At most 3 agents run at the same time, builders and reviewers together | `AGENTS.md`, `docs/BIG-WORK.md` |
 | W8 | 2026-12-31 | For the building of v1, open questions are not asked. They are settled from the PRD, then the research, then what is usual in the industry, and each is written down for review. This replaces W6 for that work only | `docs/prd/SETTLED.md` |
 | W9 | 2026-12-31 | After every reset of a usage limit, big work goes on by itself, without being asked | `AGENTS.md`, `docs/BIG-WORK.md` |
+| W10 | 2026-12-31 | The colours are the green and gold of a Mushaf cover: dark green on cream paper by day, gold on deep green by night. Gold is an accent, never small words on a light page | `docs/DESIGN.md` 1.7, 1.8 |

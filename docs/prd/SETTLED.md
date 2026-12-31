@@ -25,7 +25,7 @@ rule), high (data or addresses).
 | S14 | OQ-15 to OQ-18, legal questions | Built so that each can be switched: donations stay closed until an address of a payment provider is set, public links can be turned off as a whole, and countries can be blocked | The answers need a lawyer | low |
 | S15 | OQ-19, keeping the text that was read | As ADR 0002: the read text is kept. Where a publisher forbids that, its audio is only offered while the texts match | Purity comes before coverage | low |
 | S16 | OQ-20, the next track in the background on an iPhone | The player reaches its sound through one small interface, so that the way it plays can be replaced | D18: the test waits for an iPhone | middle |
-| S17 | Palettes to choose from | Three on `/design`: green (as now), indigo, plum, each light and dark | Calm, and not the usual gold and green. The owner picks one, the others go | low |
+| S17 | Palettes to choose from | **Decided by the owner (W10): green and gold.** The three palettes shown before are gone | A Mushaf cover the owner sent as the example | done |
 | S18 | Size of the text on the listening page | Arabic 28 px on a phone and 34 px on a computer, line height 2.5; translation 18 and 20 px; the listener can enlarge both together up to 200 % | No source gives numbers; with less height a pause mark touches the line above. 200 % is WCAG 1.4.4 | low |
 | S19 | The player in Persian | Everything turns to right to left except the play, previous and next buttons | Usual practice for the buttons; the mirrored seek bar is asked for in the acceptance of `localization.md` | low |
 | S20 | Showing what is being read | A tint and a speaker sign on the line that is read. No marking word by word | Marking by word is v2 (`content.md`) | middle |

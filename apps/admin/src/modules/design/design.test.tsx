@@ -89,19 +89,16 @@ describe("a page of them", () => {
     await shows(words.notFound);
   });
 
-  it("changes the colours and the direction, and puts them back on the way out", async () => {
+  it("changes the direction, and puts it back on the way out", async () => {
     const root = document.documentElement;
     openApp(demoPart("page"));
     await shows(words.title);
-    await press(words.settings.palettes.plum);
-    await until(() => expect(root.dataset.palette).toBe("plum"));
     await press(words.settings.rtl);
     await until(() => expect(root.dir).toBe("rtl"));
     await press(words.index.opens);
     await at(demoPart("opens"));
-    expect(root.dataset.palette).toBe("plum");
+    expect(root.dir).toBe("rtl");
     closeApp();
-    expect(root.dataset.palette).toBeUndefined();
     expect(root.dir).toBe("");
   });
 
