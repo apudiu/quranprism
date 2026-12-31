@@ -53,7 +53,9 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 
 ## 10. Faults (going on)
 
-One at a time in the functions of the running test database, with a passing control run before. So far 14 put in, 14 noticed: in `offer_of_reciter` (9), `uses_to_cover` (4) and `offer_of_surah` (1). The control run after them and the rest are not done yet.
+One at a time in the functions of the running test database, with a passing control run before. 31 have a verdict that counts, all noticed: `offer_of_reciter` 9, `uses_to_cover` 4, `offer_of_surah` 3, `listening_checks_of` 3, the view 1, `blocked_in_on` 3, `blocked_countries` 1, `surah_stands` 2, `keep_audio_check` 1, `let_nothing_stand_that_fell` 1, `audio_findings` 2, `surah_standings` 1.
+
+The control run **after** them failed, so six more "noticed" ones do not count and are repeated. The reason is a small fault of the tests: `TestWhatStopsBeingOfferedIsToldOnce` passes only once in a database (`-count=2` fails), since `apptest.empty` leaves `offer_listeners` as it is and its listener "late" is then no new one.
 
 ## Stopped here, and what is still unchecked
 
