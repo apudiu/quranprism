@@ -6,6 +6,7 @@ import {
   Combobox,
   DateInput,
   DateRangeInput,
+  FileInput,
   MonthInput,
   NumberInput,
   SelectSeveral,
@@ -157,6 +158,11 @@ export function Inputs(): JSX.Element {
             ]}
             defaultValue={["fri"]}
           />
+        </Sample>
+        <Sample of="fileField" class="md:col-span-2">
+          <Field name="letter" label={w("letter")} hint={w("letterHint")}>
+            {(c) => <FileInput {...c} accept=".pdf,.jpg,.jpeg,.png" maxBytes={20_000_000} />}
+          </Field>
         </Sample>
         <Sample of="submit" class="md:col-span-2">
           <SubmitButton>{w("send")}</SubmitButton>

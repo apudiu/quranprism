@@ -332,7 +332,7 @@ it("a few choices need no search, and are a list like the others", async () => {
   // On an entry, not only in the list: a key before that goes to the first one.
   await until(() => expect(document.activeElement?.getAttribute("role")).toBe("option"));
   press(document.activeElement!, "ArrowDown");
-  await settle();
+  await until(() => expect(document.activeElement?.textContent).toBe("Albanian"));
   press(document.activeElement!, "Enter");
   await until(() => expect(sent()).toEqual(["albanian"]));
   expect(button.textContent).toBe("Albanian");

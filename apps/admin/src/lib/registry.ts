@@ -12,7 +12,7 @@ export interface Opens {
   anyOf?: readonly string[];
 }
 
-export type NavGroup = "access";
+export type NavGroup = "catalog" | "access";
 
 export interface NavItem extends Opens {
   labelKey: MessageKey;
