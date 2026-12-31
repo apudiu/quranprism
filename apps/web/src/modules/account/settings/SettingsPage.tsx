@@ -21,7 +21,7 @@ export function SettingsPage(): JSX.Element {
   const { state, restore } = useSession();
   const me = useMe();
   return (
-    <Page title={t("title")} width="narrow">
+    <Page title={t("title")}>
       <Section title={t("language.title")}>
         <LanguageLinks
           class="flex flex-wrap gap-x-6 gap-y-2"

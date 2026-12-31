@@ -102,8 +102,8 @@ function Sent(props: { person: Me; isDead: boolean }): JSX.Element {
     <>
       <Show when={!props.isDead}>
         <p>{t("verify.sent", { email: address() })}</p>
+        <p class="mt-3">{t("verify.sentHint")}</p>
       </Show>
-      <p class="mt-3">{t("verify.sentHint")}</p>
       <div class="mt-6 flex flex-col items-start gap-4">
         {/* A new address gets its link where it is changed: that sends the email once more. */}
         <Show when={!props.person.pending_email}>

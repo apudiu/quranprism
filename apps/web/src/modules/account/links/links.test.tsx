@@ -126,10 +126,16 @@ it("explains a link that does not work, and sends a new one to a guest without a
   ]);
 });
 
-it("says that all is well when a used link is opened by whoever is confirmed", async () => {
+it("says that all is well when the link was used on another device meanwhile", async () => {
   signedInAs("ann");
-  answers(VERIFY, DEAD);
+  api.unconfirmed.add("ann");
+  answers(VERIFY, () => {
+    api.unconfirmed.delete("ann");
+    return DEAD();
+  });
   await openLink("/verify-email");
+  await until(() => expect(api.times("GET /v1/me")).toBe(1));
+  await settle();
   await press("Confirm address");
   await title("Your address is confirmed");
   await shows("This link was used already, and your address is confirmed.");

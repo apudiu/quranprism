@@ -4,7 +4,7 @@ import { useLocation } from "@solidjs/router";
 import { createSignal, onSettled, untrack, type Accessor } from "solid-js";
 
 import { useHeadingAt } from "~/components/account/use-heading";
-import { ME, useMe } from "~/lib/account";
+import { ME, useMe, useReadMeAgain } from "~/lib/account";
 import { dropToken, readToken } from "~/lib/mail-token";
 import { withoutLanguage } from "~/lib/paths";
 import { useSession } from "~/lib/session";
@@ -42,6 +42,7 @@ export function useLink<V, T>(options: {
   const location = useLocation();
   const { state } = useSession();
   const me = useMe();
+  const readAgain = useReadMeAgain();
   const [token, setToken] = createSignal<string | null>();
   const [result, setResult] = createSignal<{ answer: T } | "dead">();
   /** The account was read again after it. */
@@ -64,6 +65,8 @@ export function useLink<V, T>(options: {
       } catch (error) {
         if (isDead(error)) {
           dropToken();
+          // It may be used because they confirmed on another device: then all is well, and is said so.
+          if (person()) await readAgain();
           setResult("dead");
         }
         throw error;
