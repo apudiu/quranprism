@@ -14,8 +14,8 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 
 3. `README.txt` says that all times are in UTC; `data.json` has them in the zone of the machine (`+06:00` here). Right only while the worker runs in UTC.
 4. The copy does not say that the account is disabled, although whoever is disabled gets it from staff.
-5. **The test over the schema does not notice a new column in a table that is claimed already** (`personal_integration_test.go`). `users.birth_year`, `users.country`, `bookmarks.colour`: all tests stay green, and the copy silently lacks them. Later slices add such columns. Also not noticed: a text column with a name that does not sound like a person (`plays.listener TEXT`). Noticed: a table with a key to `users`, one with an id and no key.
-6. Each erasing reads all of `river_job` three times and all of the audit log. With 50,000 entries it began at 13 people a second and was at 4 after 7,000 people, since the jobs that are done stay for a day. Harmless at the size of today.
+5. **The test over the schema does not notice a new column in a table that is claimed already** (`personal_integration_test.go`). `users.birth_year`, `users.country`, `bookmarks.colour`: all tests stay green, and the copy silently lacks them. Later slices add such columns. Also not noticed: a text column with a name that does not sound like a person (`plays.listener TEXT`). Noticed: a table with a key to `users`, one with an id and no key, an argument of a job, a module that takes Redis or the store.
+6. Each erasing reads all of `river_job` three times and all of the audit log. With 50,000 entries it began at 13 people a second and was at 4 after 7,000 people, since the jobs that are done stay for a day. 10,000 people took 25 minutes beside other work (load 15 to 28); the job may take 30, and goes on at its next try. Harmless at the size of today.
 7. A question, no fault: somebody who is disabled while leaving cannot sign in, so they cannot stop the deletion, and are erased.
 
 ## Seen to be right
@@ -34,8 +34,8 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 
 ## Faults put in (running, 60 planned)
 
-Of the first 14 that could be built, 13 were noticed. Not noticed: `meant` in `eraseDue` without the comparison with the 30 days (somebody who came back and left again between the list and the lock).
+24 done. Not noticed: (a) `meant` in `eraseDue` without the comparison with the 30 days; (b) the first `queue.Forget` in `erase` left out, or without the address: no test has a job with the address waiting; (c) the errors of jobs not looked at. Nothing tests (c), and it is what serious 1 comes from.
 
 ## Not checked yet
 
-The other faults; the rest of the test over the schema (job, Redis, store); 10,000 people to the end.
+The other faults.
