@@ -267,8 +267,10 @@ func TestAskingForACopyManyTimesAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	var taken, refused atomic.Int32
 	for range 12 {
+		device := p.Browser()
+		device.ActAs(b)
 		wg.Go(func() {
-			switch status, out := b.Do("POST", dataExport, nil); {
+			switch status, out := device.Do("POST", dataExport, nil); {
 			case status == 202:
 				taken.Add(1)
 			case status == 409 && out["code"] == "data_export_running":
