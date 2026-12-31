@@ -15,8 +15,6 @@ type Querier interface {
 	AcceptBatch(ctx context.Context, batchID uuid.UUID) (int64, error)
 	AddEditionsToScope(ctx context.Context, arg AddEditionsToScopeParams) error
 	AddRecitersToScope(ctx context.Context, arg AddRecitersToScopeParams) error
-	// Before ForgetInAuditLog, in the same transaction: tells the trigger who it is.
-	AllowForgettingInAuditLog(ctx context.Context, userID uuid.UUID) error
 	AllowTextPurge(ctx context.Context, sourceID uuid.UUID) error
 	AnswerImportChecks(ctx context.Context, arg AnswerImportChecksParams) (int64, error)
 	AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
@@ -167,13 +165,18 @@ type Querier interface {
 	// stands in what was changed. The one change that the trigger lets through.
 	ForgetInAuditLog(ctx context.Context, userID uuid.UUID) error
 	ForgetListeningStaff(ctx context.Context, userID uuid.UUID) error
+	// The entries about the same rows. The trigger wants the id gone in the same step.
+	ForgetNameInAuditLog(ctx context.Context, arg ForgetNameInAuditLogParams) error
+	// S92. Whoever wrote a check down is the one who listened, by whatever form of their name.
+	ForgetNameInListeningChecks(ctx context.Context, arg ForgetNameInListeningChecksParams) error
+	// Not of what was recorded for us: the narrator signed that, and the name is in the letter (S66).
+	ForgetNameInVoiceConfirmations(ctx context.Context, names []string) error
 	// In what others have received the person becomes nobody, and stays counted.
 	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
 	ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error
 	ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error
 	// Personal data.
 	ForgetTextStaff(ctx context.Context, userID uuid.UUID) error
-	// Personal data.
 	ForgetUploader(ctx context.Context, userID uuid.UUID) error
 	ForgetWhoAnswered(ctx context.Context, userID uuid.UUID) error
 	ForgetWhoCompared(ctx context.Context, userID uuid.UUID) error
@@ -281,6 +284,8 @@ type Querier interface {
 	// Returns the soft-delete-filtered users who belong to a group, ordered
 	// by email. Used by GET /v1/admin/groups/:id detail.
 	ListMembersOfGroup(ctx context.Context, groupID uuid.UUID) ([]ListMembersOfGroupRow, error)
+	// The log too: it outlives the checks of a Source that was purged.
+	ListNamesOfWhoChecked(ctx context.Context) ([]string, error)
 	ListNotificationPreferences(ctx context.Context, userID uuid.UUID) ([]ListNotificationPreferencesRow, error)
 	// The latest change first (NOT-6), from the one behind the cursor on.
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
@@ -415,6 +420,9 @@ type Querier interface {
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
+	// For the rest of the transaction. The triggers of tables that never change let the one change
+	// through that an erasing needs, and only then.
+	SayWhoIsErased(ctx context.Context, userID uuid.UUID) error
 	// Only after LockPeople and LockInbox.
 	// NOT-4 in one statement: the unique key lets the first one insert, and others change its row.
 	// Somebody who acts again moves to the front and is not counted again, as long as they are among
@@ -454,6 +462,9 @@ type Querier interface {
 	UpsertGroup(ctx context.Context, arg UpsertGroupParams) (Group, error)
 	UpsertPermission(ctx context.Context, arg UpsertPermissionParams) (Permission, error)
 	WasNoticedToday(ctx context.Context, action string) (bool, error)
+	// Personal data.
+	// Now or once: whoever leaves us is taken out of the groups first, and erased later.
+	WasStaff(ctx context.Context, userID uuid.UUID) (bool, error)
 	WithdrawConfirmationsOfReciter(ctx context.Context, arg WithdrawConfirmationsOfReciterParams) (int64, error)
 	WithdrawConfirmationsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	WithdrawListeningCheck(ctx context.Context, arg WithdrawListeningCheckParams) (ListeningCheck, error)

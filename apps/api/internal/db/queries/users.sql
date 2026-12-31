@@ -17,6 +17,11 @@ SELECT id FROM users WHERE id = ANY (sqlc.arg('ids')::UUID[]) AND deleted_at IS 
 -- this one, and lets no new ones begin.
 SELECT * FROM users WHERE id = $1 FOR UPDATE;
 
+-- name: SayWhoIsErased :exec
+-- For the rest of the transaction. The triggers of tables that never change let the one change
+-- through that an erasing needs, and only then.
+SELECT set_config('qp.erased_person', @user_id::UUID::TEXT, TRUE);
+
 -- name: GetUserByID :one
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 

@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -100,9 +101,7 @@ var nobody = map[string]string{
 	"notifications.actor_count":         "a number",
 	"arabic_sources.name":               "of a text",
 	"reciters.name":                     "a published voice, as its Source names it",
-	"voice_confirmations.confirmed_by":  "who signed for a publisher, as the letter names them: the proof itself, which stays (SRC-6)",
 	"voice_confirmations.document_name": "a file that a publisher sent",
-	"listening_checks.listened_by":      "who listened, by name: the proof itself, which stays (SRC-15). The account is listening_checks.created_by",
 	"audio_uploads.batch_id":            "ties the files of one request together",
 	"audio_uploads.measures":            "numbers that a program measured",
 	"permission_records.document_name":  "a file that a publisher sent",
@@ -360,6 +359,148 @@ func TestErasingAPerson(t *testing.T) {
 	}
 	amina.Send(404, "GET", "/v1/me", nil)
 	yusuf.Send(200, "GET", "/v1/me", nil)
+}
+
+// S92: the name of a member of staff goes with the account, wherever a proof or its entry in the
+// log has it. The proof counts as before, and nothing else about it can be changed that way.
+func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
+	s := atStudio(t)
+	a := s.a
+	id := s.Send(200, "GET", "/v1/me", nil)["id"].(string)
+	person := uuid.MustParse(id)
+	a.Exec(`UPDATE users SET name = 'Amina Example' WHERE id = $1`, id)
+	boss := a.SignUp("boss@b.test", password)
+	a.Grant("boss@b.test", "Others", append(recitationPermissions, "source:view", "source:update")...)
+	a.Exec(`UPDATE users SET name = 'Boss Example' WHERE email = 'boss@b.test'`)
+
+	v1 := s.text("1.0.0", "2026-05-01", recited())
+	fr := s.reciter("a-voice", nil)
+	for n, at := range [][2]int{{1, 1}, {2, 2}, {3, 4}} {
+		s.takes(fr, 112, at[0], at[1], stated(v1), tone(t, n+1))
+	}
+	files := s.surah(fr, 112, "")["files_sha256"]
+	doc := s.Upload(201, "/v1/admin/sources/"+s.source+"/permission-documents", letter)["document"]
+	listens := func(b *apptest.Browser, name string) string {
+		return b.Send(201, "POST", "/v1/admin/reciters/"+fr+"/listening-checks", fields{
+			"surah": 112, "text_version_id": v1, "files_sha256": files, "listened_by": name, "is_not_the_narrator": true, "listened_to_all": true})["id"].(string)
+	}
+	confirms := func(b *apptest.Browser, name string) string {
+		return b.Send(201, "POST", "/v1/admin/reciters/"+fr+"/voice-confirmations", fields{
+			"confirmed_by": name, "confirmed_on": inDays(-3), "document": doc, "document_name": "Letter.pdf"})["id"].(string)
+	}
+	checks := map[string]string{
+		listens(s.Browser, "Amina"): "–", listens(boss, "amina  EXAMPLE."): "–", listens(boss, "Boss Example"): "Boss Example",
+	}
+	voices := map[string]string{
+		confirms(s.Browser, "Head of the press"): "Head of the press", confirms(boss, "Amina Example"): "–",
+	}
+	// What was recorded for us: the narrator signed, and is staff as well.
+	ours := s.reciter("ours", fields{"commissioned": true, "name": "Amina Example"})
+	withoutTriggers(t, a, `INSERT INTO voice_confirmations (reciter_id, commissioned, confirmed_by, confirmed_on, document_key, document_name, document_type, document_bytes, document_sha256, take_keys)
+		VALUES ($1, TRUE, 'Amina Example', CURRENT_DATE, 'k', 'Statement.pdf', 'application/pdf', 1, repeat('0', 64), '{k}')`, ours)
+
+	all := everythingPersonal(a)
+	erase := func(id uuid.UUID) {
+		t.Helper()
+		if err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error { return all.Erase(t.Context(), tx, id) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A listener who only has the same name takes nothing away.
+	a.SignUp("namesake@b.test", password)
+	a.Exec(`UPDATE users SET name = 'Boss Example' WHERE email = 'namesake@b.test'`)
+	erase(uuid.MustParse(a.Rows(`SELECT id::TEXT FROM users WHERE email = 'namesake@b.test'`)[0][0]))
+	// Whoever leaves us is taken out of the groups first: the log still knows.
+	a.Exec(`INSERT INTO audit_log (actor_kind, action, subject_type, subject_id) VALUES ('cli', 'group_membership.add', 'user', $1)`, id)
+	rest := func(table, column string) string {
+		return fmt.Sprint(a.Rows(fmt.Sprintf(`SELECT (to_jsonb(t) - '{created_by,withdrawn_by,%s}'::TEXT[])::TEXT FROM %s t ORDER BY id`, column, table)))
+	}
+	before := rest("listening_checks", "listened_by") + rest("voice_confirmations", "confirmed_by")
+	entries := a.Count(`SELECT COUNT(*) FROM audit_log`)
+	erase(person)
+
+	if after := rest("listening_checks", "listened_by") + rest("voice_confirmations", "confirmed_by"); after != before {
+		t.Errorf("more than the name has changed, from\n%s\nto\n%s", before, after)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM audit_log`); n != entries {
+		t.Errorf("%d entries in the log, there were %d", n, entries)
+	}
+	a.StartWorker() // everythingPersonal has stopped it
+	for _, l := range []struct {
+		path, column, subject string
+		want                  map[string]string
+	}{
+		{"/listening-checks", "listened_by", "listening_check", checks}, {"/voice-confirmations", "confirmed_by", "voice_confirmation", voices},
+	} {
+		rows := listOf(boss, "/v1/admin/reciters/"+fr+l.path)
+		if len(rows) != len(l.want) {
+			t.Errorf("%s: %d rows", l.path, len(rows))
+		}
+		for _, r := range rows {
+			if r[l.column] != l.want[r["id"].(string)] || r["withdrawn_at"] != nil || l.column == "listened_by" && r["holds"] != true {
+				t.Errorf("%v, want the name %q", r, l.want[r["id"].(string)])
+			}
+			logged := a.Rows(fmt.Sprintf(`SELECT changes #>> '{%s,to}' FROM audit_log WHERE subject_type = '%s' AND subject_id = '%s'`, l.column, l.subject, r["id"]))
+			if len(logged) != 1 || logged[0][0] != l.want[r["id"].(string)] {
+				t.Errorf("the log says %v of %s %v", logged, l.subject, r["id"])
+			}
+		}
+	}
+	if boss.Send(200, "GET", "/v1/admin/reciters/"+fr, nil)["is_confirmed"] != true || boss.Send(200, "GET", "/v1/admin/reciters/"+fr+"/surahs", nil)["items"].([]any)[111].(fields)["is_listened"] != true {
+		t.Error("a proof without a name does not count any more")
+	}
+	if left := a.Rows(`SELECT confirmed_by FROM voice_confirmations WHERE commissioned`); fmt.Sprint(left) != "[[Amina Example]]" {
+		t.Errorf("the narrator signed: %v", left)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM listening_checks WHERE listened_by ILIKE '%amina%'`) +
+		a.Count(`SELECT COUNT(*) FROM audit_log WHERE subject_type IN ('listening_check', 'voice_confirmation') AND changes::TEXT ILIKE '%amina%'`); n != 0 {
+		t.Errorf("the name still stands in %d rows", n)
+	}
+
+	// The way of the erasing lets only that through, and only in its transaction.
+	try := func(erasing bool, sql string) error {
+		tx, err := a.Pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+		if erasing {
+			if _, err := tx.Exec(t.Context(), `SELECT set_config('qp.erased_person', $1, TRUE)`, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tag, err := tx.Exec(t.Context(), sql)
+		if err == nil && tag.RowsAffected() == 0 {
+			t.Errorf("%s: finds nothing, so it proves nothing", sql)
+		}
+		return err
+	}
+	const toCheck, toVoice = `UPDATE listening_checks SET listened_by = '–'`, `UPDATE voice_confirmations SET confirmed_by = '–'`
+	const ofCheck, ofVoice = ` WHERE listened_by = 'Boss Example'`, ` WHERE confirmed_by = 'Head of the press'`
+	const toLog, ofLog = `UPDATE audit_log SET changes = jsonb_set(changes, '{listened_by,to}', '"–"')`, ` WHERE subject_type = 'listening_check' AND changes #>> '{listened_by,to}' = 'Boss Example'`
+	for _, sql := range []string{toCheck + ofCheck, toVoice + ofVoice, toLog + ofLog} {
+		if err := try(true, sql); err != nil {
+			t.Errorf("%s: %v", sql, err)
+		}
+		if err := try(false, sql); err == nil {
+			t.Errorf("without saying whom it erases: %s", sql)
+		}
+	}
+	for _, sql := range []string{
+		toCheck + `, files_sha256 = 'x'` + ofCheck, toCheck + `, surah_id = 1` + ofCheck, toCheck + `, created_at = NOW()` + ofCheck,
+		toCheck + `, created_by = NULL, listened_to_all = TRUE, ended_at = NOW()` + ofCheck,
+		`UPDATE listening_checks SET listened_by = 'Somebody'` + ofCheck, `UPDATE listening_checks SET listened_by = 'Somebody' WHERE listened_by = '–'`,
+		`DELETE FROM listening_checks` + ofCheck,
+		toVoice + `, document_key = 'x'` + ofVoice, toVoice + `, confirmed_on = '2020-01-01'` + ofVoice, toVoice + ` WHERE commissioned`,
+		`UPDATE voice_confirmations SET confirmed_by = 'Somebody'` + ofVoice, `DELETE FROM voice_confirmations` + ofVoice,
+		toLog + `, action = 'x'` + ofLog, `UPDATE audit_log SET changes = NULL` + ofLog,
+		`UPDATE audit_log SET changes = jsonb_set(changes, '{listened_by,to}', '"Somebody"')` + ofLog,
+		`UPDATE audit_log SET changes = changes || '{"listened_by": "–"}' WHERE subject_type = 'source' AND changes IS NOT NULL`,
+	} {
+		if err := try(true, sql); err == nil {
+			t.Errorf("an erasing may do more than it should: %s", sql)
+		}
+	}
 }
 
 // Each module deletes its own rows. Without this test ON DELETE CASCADE would hide that one

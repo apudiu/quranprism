@@ -68,27 +68,25 @@ type allIn struct {
 	Keepers []Keeper `group:"personal_data"`
 }
 
-// NewAll is the fx constructor. The account itself comes last, since others find their rows
-// through it.
+// NewAll is the fx constructor. fx gives the modules in any order. The account itself comes
+// last, since others find their rows through it, and what tells who was staff right before it.
 func NewAll(in allIn) *All {
-	var first, last []Keeper
-	for _, k := range in.Keepers {
-		if holds(k, "users") {
-			last = append(last, k)
-		} else {
-			first = append(first, k)
-		}
-	}
-	return &All{keepers: append(first, last...)}
+	keepers := slices.Clone(in.Keepers)
+	slices.SortStableFunc(keepers, func(a, b Keeper) int { return turn(a) - turn(b) })
+	return &All{keepers: keepers}
 }
 
-func holds(k Keeper, table string) bool {
+func turn(k Keeper) int {
+	turn := 0
 	for _, p := range k.Places() {
-		if p.Table == table {
-			return true
+		switch p.Table {
+		case "users":
+			return 2
+		case "audit_log", "group_user":
+			turn = 1
 		}
 	}
-	return false
+	return turn
 }
 
 // Places are those of all modules.
@@ -138,6 +136,9 @@ func (a *All) Export(ctx context.Context, q *sqlcdb.Queries, userID uuid.UUID, t
 func (a *All) Erase(ctx context.Context, tx db.Tx, userID uuid.UUID) error {
 	if _, err := tx.LockUserToErase(ctx, userID); err != nil && !db.IsNoRows(err) {
 		return fmt.Errorf("personal: lock user: %w", err)
+	}
+	if err := tx.SayWhoIsErased(ctx, userID); err != nil {
+		return fmt.Errorf("personal: say who is erased: %w", err)
 	}
 	for _, k := range a.keepers {
 		if err := k.Erase(ctx, tx, userID); err != nil {

@@ -13,16 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const allowForgettingInAuditLog = `-- name: AllowForgettingInAuditLog :exec
-SELECT set_config('qp.erased_person', $1::UUID::TEXT, TRUE)
-`
-
-// Before ForgetInAuditLog, in the same transaction: tells the trigger who it is.
-func (q *Queries) AllowForgettingInAuditLog(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, allowForgettingInAuditLog, userID)
-	return err
-}
-
 const forgetInAuditLog = `-- name: ForgetInAuditLog :exec
 UPDATE audit_log
 SET actor_user_id = NULLIF(actor_user_id, $1::UUID),

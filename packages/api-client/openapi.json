@@ -2304,6 +2304,7 @@
             "type": "string"
           },
           "listened_by": {
+            "description": "A dash after the account of this member of staff was erased. The check still counts.",
             "type": "string"
           },
           "reciter_id": {
@@ -5591,6 +5592,7 @@
             "type": "boolean"
           },
           "confirmed_by": {
+            "description": "A dash if it was a member of staff whose account was erased. The confirmation still counts.",
             "type": "string"
           },
           "confirmed_on": {

@@ -31,10 +31,8 @@ func (personalData) Export(context.Context, *sqlcdb.Queries, uuid.UUID) (string,
 }
 
 func (personalData) Erase(ctx context.Context, tx db.Tx, id uuid.UUID) error {
-	for _, forget := range []func(context.Context, uuid.UUID) error{tx.AllowForgettingInAuditLog, tx.ForgetInAuditLog} {
-		if err := forget(ctx, id); err != nil {
-			return fmt.Errorf("audit: erase: %w", err)
-		}
+	if err := tx.ForgetInAuditLog(ctx, id); err != nil {
+		return fmt.Errorf("audit: erase: %w", err)
 	}
 	return nil
 }

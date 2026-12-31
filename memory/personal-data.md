@@ -19,7 +19,7 @@ Whoever asks gets everything, whoever leaves is gone everywhere (`docs/prd/priva
 - **Jobs.** River keeps them for a day and longer, with arguments and errors. `queue.Forget` finds the id, the address and the ids of copies as whole values. An id that leads to a person in another way has to be given to it.
 - **Redis.** Limits for a person or an address go through `middleware.NewPersonLimit`: only those does `Guard.Forget` know. The key is a hash, and that is personal data too.
 - **The store.** `erasures` holds what is still to be removed. A new kind of private file needs its ids there.
-- **The audit log**, inside of `changes`: ids of staff in "who decided". They become zeros. Never write a name or an address into it.
+- **The audit log**, inside of `changes`: ids of staff in "who decided". They become zeros. Never write a name or an address into it: only the names of who listened or confirmed a voice are there, and become a dash (S92, `recitation/personal.go`).
 - **The log.** Not the id either in the ordinary life of an account: what is logged cannot be erased.
 - **The log of the database**: a constraint that fails writes the values. Lock the person first and look whether they are there.
 

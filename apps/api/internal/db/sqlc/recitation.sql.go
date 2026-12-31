@@ -478,12 +478,54 @@ func (q *Queries) ForgetListeningStaff(ctx context.Context, userID uuid.UUID) er
 	return err
 }
 
-const forgetUploader = `-- name: ForgetUploader :exec
+const forgetNameInAuditLog = `-- name: ForgetNameInAuditLog :exec
+UPDATE audit_log
+SET changes = audit_changes_without_name(subject_type, replace(changes::TEXT, $1::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB)
+WHERE subject_type = 'listening_check' AND changes ? 'listened_by' AND (actor_user_id = $1::UUID OR changes #>> '{listened_by,to}' = ANY ($2::TEXT[]))
+   OR subject_type = 'voice_confirmation' AND changes #>> '{confirmed_by,to}' = ANY ($2::TEXT[])
+`
 
+type ForgetNameInAuditLogParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Names  []string  `json:"names"`
+}
+
+// The entries about the same rows. The trigger wants the id gone in the same step.
+func (q *Queries) ForgetNameInAuditLog(ctx context.Context, arg ForgetNameInAuditLogParams) error {
+	_, err := q.db.Exec(ctx, forgetNameInAuditLog, arg.UserID, arg.Names)
+	return err
+}
+
+const forgetNameInListeningChecks = `-- name: ForgetNameInListeningChecks :exec
+UPDATE listening_checks SET listened_by = '–'
+WHERE listened_by <> '–' AND (created_by = $1::UUID OR listened_by = ANY ($2::TEXT[]))
+`
+
+type ForgetNameInListeningChecksParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Names  []string  `json:"names"`
+}
+
+// S92. Whoever wrote a check down is the one who listened, by whatever form of their name.
+func (q *Queries) ForgetNameInListeningChecks(ctx context.Context, arg ForgetNameInListeningChecksParams) error {
+	_, err := q.db.Exec(ctx, forgetNameInListeningChecks, arg.UserID, arg.Names)
+	return err
+}
+
+const forgetNameInVoiceConfirmations = `-- name: ForgetNameInVoiceConfirmations :exec
+UPDATE voice_confirmations SET confirmed_by = '–' WHERE NOT commissioned AND confirmed_by = ANY ($1::TEXT[])
+`
+
+// Not of what was recorded for us: the narrator signed that, and the name is in the letter (S66).
+func (q *Queries) ForgetNameInVoiceConfirmations(ctx context.Context, names []string) error {
+	_, err := q.db.Exec(ctx, forgetNameInVoiceConfirmations, names)
+	return err
+}
+
+const forgetUploader = `-- name: ForgetUploader :exec
 UPDATE audio_uploads SET created_by = NULL WHERE created_by = $1::UUID
 `
 
-// Personal data.
 func (q *Queries) ForgetUploader(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetUploader, userID)
 	return err
@@ -955,6 +997,34 @@ func (q *Queries) ListLostUploads(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNamesOfWhoChecked = `-- name: ListNamesOfWhoChecked :many
+SELECT listened_by AS name FROM listening_checks
+UNION SELECT confirmed_by FROM voice_confirmations WHERE NOT commissioned
+UNION SELECT (changes #>> '{listened_by,to}')::TEXT FROM audit_log WHERE subject_type = 'listening_check' AND changes ? 'listened_by'
+UNION SELECT (changes #>> '{confirmed_by,to}')::TEXT FROM audit_log WHERE subject_type = 'voice_confirmation' AND changes ? 'confirmed_by'
+`
+
+// The log too: it outlives the checks of a Source that was purged.
+func (q *Queries) ListNamesOfWhoChecked(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listNamesOfWhoChecked)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1756,6 +1826,23 @@ func (q *Queries) UpdateReciter(ctx context.Context, arg UpdateReciterParams) (R
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const wasStaff = `-- name: WasStaff :one
+
+SELECT (EXISTS (SELECT FROM group_user WHERE user_id = $1::UUID)
+    OR EXISTS (SELECT FROM audit_log WHERE subject_type = 'user' AND subject_id = $1::UUID AND action IN ('group_membership.add', 'admin.grant'))
+    OR EXISTS (SELECT FROM listening_checks WHERE created_by = $1::UUID)
+    OR EXISTS (SELECT FROM voice_confirmations WHERE created_by = $1::UUID))::BOOLEAN
+`
+
+// Personal data.
+// Now or once: whoever leaves us is taken out of the groups first, and erased later.
+func (q *Queries) WasStaff(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, wasStaff, userID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const withdrawConfirmationsOfReciter = `-- name: WithdrawConfirmationsOfReciter :execrows

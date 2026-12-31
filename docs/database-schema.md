@@ -26,7 +26,7 @@ PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the table
 |---|---|---|
 | `permissions` | `resource:action` | written by `make seed` from `acl/catalog.go`. An entry taken out there stays here until a migration deletes it |
 | `groups`, `group_permission`, `group_user` | who may do what | somebody's permissions are those of all their groups. No group is special |
-| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that erasing somebody empties `actor_user_id`, and in an entry about them `subject_id` and all of `changes` but the group (`S76`); in other entries `changes` names them by the id of zeros, for which the transaction says whom it erases (`qp.erased_person`). The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line, and for somebody who was erased |
+| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that erasing somebody empties `actor_user_id`, and in an entry about them `subject_id` and all of `changes` but the group (`S76`); in other entries `changes` names them by the id of zeros, for which the transaction says whom it erases (`qp.erased_person`). The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). The one exception are the names in the entries of listening checks and voice confirmations, which an erasing replaces by a dash, as in those tables (`S92`). `actor_user_id` is empty for the command line, and for somebody who was erased |
 
 ## What people keep and get
 

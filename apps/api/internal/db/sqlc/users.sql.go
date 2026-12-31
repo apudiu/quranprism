@@ -314,6 +314,17 @@ func (q *Queries) MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
 	return err
 }
 
+const sayWhoIsErased = `-- name: SayWhoIsErased :exec
+SELECT set_config('qp.erased_person', $1::UUID::TEXT, TRUE)
+`
+
+// For the rest of the transaction. The triggers of tables that never change let the one change
+// through that an erasing needs, and only then.
+func (q *Queries) SayWhoIsErased(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, sayWhoIsErased, userID)
+	return err
+}
+
 const setUserDisabled = `-- name: SetUserDisabled :exec
 UPDATE users
 SET is_disabled = $2,

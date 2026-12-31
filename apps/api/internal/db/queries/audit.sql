@@ -28,10 +28,6 @@ LEFT JOIN groups sg ON sg.id = p.subject_id AND p.subject_type = 'group'
 LEFT JOIN groups cg ON cg.id::TEXT = p.changes ->> 'group_id'
 ORDER BY p.created_at DESC, p.id;
 
--- name: AllowForgettingInAuditLog :exec
--- Before ForgetInAuditLog, in the same transaction: tells the trigger who it is.
-SELECT set_config('qp.erased_person', @user_id::UUID::TEXT, TRUE);
-
 -- name: ForgetInAuditLog :exec
 -- PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on, nor who
 -- stands in what was changed. The one change that the trigger lets through.
