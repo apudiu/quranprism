@@ -61,6 +61,29 @@ export const words = {
     publisher: "Publisher",
     university_press: "University press",
   },
+  // What a Source has to be before it is approved (SRC-2).
+  criteria: {
+    recognised_publisher:
+      "It is an Islamic institution or ministry, an established publisher, or a university press.",
+    named_translator: "Its works name their translator, their team or their reciter.",
+    identifiable_edition: "For each work it is clear which edition it is.",
+    traceable_origin: "It is known where its files come from.",
+    no_copy: "It is the publisher itself, and nobody who copied from another one.",
+  },
+  // What deleting it for good does to each kind of entry (S66).
+  tables: {
+    permission_records: "Permissions",
+    editions: "Editions",
+    reciters: "Reciters",
+    text_versions: "Texts",
+    recordings: "Recordings",
+  },
+  otherTable: "Other entries",
+  effects: {
+    deleted: message<{ count: string }>("{{ count }} are deleted"),
+    disabled: message<{ count: string }>("{{ count }} are disabled for good"),
+    withdrawn: message<{ count: string }>("{{ count }} are withdrawn, and their documents stay"),
+  },
   everywhere: "Everywhere",
   everywhereExcept: message<{ countries: string }>("Everywhere except {{ countries }}"),
   someCountries: message<{ count: string }>("{{ count }} countries"),

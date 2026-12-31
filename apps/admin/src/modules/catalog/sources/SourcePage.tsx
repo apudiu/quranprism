@@ -25,7 +25,7 @@ import { EditionList } from "~/components/catalog/EditionList";
 import { SourceState } from "~/components/catalog/State";
 import { useMay } from "~/lib/account";
 import { useBlocks, useRecordsOf } from "~/lib/catalog/queries";
-import { c } from "~/lib/catalog/text";
+import { c, criterionText } from "~/lib/catalog/text";
 
 import { Decide, type Decision } from "./Decide";
 import { History } from "./History";
@@ -246,13 +246,9 @@ function Decided(props: { source: SourceView }): JSX.Element {
       <Show when={props.source.state === "approved" && props.source.criteria_met.length > 0}>
         <h3 class="mt-4 text-small font-medium text-ink-2">{w("checked")}</h3>
         <ul class="mt-1 list-disc ps-5">
-          <For each={props.source.criteria_met}>{(name) => <li>{criterion(name)}</li>}</For>
+          <For each={props.source.criteria_met}>{(name) => <li>{criterionText(name)}</li>}</For>
         </ul>
       </Show>
     </Show>
   );
 }
-
-/** One that a later version of the API asks is shown as it is called there. */
-const criterion = (name: string): string =>
-  Object.hasOwn(words.criteria, name) ? words.criteria[name as keyof typeof words.criteria] : name;

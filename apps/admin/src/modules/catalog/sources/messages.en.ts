@@ -64,14 +64,6 @@ export const words = {
     "Tick only what you have checked yourself. If one of these is not so, refuse the Source or ask it first. After the approval, what its permissions allow can be used.",
   approveNeedsDescription:
     "First write down how the Source describes itself, in its own words. Without that it cannot be approved.",
-  criteria: {
-    recognised_publisher:
-      "It is an Islamic institution or ministry, an established publisher, or a university press.",
-    named_translator: "Its works name their translator, their team or their reciter.",
-    identifiable_edition: "For each work it is clear which edition it is.",
-    traceable_origin: "It is known where its files come from.",
-    no_copy: "It is the publisher itself, and nobody who copied from another one.",
-  },
   checked: "Checked at the approval",
   whyApprove: "How you checked it",
   whyApproveHint: "Where you looked, and whom you asked. Only staff can read it.",
@@ -232,19 +224,6 @@ export const words = {
     blocks: "The blocked countries",
   },
   purgeWhy: "They prove later what was allowed, and until when.",
-  tables: {
-    permission_records: "Permissions",
-    editions: "Editions",
-    reciters: "Reciters",
-    text_versions: "Texts",
-    recordings: "Recordings",
-  },
-  otherTable: "Other entries",
-  effects: {
-    deleted: message<{ count: string }>("{{ count }} are deleted"),
-    disabled: message<{ count: string }>("{{ count }} are disabled for good"),
-    withdrawn: message<{ count: string }>("{{ count }} are withdrawn, and their documents stay"),
-  },
   purgeAsk: "Delete for good",
   purgeAskTitle: message<{ name: string }>("Delete the texts and recordings of {{ name }}?"),
   purgeAskText:

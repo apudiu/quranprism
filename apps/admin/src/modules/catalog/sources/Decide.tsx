@@ -120,7 +120,7 @@ export function Decide(props: {
             <div>
               <For each={CRITERIA}>
                 {(name) => (
-                  <Checkbox name={`criteria.${name}`} label={w(`criteria.${name}`)} required />
+                  <Checkbox name={`criteria.${name}`} label={c(`criteria.${name}`)} required />
                 )}
               </For>
             </div>

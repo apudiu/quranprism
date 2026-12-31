@@ -26,6 +26,7 @@ import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { useApiMutation } from "~/lib/api-mutation";
 import { standingOf } from "~/lib/catalog/allowed";
+import { c, tableText } from "~/lib/catalog/text";
 import { LOCALE, format } from "~/lib/i18n";
 
 import { words } from "./messages.en";
@@ -127,8 +128,8 @@ function Ask(props: { source: SourceView }): JSX.Element {
               </Definition>
               <For each={goes().tables} keyed={(one) => one.id}>
                 {(one) => (
-                  <Definition label={tableName(one().table)}>
-                    {w(`effects.${one().effect}`, { count: format.number(one().rows) })}
+                  <Definition label={tableText(one().table)}>
+                    {c(`effects.${one().effect}`, { count: format.number(one().rows) })}
                   </Definition>
                 )}
               </For>
@@ -157,12 +158,6 @@ function Ask(props: { source: SourceView }): JSX.Element {
     </Loaded>
   );
 }
-
-/** What a table holds, in words; one that a later version of the API adds has none yet. */
-const tableName = (table: string): string =>
-  Object.hasOwn(words.tables, table)
-    ? words.tables[table as keyof typeof words.tables]
-    : w("otherTable");
 
 function Stays(): JSX.Element {
   return (

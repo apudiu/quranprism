@@ -54,3 +54,12 @@ export const endsText = (days: number): string =>
     : days === 1
       ? c("endsTomorrow")
       : c("endsIn", { days: format.number(days) });
+
+const known = (list: Record<string, string>, name: string): string | undefined =>
+  Object.hasOwn(list, name) ? list[name] : undefined;
+
+/** What was checked at the approval. One that a later version of the API asks is shown as it is called there. */
+export const criterionText = (name: string): string => known(words.criteria, name) ?? name;
+
+/** What a table holds. */
+export const tableText = (table: string): string => known(words.tables, table) ?? c("otherTable");
