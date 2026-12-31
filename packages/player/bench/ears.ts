@@ -35,6 +35,11 @@ export async function openEars(): Promise<Ears> {
     join(folder, "wireplumber/wireplumber.conf.d/bench.conf"),
     "wireplumber.settings = { node.stream.restore-props = false }",
   );
+  // Longer pieces of sound, or a busy machine leaves holes in them.
+  await Bun.write(
+    join(folder, "pipewire/pipewire.conf.d/bench.conf"),
+    "context.properties = { default.clock.quantum = 2048, default.clock.min-quantum = 2048 }",
+  );
   const env = {
     ...(process.env as Record<string, string>),
     XDG_RUNTIME_DIR: folder,

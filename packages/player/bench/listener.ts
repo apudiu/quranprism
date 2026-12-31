@@ -60,8 +60,13 @@ export interface Listener {
   sees: (status: string, within_ms?: number) => Promise<void>;
   reads: (file: string, within_ms?: number) => Promise<void>;
   complaints: string[];
-  /** The browser itself broke down. */
-  hasCrashed: () => boolean;
+  /**
+   * What the machine did to the test, if anything. WebKit for Linux plays through GStreamer and
+   * PulseAudio, which no phone has. Now and then that breaks down after many quick changes
+   * ("Assertion 'm' failed at pulse/thread-mainloop.c"), and on a busy machine about one file in
+   * 200 comes out silent: with a bare audio element and none of our code just as often.
+   */
+  mishap: () => Promise<string | null>;
   close: () => Promise<void>;
 }
 type Items = [surah_from: number, ayah_from: number, surah_to: number, ayah_to: number];
@@ -92,7 +97,19 @@ export async function sitDown(
     page,
     bench,
     complaints,
-    hasCrashed: () => hasCrashed,
+    async mishap() {
+      if (hasCrashed) return "it crashed";
+      if (kind !== "WebKit") return null;
+      const files = await page.evaluate(
+        () => (window as unknown as { bench: BenchPage }).bench.shown,
+      );
+      const heard = new Set((await ears.heard()).map(({ pitch }) => pitch));
+      const silent = files.find(({ status, of, at }, i) => {
+        const until = files[i + 1]?.at ?? at;
+        return status === "playing" && of && until - at > 400 && !heard.has(pitchOf(of));
+      });
+      return silent ? `${silent.of} was played, and nothing came out` : null;
+    },
     press: (button) => page.click(`#${button}`),
     send: (event) =>
       page.evaluate((one) => (window as unknown as { bench: BenchPage }).bench.send(one), event),

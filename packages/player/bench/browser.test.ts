@@ -64,26 +64,26 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     options: Parameters<typeof sitDown>[2] & { only?: Kind; seconds?: number } = {},
   ): void => {
     const run = options.only && options.only !== kind ? test.skip : test.concurrent;
-    async function once(crashes: number): Promise<void> {
+    async function once(times: number): Promise<void> {
       const me = await sitDown(kind, tones, options);
+      let mishap: string | null = null;
       try {
         await then(me);
         expect(me.complaints).toEqual([]);
         return;
       } catch (error) {
-        if (!me.hasCrashed() || crashes >= 2) {
+        mishap = times < 3 ? await me.mishap() : null;
+        if (mishap === null) {
           console.log(`${kind}, ${name}:`, me.bench.lines, await me.heard());
           throw error;
         }
       } finally {
         await me.close();
       }
-      // GStreamer's way to the sound server ends WebKit for Linux now and then, mostly after many
-      // quick changes ("Assertion 'm' failed at pulse/thread-mainloop.c"). No phone has that part.
-      console.warn(`${kind} crashed in "${name}": once more`);
-      return once(crashes + 1);
+      console.warn(`${kind}, ${name}: ${mishap}. Once more.`);
+      return once(times + 1);
     }
-    run(name, () => once(0), (options.seconds ?? 60) * 1_000);
+    run(name, () => once(1), (options.seconds ?? 60) * 1_000);
   };
 
   describe("one file after the other (PB-22)", () => {
@@ -254,6 +254,24 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     );
 
     listen(
+      "a place that was asked for does not stick to the next file",
+      async (me) => {
+        // The jump comes while the browser knows nothing of the file yet.
+        me.bench.line = { wait_ms: 1_500, bytes_per_s: 200_000 };
+        await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
+        await me.sees("paused");
+        await me.send({ type: "seek_file", ms: 1_500 });
+        await me.press("next");
+        await me.press("play");
+        await me.sees("finished");
+        const heard = await me.heard();
+        expect(names(heard)).toEqual(arabic(112, 3));
+        expectWhole(heard, 2_000);
+      },
+      { file_ms: 2_000 },
+    );
+
+    listen(
       "goes on where it was paused",
       async (me) => {
         await me.open(["ar"], [112, 2, 112, 2], [0, 0]);
@@ -346,6 +364,25 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         expectCovered(heard.slice(1, 3));
       },
       { file_ms: 3_000 },
+    );
+
+    listen(
+      "a file that jumps ahead by itself is taken up again where it was",
+      async (me) => {
+        await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
+        await me.press("play");
+        await me.reads("ar/112/2-2");
+        await Bun.sleep(1_000);
+        await me.toElement((audio) => (audio.currentTime = 3));
+        await me.sees("finished", 40_000);
+        const heard = await me.heard();
+        expect(names(heard).at(-1)).toBe("ar/112/3-3");
+        const [first, last] = [heard[0], heard.at(-2)] as [HeardFile, HeardFile];
+        expect(first.to).toBeLessThan(0.5);
+        expect(last.from).toBeLessThan(first.to + 0.08);
+        expect(last.to).toBeGreaterThan(0.93);
+      },
+      { file_ms: 4_000 },
     );
 
     listen("a file that failed before anybody wanted it is simply tried again", async (me) => {

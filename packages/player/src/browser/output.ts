@@ -13,6 +13,8 @@ const LOOK_EVERY_MS = 1_000;
 const CUT_OFF_MS = 250;
 /** The next file is fetched once so much of this one is there: it must not take its line. */
 const ENOUGH_S = 20;
+/** Further ahead of the clock than this, a part of the file was passed over. */
+const PASSED_OVER_MS = 1_000;
 const AWAKE_MS = 10_000;
 
 interface Held {
@@ -141,7 +143,7 @@ export class BrowserOutput implements AudioOutput {
       const src = this.#ahead.take(url);
       this.#hold({ ...held, is_streamed: src === null }, src ?? url);
     }
-    if (isInPlace || offset_ms > 0) audio.currentTime = offset_ms / 1_000;
+    audio.currentTime = offset_ms / 1_000;
   }
 
   /** Without a number it goes on until something else comes. */
@@ -160,6 +162,8 @@ export class BrowserOutput implements AudioOutput {
     this.#held = held;
     this.#audio.loop = held.n === null;
     this.#audio.src = src;
+    // A place that was asked for before the last file was known would else be taken for this one.
+    this.#audio.currentTime = 0;
     if (this.#silence !== null) URL.revokeObjectURL(this.#silence);
     this.#silence = null;
   }
@@ -239,6 +243,8 @@ export class BrowserOutput implements AudioOutput {
     const { paused, ended, seeking, readyState, HAVE_FUTURE_DATA, currentTime } = this.#audio;
     const held = this.#current();
     if (!held?.url || paused || ended || seeking || readyState < HAVE_FUTURE_DATA) return;
+    // Then the player takes it up again where it was last heard.
+    if (currentTime * 1_000 > this.#atMost(held) + PASSED_OVER_MS) return this.#fail();
     this.#note();
     this.#report({ type: "time", n: held.n, offset_ms: currentTime * 1_000 });
   }
@@ -255,12 +261,16 @@ export class BrowserOutput implements AudioOutput {
     if (held?.url) this.#report({ type: "waiting", n: held.n });
   }
 
+  /** How far it can be by now. */
+  #atMost({ at_ms, when }: Held): number {
+    return at_ms + performance.now() - when;
+  }
+
   #end(): void {
     const held = this.#current();
     if (!held || !this.#audio.ended) return;
     // Of a file that lacks its end, a browser says that it was played to the length in its header.
-    const at_most = held.at_ms + performance.now() - held.when;
-    const at_ms = Math.min(at_most, this.#audio.currentTime * 1_000);
+    const at_ms = Math.min(this.#atMost(held), this.#audio.currentTime * 1_000);
     if (held.url !== null && at_ms < held.length_ms - CUT_OFF_MS) this.#fail();
     else this.#over();
   }

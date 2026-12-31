@@ -77,8 +77,8 @@ const SEEN = 0.91;
 const QUIET = 0.008;
 /** A tone rises by less from one window to the next. More is a jump inside its file. */
 const JUMP_HZ = 8;
-/** A dropout of a busy machine does not make two sounds of one. */
-const SAME_WITHIN_MS = 60;
+/** A hole that a busy machine leaves does not make two sounds of one. */
+const SAME_WITHIN_MS = 200;
 
 /** Finds the tones in a recording, in the order in which they began. */
 export function tonesIn(samples: Float32Array, rate: number): HeardTone[] {
