@@ -81,8 +81,8 @@ function Row(props: { label: string; onChange: () => void; children: JSX.Element
       <Button
         variant="quiet"
         size="small"
-        // Its word ends where the lines of the page end.
-        class="-me-3"
+        // Its word ends where the lines of the page end, and is never broken.
+        class="-me-3 shrink-0"
         aria-label={props.label}
         onClick={() => props.onChange()}
       >

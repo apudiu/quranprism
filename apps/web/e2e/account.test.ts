@@ -234,17 +234,18 @@ for (const { name, open, is } of BROWSERS) {
               ].map((one) => one.getBoundingClientRect());
               const word = document.createRange();
               word.selectNodeContents(row.querySelector("dd button")!);
-              const { left, right } = word.getBoundingClientRect();
+              const { left, right, height } = word.getBoundingClientRect();
               const isLeft = document.documentElement.dir === "rtl";
               return {
                 isBeside: button!.top < value!.bottom && button!.bottom > value!.top,
                 // How far its word ends from where the line ends.
                 gap: Math.round(isLeft ? left - line.left : line.right - right),
+                isWhole: height < 30,
                 isApart: isLeft ? button!.right <= value!.left : value!.right <= button!.left,
               };
             }),
           );
-          const good = { isBeside: true, gap: 0, isApart: true };
+          const good = { isBeside: true, gap: 0, isWhole: true, isApart: true };
           expect(rows, `${language} ${width}`).toEqual([good, good, good]);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
