@@ -21,6 +21,7 @@ func TestName(t *testing.T) {
 		"Amina\r\nBcc: x@evil.example":   "Amina Bcc x evil. example",
 		"a\u2028b\u2029c\x00d\u0085e":    "a b c d e",
 		"\u202eanimA\u2069\u2068":        "animA",
+		"Am\u200bi\u202ena":              "Amina",
 		"<b>Amina</b>":                   "b Amina b",
 		"\u0639\u0644\u06cc\u200c\u0631": "\u0639\u0644\u06cc\u200c\u0631",
 		strings.Repeat("a", 51):          strings.Repeat("a", 50) + "…",

@@ -57,9 +57,10 @@ func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 		}
 	}
 
+	// What no key can tell: an address, or a list of ids.
 	for _, c := range a.Rows(`SELECT table_name::TEXT, column_name::TEXT FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name NOT LIKE 'river%'
-		  AND (column_name ~ '(^|_)user_id$' OR udt_name = 'citext')`) {
+		  AND (column_name ~ '(^|_)user_id$' OR udt_name IN ('citext', '_uuid'))`) {
 		if _, ok := claimed[c[0]+"."+c[1]]; !ok {
 			t.Errorf("%s.%s looks like personal data, and no module claims it", c[0], c[1])
 		}
@@ -204,6 +205,10 @@ func TestExportingAPerson(t *testing.T) {
 		if !strings.Contains(string(raw), needed) {
 			t.Errorf("no %s in %s", needed, raw)
 		}
+	}
+	// Yusuf and both friends have received something too.
+	if n := strings.Count(string(raw), `"actors"`); n != 1 {
+		t.Errorf("%d notifications, want her own: %s", n, raw)
 	}
 	secrets := a.Rows(`SELECT password_hash FROM users UNION ALL SELECT token_hash FROM refresh_sessions
 		UNION ALL SELECT token_hash FROM password_reset_tokens UNION ALL SELECT token_hash FROM email_verification_tokens

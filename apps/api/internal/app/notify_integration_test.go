@@ -628,7 +628,11 @@ func TestPreferences(t *testing.T) {
 		}
 	}
 	for _, x := range []string{"playlist_reciter_unavailable", "public_link_disabled"} {
+		before := show()
 		b.Send(204, "PUT", path+"/"+x, fields{"email": false})
+		if s := show(); s != strings.Replace(before, "email:true type:"+x, "email:false type:"+x, 1) || s == before {
+			t.Errorf("%s off: %s", x, s)
+		}
 	}
 	b.Send(202, "POST", "/v1/auth/forgot-password", fields{"email": "bob@b.test"})
 	a.Mail.Token(t, "bob@b.test")
