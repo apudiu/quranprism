@@ -21,7 +21,6 @@ Branch `work/t-004-account`; code head `078f104`, based on `edc57ca`. Signing up
 - Where "we sent you an email" stands: at `/verify-email` without a token, so that it can be loaded again.
 - Sending again: after 60 seconds, or as long as the API says.
 - Staff who signed in on the admin app only: sign in here too. Without the mark nobody is asked about.
-- Settings for a guest: the language, and a way to sign in.
 - What an account is good for: lists only pages that exist, today just language and settings.
 
 **Not checked**
