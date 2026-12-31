@@ -370,8 +370,12 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 	person := uuid.MustParse(id)
 	a.Exec(`UPDATE users SET name = 'Amina Example' WHERE id = $1`, id)
 	boss := a.SignUp("boss@b.test", password)
-	a.Grant("boss@b.test", "Others", append(recitationPermissions, "source:view", "source:update")...)
+	a.Grant("boss@b.test", "Others", append(slices.Clone(recitationPermissions), "source:view", "source:update")...)
 	a.Exec(`UPDATE users SET name = 'Boss Example' WHERE email = 'boss@b.test'`)
+
+	namesake := a.SignUp("another-amina@b.test", password)
+	a.Grant("another-amina@b.test", "Others too", append(slices.Clone(recitationPermissions), "source:view", "source:update")...)
+	a.Exec(`UPDATE users SET name = 'Amina Example' WHERE email = 'another-amina@b.test'`)
 
 	v1 := s.text("1.0.0", "2026-05-01", recited())
 	fr := s.reciter("a-voice", nil)
@@ -390,11 +394,14 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 	}
 	checks := map[string]string{
 		listens(s.Browser, "Amina"): "–", listens(boss, "amina  EXAMPLE."): "–", listens(boss, "Boss Example"): "Boss Example",
+		// Of those who are still there: a colleague whose listening she wrote down, and a namesake.
+		listens(s.Browser, "Boss  example"): "Boss  example", listens(namesake, "Amina Example"): "Amina Example",
 	}
 	// Of another voice: whoever signs for one ends their own checks of it.
 	other := s.reciter("b-voice", nil)
 	voices := map[string]string{
 		confirms(s.Browser, fr, "Head of the press"): "Head of the press", confirms(boss, other, "Amina Example"): "–",
+		confirms(namesake, other, "Amina Example"): "Amina Example",
 	}
 	// What was recorded for us: the narrator signed, and is staff as well.
 	ours := s.reciter("ours", fields{"commissioned": true, "name": "Amina Example"})
@@ -453,10 +460,6 @@ func TestAProofForgetsWhichMemberOfStaffItWas(t *testing.T) {
 	}
 	if left := a.Rows(`SELECT confirmed_by FROM voice_confirmations WHERE commissioned`); fmt.Sprint(left) != "[[Amina Example]]" {
 		t.Errorf("the narrator signed: %v", left)
-	}
-	if n := a.Count(`SELECT COUNT(*) FROM listening_checks WHERE listened_by ILIKE '%amina%'`) +
-		a.Count(`SELECT COUNT(*) FROM audit_log WHERE subject_type IN ('listening_check', 'voice_confirmation') AND changes::TEXT ILIKE '%amina%'`); n != 0 {
-		t.Errorf("the name still stands in %d rows", n)
 	}
 
 	// The way of the erasing lets only that through, and only in its transaction.

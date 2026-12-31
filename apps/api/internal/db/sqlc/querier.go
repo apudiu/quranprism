@@ -165,12 +165,10 @@ type Querier interface {
 	// stands in what was changed. The one change that the trigger lets through.
 	ForgetInAuditLog(ctx context.Context, userID uuid.UUID) error
 	ForgetListeningStaff(ctx context.Context, userID uuid.UUID) error
-	// The entries about the same rows. The trigger wants the id gone in the same step.
+	// The trigger wants the id gone in the same step.
 	ForgetNameInAuditLog(ctx context.Context, arg ForgetNameInAuditLogParams) error
-	// S92. Whoever wrote a check down is the one who listened, by whatever form of their name.
-	ForgetNameInListeningChecks(ctx context.Context, arg ForgetNameInListeningChecksParams) error
-	// Not of what was recorded for us: the narrator signed that, and the name is in the letter (S66).
-	ForgetNameInVoiceConfirmations(ctx context.Context, names []string) error
+	ForgetNameInListeningChecks(ctx context.Context, ids []uuid.UUID) error
+	ForgetNameInVoiceConfirmations(ctx context.Context, ids []uuid.UUID) error
 	// In what others have received the person becomes nobody, and stays counted.
 	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
 	ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error
@@ -288,12 +286,16 @@ type Querier interface {
 	// Returns the soft-delete-filtered users who belong to a group, ordered
 	// by email. Used by GET /v1/admin/groups/:id detail.
 	ListMembersOfGroup(ctx context.Context, groupID uuid.UUID) ([]ListMembersOfGroupRow, error)
-	// The log too: it outlives the checks of a Source that was purged.
-	ListNamesOfWhoChecked(ctx context.Context) ([]string, error)
+	// Every place with such a name, and who wrote it down. The log too: it outlives the checks of a
+	// Source that was purged. Not what was recorded for us: the narrator signed that, and the name is
+	// in the letter (S66).
+	ListNamesOfWhoChecked(ctx context.Context) ([]ListNamesOfWhoCheckedRow, error)
 	ListNotificationPreferences(ctx context.Context, userID uuid.UUID) ([]ListNotificationPreferencesRow, error)
 	// The latest change first (NOT-6), from the one behind the cursor on.
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
 	ListOpenListeningChecks(ctx context.Context, reciterID uuid.UUID) ([]ListOpenListeningChecksRow, error)
+	// As WasStaff, but for whoever is still there beside this one.
+	ListOtherStaff(ctx context.Context, userID uuid.UUID) ([]ListOtherStaffRow, error)
 	// What the question whether this is the right text is answered with.
 	ListOtherTextVersions(ctx context.Context, arg ListOtherTextVersionsParams) ([]ListOtherTextVersionsRow, error)
 	// What was read.

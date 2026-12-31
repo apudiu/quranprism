@@ -481,44 +481,35 @@ func (q *Queries) ForgetListeningStaff(ctx context.Context, userID uuid.UUID) er
 const forgetNameInAuditLog = `-- name: ForgetNameInAuditLog :exec
 UPDATE audit_log
 SET changes = audit_changes_without_name(subject_type, replace(changes::TEXT, $1::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB)
-WHERE subject_type = 'listening_check' AND changes ? 'listened_by' AND (actor_user_id = $1::UUID OR changes #>> '{listened_by,to}' = ANY ($2::TEXT[]))
-   OR subject_type = 'voice_confirmation' AND changes #>> '{confirmed_by,to}' = ANY ($2::TEXT[])
+WHERE id = ANY ($2::UUID[])
 `
 
 type ForgetNameInAuditLogParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	Names  []string  `json:"names"`
+	UserID uuid.UUID   `json:"user_id"`
+	Ids    []uuid.UUID `json:"ids"`
 }
 
-// The entries about the same rows. The trigger wants the id gone in the same step.
+// The trigger wants the id gone in the same step.
 func (q *Queries) ForgetNameInAuditLog(ctx context.Context, arg ForgetNameInAuditLogParams) error {
-	_, err := q.db.Exec(ctx, forgetNameInAuditLog, arg.UserID, arg.Names)
+	_, err := q.db.Exec(ctx, forgetNameInAuditLog, arg.UserID, arg.Ids)
 	return err
 }
 
 const forgetNameInListeningChecks = `-- name: ForgetNameInListeningChecks :exec
-UPDATE listening_checks SET listened_by = '–'
-WHERE listened_by <> '–' AND (created_by = $1::UUID OR listened_by = ANY ($2::TEXT[]))
+UPDATE listening_checks SET listened_by = '–' WHERE id = ANY ($1::UUID[])
 `
 
-type ForgetNameInListeningChecksParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	Names  []string  `json:"names"`
-}
-
-// S92. Whoever wrote a check down is the one who listened, by whatever form of their name.
-func (q *Queries) ForgetNameInListeningChecks(ctx context.Context, arg ForgetNameInListeningChecksParams) error {
-	_, err := q.db.Exec(ctx, forgetNameInListeningChecks, arg.UserID, arg.Names)
+func (q *Queries) ForgetNameInListeningChecks(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetNameInListeningChecks, ids)
 	return err
 }
 
 const forgetNameInVoiceConfirmations = `-- name: ForgetNameInVoiceConfirmations :exec
-UPDATE voice_confirmations SET confirmed_by = '–' WHERE NOT commissioned AND confirmed_by = ANY ($1::TEXT[])
+UPDATE voice_confirmations SET confirmed_by = '–' WHERE id = ANY ($1::UUID[])
 `
 
-// Not of what was recorded for us: the narrator signed that, and the name is in the letter (S66).
-func (q *Queries) ForgetNameInVoiceConfirmations(ctx context.Context, names []string) error {
-	_, err := q.db.Exec(ctx, forgetNameInVoiceConfirmations, names)
+func (q *Queries) ForgetNameInVoiceConfirmations(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetNameInVoiceConfirmations, ids)
 	return err
 }
 
@@ -1005,26 +996,44 @@ func (q *Queries) ListLostUploads(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const listNamesOfWhoChecked = `-- name: ListNamesOfWhoChecked :many
-SELECT listened_by AS name FROM listening_checks
-UNION SELECT confirmed_by FROM voice_confirmations WHERE NOT commissioned
-UNION SELECT (changes #>> '{listened_by,to}')::TEXT FROM audit_log WHERE subject_type = 'listening_check' AND changes ? 'listened_by'
-UNION SELECT (changes #>> '{confirmed_by,to}')::TEXT FROM audit_log WHERE subject_type = 'voice_confirmation' AND changes ? 'confirmed_by'
+SELECT 'listening_checks'::TEXT AS place, id, TRUE::BOOLEAN AS is_check, created_by AS written_by, listened_by AS name FROM listening_checks WHERE listened_by <> '–'
+UNION ALL SELECT 'voice_confirmations', id, FALSE, created_by, confirmed_by FROM voice_confirmations WHERE NOT commissioned AND confirmed_by <> '–'
+UNION ALL SELECT 'audit_log', id, TRUE, actor_user_id, (changes #>> '{listened_by,to}')::TEXT FROM audit_log
+    WHERE subject_type = 'listening_check' AND changes #>> '{listened_by,to}' <> '–'
+UNION ALL SELECT 'audit_log', id, FALSE, actor_user_id, (changes #>> '{confirmed_by,to}')::TEXT FROM audit_log
+    WHERE subject_type = 'voice_confirmation' AND changes #>> '{commissioned,to}' = 'false' AND changes #>> '{confirmed_by,to}' <> '–'
 `
 
-// The log too: it outlives the checks of a Source that was purged.
-func (q *Queries) ListNamesOfWhoChecked(ctx context.Context) ([]string, error) {
+type ListNamesOfWhoCheckedRow struct {
+	Place     string      `json:"place"`
+	ID        uuid.UUID   `json:"id"`
+	IsCheck   bool        `json:"is_check"`
+	WrittenBy pgtype.UUID `json:"written_by"`
+	Name      string      `json:"name"`
+}
+
+// Every place with such a name, and who wrote it down. The log too: it outlives the checks of a
+// Source that was purged. Not what was recorded for us: the narrator signed that, and the name is
+// in the letter (S66).
+func (q *Queries) ListNamesOfWhoChecked(ctx context.Context) ([]ListNamesOfWhoCheckedRow, error) {
 	rows, err := q.db.Query(ctx, listNamesOfWhoChecked)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListNamesOfWhoCheckedRow{}
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var i ListNamesOfWhoCheckedRow
+		if err := rows.Scan(
+			&i.Place,
+			&i.ID,
+			&i.IsCheck,
+			&i.WrittenBy,
+			&i.Name,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, name)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1051,6 +1060,38 @@ func (q *Queries) ListOpenListeningChecks(ctx context.Context, reciterID uuid.UU
 	for rows.Next() {
 		var i ListOpenListeningChecksRow
 		if err := rows.Scan(&i.ID, &i.ListenedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOtherStaff = `-- name: ListOtherStaff :many
+SELECT u.id, u.name FROM users u
+WHERE u.id <> $1::UUID AND (EXISTS (SELECT FROM group_user g WHERE g.user_id = u.id)
+    OR EXISTS (SELECT FROM audit_log l WHERE l.subject_type = 'user' AND l.subject_id = u.id AND l.action IN ('group_membership.add', 'admin.grant')))
+`
+
+type ListOtherStaffRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// As WasStaff, but for whoever is still there beside this one.
+func (q *Queries) ListOtherStaff(ctx context.Context, userID uuid.UUID) ([]ListOtherStaffRow, error) {
+	rows, err := q.db.Query(ctx, listOtherStaff, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOtherStaffRow{}
+	for rows.Next() {
+		var i ListOtherStaffRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -110,7 +110,7 @@ The names, the permission records and their letters stay, as proof of what was a
    - Ask for no identity card: we have nothing to compare it with, and would keep one more thing.
 2. Find the id in the admin app, under the address.
 3. `qp user:export --id=ID --reason='request of 3 May' --out=copy.zip` writes the same archive that the settings give, for you alone to read. Send it to the address of the account; for a new address, encrypted, with the password by another way. Then delete the file.
-4. `qp user:erase --id=ID --reason='request of 3 May'` shows whose account it is and asks for its address before it does anything. It erases **at once and for good**: the 30 days are for changing one's mind by signing in. A worker removes the rest and sends the last mail. The last administrator is refused.
+4. `qp user:erase --id=ID --reason='request of 3 May'` shows whose account it is and asks for its address before it does anything. It erases **at once and for good**: the 30 days are for changing one's mind by signing in. A worker removes the rest and sends the last mail. The last administrator is refused. For somebody of ours, look **before it** for other forms of their name in the voice confirmations and listening checks, and for the name in the reasons of withdrawals: the program only finds the name of the account (`S92`). Whoever looks after the database puts a dash there by hand, which the triggers allow for a name and not for a reason.
 
 The audit log keeps both (`user.export`, `user.erase`). After an erasure it does not know any more of whom, so the reason names no person either. In a container `--out=-` writes the archive to the output (`kubectl exec … > copy.zip`).
 

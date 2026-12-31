@@ -302,28 +302,34 @@ SELECT (EXISTS (SELECT FROM group_user WHERE user_id = @user_id::UUID)
     OR EXISTS (SELECT FROM listening_checks WHERE created_by = @user_id::UUID)
     OR EXISTS (SELECT FROM voice_confirmations WHERE created_by = @user_id::UUID))::BOOLEAN;
 
+-- name: ListOtherStaff :many
+-- As WasStaff, but for whoever is still there beside this one.
+SELECT u.id, u.name FROM users u
+WHERE u.id <> @user_id::UUID AND (EXISTS (SELECT FROM group_user g WHERE g.user_id = u.id)
+    OR EXISTS (SELECT FROM audit_log l WHERE l.subject_type = 'user' AND l.subject_id = u.id AND l.action IN ('group_membership.add', 'admin.grant')));
+
 -- name: ListNamesOfWhoChecked :many
--- The log too: it outlives the checks of a Source that was purged.
-SELECT listened_by AS name FROM listening_checks
-UNION SELECT confirmed_by FROM voice_confirmations WHERE NOT commissioned
-UNION SELECT (changes #>> '{listened_by,to}')::TEXT FROM audit_log WHERE subject_type = 'listening_check' AND changes ? 'listened_by'
-UNION SELECT (changes #>> '{confirmed_by,to}')::TEXT FROM audit_log WHERE subject_type = 'voice_confirmation' AND changes ? 'confirmed_by';
+-- Every place with such a name, and who wrote it down. The log too: it outlives the checks of a
+-- Source that was purged. Not what was recorded for us: the narrator signed that, and the name is
+-- in the letter (S66).
+SELECT 'listening_checks'::TEXT AS place, id, TRUE::BOOLEAN AS is_check, created_by AS written_by, listened_by AS name FROM listening_checks WHERE listened_by <> '–'
+UNION ALL SELECT 'voice_confirmations', id, FALSE, created_by, confirmed_by FROM voice_confirmations WHERE NOT commissioned AND confirmed_by <> '–'
+UNION ALL SELECT 'audit_log', id, TRUE, actor_user_id, (changes #>> '{listened_by,to}')::TEXT FROM audit_log
+    WHERE subject_type = 'listening_check' AND changes #>> '{listened_by,to}' <> '–'
+UNION ALL SELECT 'audit_log', id, FALSE, actor_user_id, (changes #>> '{confirmed_by,to}')::TEXT FROM audit_log
+    WHERE subject_type = 'voice_confirmation' AND changes #>> '{commissioned,to}' = 'false' AND changes #>> '{confirmed_by,to}' <> '–';
 
 -- name: ForgetNameInListeningChecks :exec
--- S92. Whoever wrote a check down is the one who listened, by whatever form of their name.
-UPDATE listening_checks SET listened_by = '–'
-WHERE listened_by <> '–' AND (created_by = @user_id::UUID OR listened_by = ANY (@names::TEXT[]));
+UPDATE listening_checks SET listened_by = '–' WHERE id = ANY (@ids::UUID[]);
 
 -- name: ForgetNameInVoiceConfirmations :exec
--- Not of what was recorded for us: the narrator signed that, and the name is in the letter (S66).
-UPDATE voice_confirmations SET confirmed_by = '–' WHERE NOT commissioned AND confirmed_by = ANY (@names::TEXT[]);
+UPDATE voice_confirmations SET confirmed_by = '–' WHERE id = ANY (@ids::UUID[]);
 
 -- name: ForgetNameInAuditLog :exec
--- The entries about the same rows. The trigger wants the id gone in the same step.
+-- The trigger wants the id gone in the same step.
 UPDATE audit_log
-SET changes = audit_changes_without_name(subject_type, replace(changes::TEXT, sqlc.arg('user_id')::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB)
-WHERE subject_type = 'listening_check' AND changes ? 'listened_by' AND (actor_user_id = sqlc.arg('user_id')::UUID OR changes #>> '{listened_by,to}' = ANY (@names::TEXT[]))
-   OR subject_type = 'voice_confirmation' AND changes #>> '{confirmed_by,to}' = ANY (@names::TEXT[]);
+SET changes = audit_changes_without_name(subject_type, replace(changes::TEXT, @user_id::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB)
+WHERE id = ANY (@ids::UUID[]);
 
 -- name: ForgetUploader :exec
 UPDATE audio_uploads SET created_by = NULL WHERE created_by = @user_id::UUID;

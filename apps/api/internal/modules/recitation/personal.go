@@ -60,16 +60,39 @@ func forgetName(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	names, err := tx.ListNamesOfWhoChecked(ctx)
+	others, err := tx.ListOtherStaff(ctx, id)
 	if err != nil {
 		return err
 	}
-	names = slices.DeleteFunc(names, func(name string) bool { return !sameName(name, account.Name) })
-	if err := tx.ForgetNameInListeningChecks(ctx, sqlcdb.ForgetNameInListeningChecksParams{UserID: id, Names: names}); err != nil {
+	rows, err := tx.ListNamesOfWhoChecked(ctx)
+	if err != nil {
 		return err
 	}
-	if err := tx.ForgetNameInVoiceConfirmations(ctx, names); err != nil {
+	places := map[string][]uuid.UUID{}
+	for _, r := range rows {
+		if isNameOf(account, others, r) {
+			places[r.Place] = append(places[r.Place], r.ID)
+		}
+	}
+	if err := tx.ForgetNameInListeningChecks(ctx, places["listening_checks"]); err != nil {
 		return err
 	}
-	return tx.ForgetNameInAuditLog(ctx, sqlcdb.ForgetNameInAuditLogParams{UserID: id, Names: names})
+	if err := tx.ForgetNameInVoiceConfirmations(ctx, places["voice_confirmations"]); err != nil {
+		return err
+	}
+	return tx.ForgetNameInAuditLog(ctx, sqlcdb.ForgetNameInAuditLogParams{UserID: id, Ids: places["audit_log"]})
+}
+
+// isNameOf says whether this name goes with the account. It stays when it belongs to somebody of
+// ours who is still there: a namesake who wrote it down, or a colleague who listened while this
+// one wrote it down.
+func isNameOf(account sqlcdb.User, others []sqlcdb.ListOtherStaffRow, r sqlcdb.ListNamesOfWhoCheckedRow) bool {
+	own := r.WrittenBy.Valid && r.WrittenBy.Bytes == account.ID
+	if sameName(r.Name, account.Name) {
+		return own || !slices.ContainsFunc(others, func(o sqlcdb.ListOtherStaffRow) bool {
+			return r.WrittenBy.Valid && r.WrittenBy.Bytes == o.ID && sameName(r.Name, o.Name)
+		})
+	}
+	// Whoever writes a check down is the one who listened, by whatever form of their name.
+	return own && r.IsCheck && !slices.ContainsFunc(others, func(o sqlcdb.ListOtherStaffRow) bool { return sameName(r.Name, o.Name) })
 }
