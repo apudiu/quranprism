@@ -296,6 +296,8 @@ export const words = {
   languages: "Languages",
   languagesHint: "In the order in which they are heard.",
   chooseLanguages: "Choose languages",
+  letter: "Letter of the publisher",
+  letterHint: "A PDF or a picture, 20 MB at most.",
   days: "Days of the reminder",
   friday: "Friday",
   monday: "Monday",

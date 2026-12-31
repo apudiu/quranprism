@@ -264,6 +264,8 @@ Group; success sparingly is Primer. The line instead of a box for the first two,
 9. **A switch works at once,** without Save: it turns when it is pressed, with a small ring in its knob until the API agreed. It is not faded
    meanwhile. When it is refused it goes back, and the reason stands under it in red. Off is a hollow line with a knob, on is filled; faded is
    only what cannot be used. In a form with Save it is a tick box instead.
+10. **A file is chosen with `FileInput`:** pressed, or dropped anywhere on the field. Its name and size stand in the field; a wrong kind or
+    size is told at once and is not sent. What is uploaded when it is chosen shows a ring meanwhile, and the form waits for it.
 
 **To choose from a list:**
 
