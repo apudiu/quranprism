@@ -99,6 +99,22 @@ func (f failures) HandlePanic(ctx context.Context, job *rivertype.JobRow, panick
 	return nil
 }
 
+// Once puts a job into the queue in a transaction, unless one with the same arguments is
+// there that is about to run or runs. One that failed and waits, for hours at the end, holds
+// nobody up.
+func Once(ctx context.Context, c *Client, tx pgx.Tx, args river.JobArgs) error {
+	_, err := c.InsertTx(ctx, tx, args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+		ByArgs: true,
+		ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+		},
+	}})
+	if err != nil {
+		return fmt.Errorf("queue: %s: %w", args.Kind(), err)
+	}
+	return nil
+}
+
 // Daily is a job for every day at this hour (UTC). It is also queued when a leader starts,
 // because a leader that was not there at that hour cannot know that it missed one. The
 // second one of a day is not taken.

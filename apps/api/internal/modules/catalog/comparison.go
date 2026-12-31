@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 
 	"github.com/google/uuid"
 
@@ -61,7 +62,7 @@ func (s *Service) changesBetween(ctx context.Context, before, after uuid.UUID) (
 	}
 	for _, v := range []TextVersionView{from, to} {
 		if v.SegmentCount == 0 {
-			return from, to, nil, stateConflict("a text", v.State)
+			return from, to, nil, staff.StateConflict("a text", v.State)
 		}
 	}
 	old, err := segmentsOf(ctx, s.q, before, nil)

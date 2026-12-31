@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
@@ -35,16 +34,7 @@ var (
 	errDocumentMissing  = httperr.InvalidAs("document_missing", "document", "there is no such document for this Source: upload it first")
 	errDocumentTooLarge = httperr.New(http.StatusRequestEntityTooLarge, "document_too_large", "a document may have 20 MB at most")
 	errDocumentUnusable = httperr.New(http.StatusUnprocessableEntity, "document_unusable", "only a whole PDF, JPEG or PNG, or a mail saved as a file (.eml)")
-	errUploadBroken     = httperr.New(http.StatusBadRequest, "upload_broken", "the file did not arrive to its end")
-	errStoreAway        = &httperr.E{
-		Status: http.StatusServiceUnavailable, Code: "files_unavailable",
-		Message: "the file store does not answer, try again in a moment", RetryAfter: 10 * time.Second,
-	}
 )
-
-func stateConflict(what, state string) *httperr.E {
-	return httperr.New(http.StatusConflict, "wrong_state", "this cannot be done to "+what+" that is "+state)
-}
 
 // byConstraint says in words what the database refuses. The rules themselves are in the
 // migration and nowhere else.

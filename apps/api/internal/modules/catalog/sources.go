@@ -12,6 +12,7 @@ import (
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
@@ -73,11 +74,6 @@ type ApproveSourceRequest struct {
 	Reason   string         `json:"reason" minLength:"1" maxLength:"2000"`
 }
 
-// ReasonRequest is for every decision that needs nothing but its reason.
-type ReasonRequest struct {
-	Reason string `json:"reason" minLength:"1" maxLength:"2000"`
-}
-
 // SourceView is a Source as staff see it.
 type SourceView struct {
 	ID            uuid.UUID  `json:"id" format:"uuid"`
@@ -102,8 +98,8 @@ func sourceView(r sqlcdb.ListSourcesRow) SourceView {
 	s := r.Source
 	return SourceView{
 		ID: s.ID, Slug: s.Slug, Name: s.Name, Kind: s.Kind, URL: s.Url, Description: s.Description, State: s.State,
-		CriteriaMet: s.Criteria, Reason: s.Reason, DecidedBy: idOrNil(s.DecidedBy), DecidedByName: r.DecidedByName,
-		DecidedAt: timeOrNil(s.DecidedAt), PurgeAskedAt: timeOrNil(s.PurgeAskedAt), PurgedAt: timeOrNil(s.PurgedAt), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		CriteriaMet: s.Criteria, Reason: s.Reason, DecidedBy: staff.IDOrNil(s.DecidedBy), DecidedByName: r.DecidedByName,
+		DecidedAt: staff.TimeOrNil(s.DecidedAt), PurgeAskedAt: staff.TimeOrNil(s.PurgeAskedAt), PurgedAt: staff.TimeOrNil(s.PurgedAt), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
 
@@ -116,16 +112,16 @@ type SourceFilter struct {
 // Sources lists them by name.
 func (s *Service) Sources(ctx context.Context, page pagination.Query, f SourceFilter) ([]SourceView, int64, error) {
 	rows, err := s.q.ListSources(ctx, sqlcdb.ListSourcesParams{
-		State: textOrNil(f.State), Search: textOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
+		State: staff.TextOrNil(f.State), Search: staff.TextOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
-	items, total := viewed(rows, sourceView, func(r sqlcdb.ListSourcesRow) int64 { return r.Total })
+	items, total := staff.Viewed(rows, sourceView, func(r sqlcdb.ListSourcesRow) int64 { return r.Total })
 	return items, total, err
 }
 
 // Source is one of them.
 func (s *Service) Source(ctx context.Context, id uuid.UUID) (SourceView, error) {
-	rows, err := s.q.ListSources(ctx, sqlcdb.ListSourcesParams{ID: given(id), PageLimit: 1})
-	row, err := found(rows, err, errSourceNotFound)
+	rows, err := s.q.ListSources(ctx, sqlcdb.ListSourcesParams{ID: staff.Given(id), PageLimit: 1})
+	row, err := staff.Found(rows, err, errSourceNotFound)
 	if err != nil {
 		return SourceView{}, err
 	}
@@ -153,16 +149,16 @@ func (s *Service) CreateSource(ctx context.Context, who audit.Actor, req CreateS
 		return SourceView{}, err
 	}
 	p := sqlcdb.CreateSourceParams{Slug: req.Slug, Kind: req.Kind, Url: site}
-	put(&p.Name, &req.Name)
-	put(&p.Description, &req.Description)
+	staff.Put(&p.Name, &req.Name)
+	staff.Put(&p.Description, &req.Description)
 	var id uuid.UUID
-	err = s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err = s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		row, err := tx.CreateSource(ctx, p)
 		if err != nil {
 			return nil, err
 		}
 		id = row.ID
-		return changed("source.create", "source", id, nil, row)
+		return staff.Changed("source.create", "source", id, nil, row)
 	})
 	if err != nil {
 		return SourceView{}, err
@@ -173,8 +169,8 @@ func (s *Service) CreateSource(ctx context.Context, who audit.Actor, req CreateS
 // UpdateSource changes what is said about it. What was decided stays.
 func (s *Service) UpdateSource(ctx context.Context, who audit.Actor, id uuid.UUID, req UpdateSourceRequest) (SourceView, error) {
 	return s.changeSource(ctx, who, id, "source.update", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
-		put(&row.Name, req.Name)
-		put(&row.Kind, req.Kind)
+		staff.Put(&row.Name, req.Name)
+		staff.Put(&row.Kind, req.Kind)
 		if req.URL != nil {
 			site, err := siteOf(*req.URL)
 			if err != nil {
@@ -182,7 +178,7 @@ func (s *Service) UpdateSource(ctx context.Context, who audit.Actor, id uuid.UUI
 			}
 			row.Url = site
 		}
-		put(&row.Description, req.Description)
+		staff.Put(&row.Description, req.Description)
 		return tx.UpdateSource(ctx, sqlcdb.UpdateSourceParams{ID: id, Name: row.Name, Kind: row.Kind, Url: row.Url, Description: row.Description})
 	})
 }
@@ -191,7 +187,7 @@ func (s *Service) UpdateSource(ctx context.Context, who audit.Actor, id uuid.UUI
 func (s *Service) ApproveSource(ctx context.Context, who audit.Actor, id uuid.UUID, req ApproveSourceRequest) (SourceView, error) {
 	return s.changeSource(ctx, who, id, "source.approve", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
 		if row.State == approved {
-			return row, stateConflict("a Source", row.State)
+			return row, staff.StateConflict("a Source", row.State)
 		}
 		var met []string
 		var unmet []httperr.FieldProblem
@@ -219,7 +215,7 @@ func (s *Service) ApproveSource(ctx context.Context, who audit.Actor, id uuid.UU
 func (s *Service) RefuseSource(ctx context.Context, who audit.Actor, id uuid.UUID, reason string) (SourceView, error) {
 	return s.changeSource(ctx, who, id, "source.refuse", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
 		if row.State != proposed {
-			return row, stateConflict("a Source", row.State)
+			return row, staff.StateConflict("a Source", row.State)
 		}
 		return s.decide(ctx, tx, who, row, refused, nil, reason)
 	})
@@ -230,34 +226,34 @@ func (s *Service) RefuseSource(ctx context.Context, who audit.Actor, id uuid.UUI
 func (s *Service) WithdrawSource(ctx context.Context, who audit.Actor, id uuid.UUID, reason string) (SourceView, error) {
 	return s.changeSource(ctx, who, id, "source.withdraw", func(tx db.Tx, row sqlcdb.Source) (sqlcdb.Source, error) {
 		if row.State != proposed && row.State != approved {
-			return row, stateConflict("a Source", row.State)
+			return row, staff.StateConflict("a Source", row.State)
 		}
 		return s.decide(ctx, tx, who, row, withdrawn, row.Criteria, reason)
 	})
 }
 
 func (s *Service) decide(ctx context.Context, tx db.Tx, who audit.Actor, row sqlcdb.Source, state string, met []string, reason string) (sqlcdb.Source, error) {
-	p := sqlcdb.DecideSourceParams{ID: row.ID, State: state, Criteria: met, DecidedBy: actorID(who)}
+	p := sqlcdb.DecideSourceParams{ID: row.ID, State: state, Criteria: met, DecidedBy: staff.ActorID(who)}
 	if p.Criteria == nil {
 		p.Criteria = []string{}
 	}
-	put(&p.Reason, &reason)
+	staff.Put(&p.Reason, &reason)
 	return tx.DecideSource(ctx, p)
 }
 
 func (s *Service) changeSource(ctx context.Context, who audit.Actor, id uuid.UUID, action string,
 	edit func(db.Tx, sqlcdb.Source) (sqlcdb.Source, error),
 ) (SourceView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		before, err := tx.LockSource(ctx, id)
-		if before, err = held(before, err, errSourceNotFound); err != nil {
+		if before, err = staff.Held(before, err, errSourceNotFound); err != nil {
 			return nil, err
 		}
 		after, err := edit(tx, before)
 		if err != nil {
 			return nil, err
 		}
-		return changed(action, "source", id, before, after)
+		return staff.Changed(action, "source", id, before, after)
 	})
 	if err != nil {
 		return SourceView{}, err
@@ -270,7 +266,7 @@ func (s *Service) changeSource(ctx context.Context, who audit.Actor, id uuid.UUI
 // the file while the row is held: else it could come after the purge has looked.
 func openSource(ctx context.Context, tx db.Tx, id uuid.UUID, missing error) error {
 	row, err := tx.LockSource(ctx, id)
-	if row, err = held(row, err, missing); err != nil {
+	if row, err = staff.Held(row, err, missing); err != nil {
 		return err
 	}
 	if row.PurgeAskedAt.Valid {

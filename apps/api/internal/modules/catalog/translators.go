@@ -8,6 +8,7 @@ import (
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
 )
@@ -55,17 +56,17 @@ type TranslatorFilter struct {
 // Translators lists them by name.
 func (s *Service) Translators(ctx context.Context, page pagination.Query, f TranslatorFilter) ([]TranslatorView, int64, error) {
 	rows, err := s.q.ListTranslators(ctx, sqlcdb.ListTranslatorsParams{
-		Language: textOrNil(f.Language), IsDisabled: yesOrNo(f.Disabled), Search: textOrNil(f.Search),
+		Language: staff.TextOrNil(f.Language), IsDisabled: staff.YesOrNo(f.Disabled), Search: staff.TextOrNil(f.Search),
 		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
-	items, total := viewed(rows, translatorView, func(r sqlcdb.ListTranslatorsRow) int64 { return r.Total })
+	items, total := staff.Viewed(rows, translatorView, func(r sqlcdb.ListTranslatorsRow) int64 { return r.Total })
 	return items, total, err
 }
 
 // Translator is one of them.
 func (s *Service) Translator(ctx context.Context, id uuid.UUID) (TranslatorView, error) {
-	rows, err := s.q.ListTranslators(ctx, sqlcdb.ListTranslatorsParams{ID: given(id), PageLimit: 1})
-	row, err := found(rows, err, errTranslatorNotFound)
+	rows, err := s.q.ListTranslators(ctx, sqlcdb.ListTranslatorsParams{ID: staff.Given(id), PageLimit: 1})
+	row, err := staff.Found(rows, err, errTranslatorNotFound)
 	if err != nil {
 		return TranslatorView{}, err
 	}
@@ -75,16 +76,16 @@ func (s *Service) Translator(ctx context.Context, id uuid.UUID) (TranslatorView,
 // CreateTranslator adds one.
 func (s *Service) CreateTranslator(ctx context.Context, who audit.Actor, req CreateTranslatorRequest) (TranslatorView, error) {
 	p := sqlcdb.CreateTranslatorParams{LanguageID: req.LanguageID}
-	put(&p.Name, &req.Name)
-	put(&p.Bio, &req.Bio)
+	staff.Put(&p.Name, &req.Name)
+	staff.Put(&p.Bio, &req.Bio)
 	var id uuid.UUID
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		row, err := tx.CreateTranslator(ctx, p)
 		if err != nil {
 			return nil, err
 		}
 		id = row.ID
-		return changed("translator.create", "translator", id, nil, row)
+		return staff.Changed("translator.create", "translator", id, nil, row)
 	})
 	if err != nil {
 		return TranslatorView{}, err
@@ -95,8 +96,8 @@ func (s *Service) CreateTranslator(ctx context.Context, who audit.Actor, req Cre
 // UpdateTranslator changes name or bio.
 func (s *Service) UpdateTranslator(ctx context.Context, who audit.Actor, id uuid.UUID, req UpdateTranslatorRequest) (TranslatorView, error) {
 	return s.changeTranslator(ctx, who, id, "translator.update", func(t *sqlcdb.Translator) {
-		put(&t.Name, req.Name)
-		put(&t.Bio, req.Bio)
+		staff.Put(&t.Name, req.Name)
+		staff.Put(&t.Bio, req.Bio)
 	})
 }
 
@@ -106,14 +107,14 @@ func (s *Service) SetTranslatorDisabled(ctx context.Context, who audit.Actor, id
 }
 
 func (s *Service) changeTranslator(ctx context.Context, who audit.Actor, id uuid.UUID, action string, edit func(*sqlcdb.Translator)) (TranslatorView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		before, err := tx.LockTranslator(ctx, id)
-		if before, err = held(before, err, errTranslatorNotFound); err != nil {
+		if before, err = staff.Held(before, err, errTranslatorNotFound); err != nil {
 			return nil, err
 		}
 		after := before
 		edit(&after)
-		c, err := changed(action, "translator", id, before, after)
+		c, err := staff.Changed(action, "translator", id, before, after)
 		if err != nil || c == nil {
 			return nil, err
 		}

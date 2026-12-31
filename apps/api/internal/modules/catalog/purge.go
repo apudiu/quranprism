@@ -8,11 +8,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivertype"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
 
@@ -130,21 +131,21 @@ func (s *Service) ShowPurge(ctx context.Context, source uuid.UUID) (SourcePurge,
 		out.Bytes += o.Size
 		return nil
 	})
-	return out, storeError(err)
+	return out, staff.StoreError(err)
 }
 
 // purgeRows wants the Source to be refused or withdrawn: nothing that may still be offered
 // is deleted by one mistaken click. The second time it finds nothing to do.
 func purgeRows(ctx context.Context, tx db.Tx, source uuid.UUID) (sqlcdb.Source, []PurgedTable, error) {
 	row, err := tx.LockSource(ctx, source)
-	if row, err = held(row, err, errSourceNotFound); err != nil {
+	if row, err = staff.Held(row, err, errSourceNotFound); err != nil {
 		return row, nil, err
 	}
 	if row.PurgedAt.Valid {
 		return row, nil, errPurged
 	}
 	if row.State != refused && row.State != withdrawn {
-		return row, nil, stateConflict("a Source", row.State)
+		return row, nil, staff.StateConflict("a Source", row.State)
 	}
 	tables := []PurgedTable{}
 	for _, h := range hangsOnSource {
@@ -163,7 +164,7 @@ func purgeRows(ctx context.Context, tx db.Tx, source uuid.UUID) (sqlcdb.Source, 
 // PurgeSource asks for it: the rows go in one transaction, and the files in a job of that
 // transaction. While files are left it can be asked for again.
 func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.UUID, slug string) (SourceView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		before, tables, err := purgeRows(ctx, tx, source)
 		if err != nil {
 			return nil, err
@@ -171,42 +172,27 @@ func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.
 		if slug != before.Slug {
 			return nil, errSlugMismatch
 		}
-		if err := s.queueOnce(ctx, tx, PurgeFilesArgs{SourceID: source}); err != nil {
+		if err := queue.Once(ctx, s.jobs, tx.Pgx, PurgeFilesArgs{SourceID: source}); err != nil {
 			return nil, err
 		}
 		if before.PurgeAskedAt.Valid {
-			return &change{action: "source.purge_again", subject: "source", id: source, changes: map[string]any{"slug": slug}}, nil
+			return &staff.Change{Action: "source.purge_again", Subject: "source", ID: source, Changes: map[string]any{"slug": slug}}, nil
 		}
 		after, err := tx.AskForSourcePurge(ctx, source)
 		if err != nil {
 			return nil, err
 		}
-		c, err := changed("source.purge", "source", source, before, after)
+		c, err := staff.Changed("source.purge", "source", source, before, after)
 		if err != nil {
 			return nil, err
 		}
-		c.changes["slug"], c.changes["tables"] = slug, tables
+		c.Changes["slug"], c.Changes["tables"] = slug, tables
 		return c, nil
 	})
 	if err != nil {
 		return SourceView{}, err
 	}
 	return s.Source(ctx, source)
-}
-
-// queueOnce puts a job into the queue, unless one is there that is about to run or runs. One
-// that failed and waits, for hours at the end, holds nobody up.
-func (s *Service) queueOnce(ctx context.Context, tx db.Tx, args river.JobArgs) error {
-	_, err := s.jobs.InsertTx(ctx, tx.Pgx, args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{
-		ByArgs: true,
-		ByState: []rivertype.JobState{
-			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
-		},
-	}})
-	if err != nil {
-		return fmt.Errorf("catalog: queue %s: %w", args.Kind(), err)
-	}
-	return nil
 }
 
 // RestartPurges starts the job of every purge that is not finished: River gives a job up
@@ -219,7 +205,7 @@ func (s *Service) RestartPurges(ctx context.Context) error {
 		}
 		for _, id := range sources {
 			s.log.WarnContext(ctx, "the purge of a source is not finished", "source_id", id)
-			if err := s.queueOnce(ctx, tx, PurgeFilesArgs{SourceID: id}); err != nil {
+			if err := queue.Once(ctx, s.jobs, tx.Pgx, PurgeFilesArgs{SourceID: id}); err != nil {
 				return err
 			}
 		}
@@ -270,7 +256,7 @@ func (s *Service) purgeFiles(ctx context.Context, source uuid.UUID) error {
 	}); err != nil {
 		return err
 	}
-	return s.write(ctx, audit.Actor{Kind: audit.KindSystem}, func(tx db.Tx) (*change, error) {
+	return s.write(ctx, audit.Actor{Kind: audit.KindSystem}, func(tx db.Tx) (*staff.Change, error) {
 		after, err := tx.FinishSourcePurge(ctx, source)
 		if db.IsNoRows(err) { // another run was first
 			return nil, nil
@@ -278,7 +264,7 @@ func (s *Service) purgeFiles(ctx context.Context, source uuid.UUID) error {
 		if err != nil {
 			return nil, fmt.Errorf("catalog: finish the purge: %w", err)
 		}
-		return changed("source.purge_finished", "source", source, row, after)
+		return staff.Changed("source.purge_finished", "source", source, row, after)
 	})
 }
 

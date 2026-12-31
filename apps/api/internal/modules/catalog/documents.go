@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"image"
 	_ "image/jpeg" // to look into pictures
 	_ "image/png"
@@ -38,29 +39,11 @@ type PermissionDocument struct {
 	Bytes       int64  `json:"bytes"`
 }
 
-// DocumentAddress leads to a document for a few minutes. Whoever has it can read it.
-type DocumentAddress struct {
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
-}
-
 func documentKey(source uuid.UUID, name string) string {
 	return "permissions/" + source.String() + "/" + name
 }
 
 var documentName = regexp.MustCompile(`^[0-9a-f]{64}\.(pdf|jpg|png|eml)$`)
-
-// receiving remembers that it was the sender who failed, and not our disk.
-type receiving struct {
-	io.Reader
-	failed bool
-}
-
-func (r *receiving) Read(p []byte) (int, error) {
-	n, err := r.Reader.Read(p)
-	r.failed = r.failed || err != nil && !errors.Is(err, io.EOF)
-	return n, err
-}
 
 // ReceiveDocument stores the document of a permission that is about to be written down. The
 // same file again is the same document.
@@ -70,14 +53,8 @@ func (s *Service) ReceiveDocument(ctx context.Context, source uuid.UUID, body io
 	} else if of.PurgeAskedAt != nil {
 		return PermissionDocument{}, errPurged
 	}
-	from := &receiving{Reader: body}
-	f, err := storage.Receive(from, maxDocument)
-	switch {
-	case errors.Is(err, storage.ErrTooLarge):
-		return PermissionDocument{}, errDocumentTooLarge
-	case err != nil && from.failed:
-		return PermissionDocument{}, errUploadBroken
-	case err != nil:
+	f, err := staff.Receive(body, maxDocument, errDocumentTooLarge)
+	if err != nil {
 		return PermissionDocument{}, err
 	}
 	defer func() { _ = f.Close() }()
@@ -87,7 +64,7 @@ func (s *Service) ReceiveDocument(ctx context.Context, source uuid.UUID, body io
 	}
 	name := f.SHA256 + ending
 	if err := s.files.Put(ctx, storage.Private, documentKey(source, name), f, storage.PutOptions{ContentType: contentType}); err != nil {
-		return PermissionDocument{}, storeError(err)
+		return PermissionDocument{}, staff.StoreError(err)
 	}
 	return PermissionDocument{Document: name, ContentType: contentType, Bytes: f.Size}, nil
 }
@@ -102,25 +79,16 @@ func (s *Service) document(ctx context.Context, source uuid.UUID, name string) (
 	if errors.Is(err, storage.ErrNotFound) {
 		return o, errDocumentMissing
 	}
-	return o, storeError(err)
+	return o, staff.StoreError(err)
 }
 
 // DocumentOf is an address of the document of a record.
-func (s *Service) DocumentOf(ctx context.Context, record uuid.UUID) (DocumentAddress, error) {
+func (s *Service) DocumentOf(ctx context.Context, record uuid.UUID) (staff.DocumentAddress, error) {
 	row, err := s.q.GetPermissionRecord(ctx, record)
-	if row, err = held(row, err, errRecordNotFound); err != nil {
-		return DocumentAddress{}, err
+	if row, err = staff.Held(row, err, errRecordNotFound); err != nil {
+		return staff.DocumentAddress{}, err
 	}
-	ends := time.Now().Add(documentFor)
-	url, err := s.files.SignedURL(ctx, row.DocumentKey, documentFor, downloadName(row.DocumentName, path.Ext(row.DocumentKey)))
-	return DocumentAddress{URL: url, ExpiresAt: ends}, err
-}
-
-func storeError(err error) error {
-	if errors.Is(err, storage.ErrUnreachable) {
-		return errors.Join(errStoreAway, err)
-	}
-	return err
+	return staff.AddressOf(ctx, s.files, row.DocumentKey, documentFor, downloadName(row.DocumentName, path.Ext(row.DocumentKey)))
 }
 
 // Decoding takes up to eight bytes for each point, so a picture has a limit, and only one is

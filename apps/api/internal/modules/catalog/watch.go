@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"strings"
 	"time"
 
@@ -89,7 +90,7 @@ func (s *Service) checkStored(ctx context.Context, id uuid.UUID) error {
 		return s.q.MarkTextChecked(ctx, id)
 	}
 	s.log.ErrorContext(ctx, "a text is not as it was imported and is withdrawn", "text_version_id", id, "findings", summary(wrong), "count", len(wrong))
-	return s.write(ctx, system, func(tx db.Tx) (*change, error) {
+	return s.write(ctx, staff.System, func(tx db.Tx) (*staff.Change, error) {
 		now, err := lockText(ctx, tx, id)
 		if errors.Is(err, errTextNotFound) || errors.Is(err, errPurged) || err == nil && now.State != draft && now.State != published {
 			return nil, nil
@@ -97,7 +98,7 @@ func (s *Service) checkStored(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return nil, err
 		}
-		return decideText(ctx, tx, system, now, "text_version.check_fail", withdrawn, "it is not as it was imported: "+summary(wrong), draft, published)
+		return decideText(ctx, tx, staff.System, now, "text_version.check_fail", withdrawn, "it is not as it was imported: "+summary(wrong), draft, published)
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
 	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
@@ -55,7 +56,7 @@ func (s *Service) Surahs(ctx context.Context, version uuid.UUID) (SurahsOfText, 
 		return SurahsOfText{}, err
 	}
 	if v.SegmentCount == 0 {
-		return SurahsOfText{}, stateConflict("a text", v.State)
+		return SurahsOfText{}, staff.StateConflict("a text", v.State)
 	}
 	segments, err := segmentsOf(ctx, s.q, version, nil)
 	if err != nil {
@@ -78,8 +79,8 @@ func (s *Service) Surahs(ctx context.Context, version uuid.UUID) (SurahsOfText, 
 		c := rows[i].SurahComparison
 		out.Items = append(out.Items, SurahOfText{
 			Surah: l.Surah, AyahCount: l.Ayahs, SegmentCount: l.Segments, Letters: l.Letters, ExpectedLetters: l.Expected, StandsOut: l.StandsOut, OddAyahs: l.Odd,
-			Compare: c.Ayahs, Verdict: c.Verdict, ComparedWith: c.ComparedWith, ComparedBy: idOrNil(c.ComparedBy), ComparedByName: rows[i].ComparedByName,
-			ComparedAt: timeOrNil(c.ComparedAt), SameAs: idOrNil(c.SameAs),
+			Compare: c.Ayahs, Verdict: c.Verdict, ComparedWith: c.ComparedWith, ComparedBy: staff.IDOrNil(c.ComparedBy), ComparedByName: rows[i].ComparedByName,
+			ComparedAt: staff.TimeOrNil(c.ComparedAt), SameAs: staff.IDOrNil(c.SameAs),
 		})
 	}
 	return out, nil
@@ -95,16 +96,16 @@ type CompareSurahRequest struct {
 // published. Without all 114 a text is not published.
 func (s *Service) CompareSurah(ctx context.Context, who audit.Actor, version uuid.UUID, surah int16, req CompareSurahRequest) (TextVersionView, error) {
 	with := strings.TrimSpace(req.ComparedWith)
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		v, err := lockText(ctx, tx, version)
 		if err != nil {
 			return nil, err
 		}
 		if v.State != draft && v.State != withdrawn {
-			return nil, stateConflict("a text", v.State)
+			return nil, staff.StateConflict("a text", v.State)
 		}
 		row, err := tx.JudgeSurah(ctx, sqlcdb.JudgeSurahParams{
-			TextVersionID: version, SurahID: surah, Verdict: req.Verdict, ComparedWith: with, ComparedBy: actorID(who),
+			TextVersionID: version, SurahID: surah, Verdict: req.Verdict, ComparedWith: with, ComparedBy: staff.ActorID(who),
 		})
 		if err != nil {
 			return nil, err
@@ -112,7 +113,7 @@ func (s *Service) CompareSurah(ctx context.Context, who audit.Actor, version uui
 		changes := map[string]any{"surah": surah, "verdict": req.Verdict, "ayahs": row.Ayahs}
 		if req.Verdict == notSame {
 			if _, err := tx.DecideTextVersion(ctx, sqlcdb.DecideTextVersionParams{
-				ID: version, State: refused, Reason: fmt.Sprintf("Surah %d is not the same as in: %s", surah, with), DecidedBy: actorID(who),
+				ID: version, State: refused, Reason: fmt.Sprintf("Surah %d is not the same as in: %s", surah, with), DecidedBy: staff.ActorID(who),
 			}); err != nil {
 				return nil, err
 			}
@@ -147,7 +148,7 @@ func toCompare(ctx context.Context, tx db.Tx, v sqlcdb.TextVersion, q *texts.Qur
 			continue
 		}
 		b, verdict := before[n], same
-		rows[i].Verdict, rows[i].ComparedWith, rows[i].ComparedBy, rows[i].ComparedAt, rows[i].SameAs = &verdict, b.ComparedWith, b.ComparedBy, b.ComparedAt, given(b.TextVersionID)
+		rows[i].Verdict, rows[i].ComparedWith, rows[i].ComparedBy, rows[i].ComparedAt, rows[i].SameAs = &verdict, b.ComparedWith, b.ComparedBy, b.ComparedAt, staff.Given(b.TextVersionID)
 	}
 	if _, err := tx.CreateSurahComparisons(ctx, rows); err != nil {
 		return 0, fmt.Errorf("catalog: write down what to compare: %w", err)
