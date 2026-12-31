@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -467,6 +468,7 @@ func TestTidyingUpAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = hold.Rollback(context.WithoutCancel(t.Context())) }() // or a failure would wait for it for good
 	if _, err := hold.Exec(t.Context(), `SELECT FROM sources WHERE id = $1 FOR UPDATE`, s.source); err != nil {
 		t.Fatal(err)
 	}
