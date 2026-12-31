@@ -658,8 +658,55 @@ func TestTheAPIStartsWithoutACheck(t *testing.T) {
 
 // The API that starts on a changed text knows it before the first answer.
 func TestTheAPIChecksWhenItStarts(t *testing.T) {
-	behindTheTriggers(startWithText(t), `UPDATE ayahs SET text = text || 'x' WHERE surah_id = 2 AND number = 255`)
-	closed(t, apptest.Start(t))
+	good := startWithText(t)
+	tx, err := good.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT * FROM arabic_sources FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	go func() { // the check takes a while, and the API waits for it
+		for range 100 {
+			var waiting bool
+			err := good.Pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+			if err != nil || waiting {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		time.Sleep(time.Second)
+		_ = tx.Rollback(context.Background())
+	}()
+	get(t, apptest.Start(t), 200, "/v1/surahs/2/ayahs/255")
+	behindTheTriggers(good, `UPDATE ayahs SET text = text || 'x' WHERE surah_id = 2 AND number = 255`)
+	a := apptest.Start(t)
+	if n := a.Count(`SELECT COUNT(*) FROM arabic_sources WHERE refused_since IS NOT NULL AND findings::text LIKE '%2:255%'`); n != 1 {
+		t.Error("nothing was found before the first answer")
+	}
+	closed(t, a)
+}
+
+// The limits of the API at its start do not help the daily job, which has minutes.
+func TestTheCheckDoesNotWaitForALock(t *testing.T) {
+	a := startWithText(t)
+	tx, err := a.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT * FROM arabic_sources FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	began := time.Now()
+	if err := textOf(a).Check(ctx); err == nil {
+		t.Error("a check without the lock passed")
+	}
+	if took := time.Since(began); took > 12*time.Second {
+		t.Errorf("it waited %s", took)
+	}
 }
 
 // Without a worker nothing is checked, and nothing fails either. The API notices it.
