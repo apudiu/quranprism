@@ -24,6 +24,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 **Web**
 - [solid-2-pitfalls](memory/solid-2-pitfalls.md): any change in web or admin
 - [kobalte-2-pitfalls](memory/kobalte-2-pitfalls.md): dialogs, menus, tabs, choosing from a list
+- [sound-in-browsers](memory/sound-in-browsers.md): the audio element, or a test that hears or hides a page
 - [two-copies-of-solid](memory/two-copies-of-solid.md): nothing reacts, no effect runs
 
 **Tools and data**
