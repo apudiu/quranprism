@@ -381,6 +381,12 @@ func TestARecitationFromItsFilesToTheListening(t *testing.T) {
 		t.Errorf("a Bismillah that is an Ayah: %s", got)
 	}
 
+	// Two current files at one place are impossible, even for whoever gets around the triggers.
+	if _, err := s.a.Pool.Exec(t.Context(), `WITH off AS (SELECT set_config('session_replication_role', 'replica', TRUE)), f AS (SELECT * FROM audio_files, off WHERE is_current AND reciter_id = $1 LIMIT 1)
+		INSERT INTO audio_files SELECT (jsonb_populate_record(NULL::audio_files, to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'upload_id', gen_random_uuid()))).* FROM f`, ar); err == nil || !strings.Contains(err.Error(), "audio_files_one_is_current") {
+		t.Errorf("two are current: %v", err)
+	}
+
 	// What the database itself refuses, whoever asks.
 	id, upload := f["id"], up["id"]
 	for why, sql := range map[string]string{
