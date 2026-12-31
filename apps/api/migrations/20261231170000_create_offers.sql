@@ -364,6 +364,10 @@ BEGIN
             RETURN NEW;
         END IF;
     END IF;
+    -- Publishing, and taking away what it rests on, wait for each other here and below: each
+    -- would see the other as not yet done, and both would go through. The program locks the
+    -- Reciter as well, after its Source.
+    PERFORM FROM reciters WHERE id = NEW.reciter_id FOR NO KEY UPDATE;
     IF NEW.state = 'published' AND NOT (surah_stands(NEW)
             AND EXISTS (SELECT FROM reciters r WHERE r.id = NEW.reciter_id AND r.reading_fixed_at IS NOT NULL AND (r.edition_id IS NULL) = (NEW.text_version_id IS NULL))
             AND (NEW.text_version_id IS NULL OR EXISTS (SELECT FROM text_versions v WHERE v.id = NEW.text_version_id AND v.state = 'published'))) THEN
@@ -380,6 +384,7 @@ CREATE FUNCTION let_nothing_stand_that_fell() RETURNS trigger LANGUAGE plpgsql A
 DECLARE
     at RECORD := COALESCE(NEW, OLD);
 BEGIN
+    PERFORM FROM reciters WHERE id = at.reciter_id FOR NO KEY UPDATE;
     IF EXISTS (SELECT FROM reciter_surahs rs WHERE rs.reciter_id = at.reciter_id AND rs.surah_id = at.surah_id AND rs.state = 'published' AND NOT surah_stands(rs)) THEN
         RAISE EXCEPTION 'Surah % is published with files or a check that are gone', at.surah_id USING ERRCODE = 'integrity_constraint_violation';
     END IF;
@@ -431,8 +436,13 @@ CREATE TRIGGER reciter_surahs_keep_the_rule BEFORE INSERT OR UPDATE OR DELETE ON
 CREATE TRIGGER reciter_surahs_are_not_emptied BEFORE TRUNCATE ON reciter_surahs FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE CONSTRAINT TRIGGER audio_files_carry_what_is_published AFTER INSERT OR UPDATE OR DELETE ON audio_files DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION let_nothing_stand_that_fell();
-CREATE CONSTRAINT TRIGGER listening_checks_carry_what_is_published AFTER UPDATE OR DELETE ON listening_checks DEFERRABLE INITIALLY DEFERRED
+CREATE CONSTRAINT TRIGGER listening_checks_carry_what_is_published AFTER DELETE ON listening_checks DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION let_nothing_stand_that_fell();
+-- Only when it ends: erasing a member of staff changes many of them, and locks no Reciter for it.
+CREATE CONSTRAINT TRIGGER listening_checks_end_what_is_published AFTER UPDATE ON listening_checks DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN ((OLD.reciter_id, OLD.surah_id, OLD.text_version_id, OLD.files_sha256, OLD.ended_at, OLD.withdrawn_at)
+        IS DISTINCT FROM (NEW.reciter_id, NEW.surah_id, NEW.text_version_id, NEW.files_sha256, NEW.ended_at, NEW.withdrawn_at))
+    EXECUTE FUNCTION let_nothing_stand_that_fell();
 CREATE TRIGGER audio_checks_are_only_added BEFORE INSERT OR UPDATE OR DELETE ON audio_checks FOR EACH ROW EXECUTE FUNCTION keep_audio_check();
 CREATE TRIGGER audio_checks_are_not_emptied BEFORE TRUNCATE ON audio_checks FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER audio_clearings_are_only_added BEFORE UPDATE OR DELETE ON audio_clearings FOR EACH ROW EXECUTE FUNCTION keep_audio_clearing();
@@ -471,6 +481,7 @@ CREATE TABLE offer_listeners (
 DROP TABLE offer_listeners, offer_endings, blocks_seen, offers_seen;
 DROP TRIGGER audio_files_carry_what_is_published ON audio_files;
 DROP TRIGGER listening_checks_carry_what_is_published ON listening_checks;
+DROP TRIGGER listening_checks_end_what_is_published ON listening_checks;
 DROP FUNCTION let_nothing_stand_that_fell();
 DROP FUNCTION surah_stands(reciter_surahs);
 DROP FUNCTION surah_standings(UUID, UUID, SMALLINT);

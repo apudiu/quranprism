@@ -3,12 +3,16 @@
 package app_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"go.uber.org/fx"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
@@ -332,6 +336,7 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 		t.Error("everything is there again")
 	}
 
+	publishedAsItFalls(s, fr)
 	// The database keeps all of it, whoever writes.
 	for why, sql := range map[string]string{
 		"published without an audio check": `INSERT INTO reciter_surahs (reciter_id, surah_id, state) VALUES ($1, 1, 'published')`,
@@ -369,6 +374,81 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 	quietly("a file is gone")
 	if n := s.a.Count(`SELECT COUNT(*) FROM audit_log WHERE action = 'reciter.check_fail' AND actor_kind = 'system' AND changes -> 'surahs_withdrawn' = '[112]'`); n != 1 {
 		t.Errorf("%d rows in the audit log", n)
+	}
+}
+
+// publishedAsItFalls: 112 is published while what it rests on is taken away, both past the
+// program. Whoever comes second waits for the first, and is refused.
+func publishedAsItFalls(s studio, reciter string) {
+	s.t.Helper()
+	const publish = `UPDATE reciter_surahs SET state = 'published', reason = '' WHERE reciter_id = $1 AND surah_id = 112`
+	begin := func(sql string) pgx.Tx {
+		s.t.Helper()
+		tx, err := s.a.Pool.Begin(s.t.Context())
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		s.t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(s.t.Context())) })
+		if _, err := tx.Exec(s.t.Context(), sql, reciter); err != nil {
+			s.t.Fatal(err)
+		}
+		return tx
+	}
+	// second is what has to wait for the end of the first.
+	bothAtOnce := func(why string, first pgx.Tx, second func() error) {
+		s.t.Helper()
+		came := make(chan error, 1)
+		go func() { came <- second() }()
+		select {
+		case err := <-came:
+			s.t.Errorf("%s: it did not wait: %v", why, err)
+			_ = first.Rollback(s.t.Context())
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := first.Commit(s.t.Context()); err != nil {
+			s.t.Errorf("%s: the first is refused: %v", why, err)
+		}
+		if err := <-came; err == nil {
+			s.t.Errorf("%s: both went through", why)
+		}
+	}
+	// A file that is exchanged goes through the same trigger function.
+	const withdraw = `UPDATE listening_checks SET withdrawn_at = NOW(), withdrawn_reason = 'r' WHERE reciter_id = $1 AND surah_id = 112 AND withdrawn_at IS NULL AND ended_at IS NULL`
+	hidden := func() {
+		withoutTriggers(s.t, s.a, `UPDATE reciter_surahs SET state = 'withdrawn', reason = 'r' WHERE reciter_id = $1 AND surah_id = 112`, reciter)
+	}
+	hidden()
+	first, second := begin(publish), begin(withdraw)
+	bothAtOnce("published first", first, func() error { return second.Commit(s.t.Context()) })
+
+	hidden()
+	first = begin(withdraw)
+	if _, err := first.Exec(s.t.Context(), `SET CONSTRAINTS ALL IMMEDIATE`); err != nil { // as if it were at its end
+		s.t.Fatal(err)
+	}
+	second = begin(`SELECT $1::UUID`)
+	bothAtOnce("withdrawn first", first, func() error {
+		_, err := second.Exec(s.t.Context(), publish, reciter)
+		return errors.Join(err, second.Rollback(s.t.Context()))
+	})
+	withoutTriggers(s.t, s.a, `UPDATE listening_checks SET withdrawn_at = NULL, withdrawn_reason = '' WHERE reciter_id = $1 AND withdrawn_reason = 'r'`, reciter)
+
+	// Whoever is erased while somebody publishes is not held up.
+	first = begin(publish)
+	erasing := begin(`UPDATE listening_checks SET created_by = NULL WHERE reciter_id = $1`)
+	done := make(chan error, 1)
+	go func() { done <- erasing.Commit(s.t.Context()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			s.t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		s.t.Error("erasing a person waits for a Reciter")
+	}
+	if err := first.Commit(s.t.Context()); err != nil {
+		s.t.Error(err)
 	}
 }
 
