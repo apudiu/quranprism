@@ -517,3 +517,46 @@ func TestTheCountriesAreThoseOfISO(t *testing.T) {
 		t.Error("GB has to be there, UK and EU not")
 	}
 }
+
+// What staff read in the list, and what the rule says, must be the same: today, for every
+// record alone.
+func TestTheListSaysWhatTheRuleSays(t *testing.T) {
+	a := apptest.Start(t)
+	on := func(n int) string { return inDays(n) }
+	want := map[uuid.UUID]string{}
+	n := 0
+	put := func(status string, r record) uuid.UUID {
+		n++
+		r.source, _ = aSource(t, a, fmt.Sprintf("l%d", n), 0)
+		r.uses = []string{"storage"}
+		id := add(t, a, r)
+		want[id] = status
+		return id
+	}
+	// follow adds a record behind another, of the same Source.
+	follow := func(status string, old uuid.UUID, r record) {
+		r.source, r.follows, r.uses = uuid.MustParse(a.Rows(`SELECT source_id::TEXT FROM permission_records WHERE id = '` + old.String() + `'`)[0][0]), old, []string{"recording"}
+		want[add(t, a, r)] = status
+	}
+	put("in_force", record{from: on(0)})
+	put("in_force", record{from: on(-3), until: on(0)})
+	put("not_yet", record{from: on(1)})
+	put("ended", record{from: on(-3), until: on(-1)})
+	put("withdrawn", record{from: on(-3), isWithdrawn: true})
+	follow("in_force", put("replaced", record{from: on(-9)}), record{from: on(0)})
+	follow("not_yet", put("in_force", record{from: on(-9)}), record{from: on(1)})
+	follow("withdrawn", put("replaced", record{from: on(-9)}), record{from: on(-2), isWithdrawn: true})
+
+	for _, row := range a.Rows(`SELECT l.id::TEXT, l.status, EXISTS (
+			SELECT FROM permissions_for(l.uses[1], l.source_id, NULL, NULL, catalog_today(), TRUE) p WHERE p.id = l.id)::TEXT
+		FROM permission_record_list l`) {
+		status := want[uuid.MustParse(row[0])]
+		if row[1] != status || row[2] != fmt.Sprint(status == "in_force") {
+			t.Errorf("the list says %s, the rule %s, want %s", row[1], row[2], status)
+		}
+		delete(want, uuid.MustParse(row[0]))
+	}
+	if len(want) != 0 {
+		t.Errorf("not in the list: %v", want)
+	}
+}
