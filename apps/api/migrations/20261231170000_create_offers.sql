@@ -247,6 +247,15 @@ $$;
 -- Another file with the same bytes, wherever it is.
 CREATE INDEX idx_audio_files_bytes ON audio_files (sha256) WHERE is_current;
 
+-- The verses of disjoint letters alone, and passages of nothing else: 2:1, 3:1, 7:1, 19:1, 20:1,
+-- 26:1, 28:1, 29:1, 30:1, 31:1, 32:1, 36:1, 40:1, 41:1, 42:1, 42:2, 43:1, 44:1, 45:1 and 46:1.
+-- In the pinned text they are those without any vowel sign, and a test compares the two. Each
+-- letter is read by its name, and long: how much is written says nothing about their length.
+CREATE FUNCTION is_disjoint_letters(p_surah SMALLINT, p_from SMALLINT, p_to SMALLINT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT p_from BETWEEN 1 AND p_to AND p_to <= CASE WHEN p_surah = 42 THEN 2
+        WHEN p_surah IN (2, 3, 7, 19, 20, 26, 28, 29, 30, 31, 32, 36, 40, 41, 43, 44, 45, 46) THEN 1 ELSE 0 END
+$$;
+
 -- What a machine finds about the files of a Reciter for a text, in one Surah or with NULL in
 -- all (ADM-20): nothing that is certainly wrong, but each has to be opened and cleared by a
 -- person. Nothing is a finding because a voice is slow: a length is compared with the pace
@@ -262,11 +271,11 @@ RETURNS TABLE (surah_id SMALLINT, ayah_from SMALLINT, ayah_to SMALLINT, file_id 
                     + CASE WHEN r.reads_notes THEN length(g.notes_raw) ELSE 0 END
                 FROM segments g WHERE g.text_version_id = f.text_version_id AND g.ayah_from = GREATEST(f.ayah_from, 1)
                     AND g.surah_id = CASE WHEN f.ayah_from = 0 THEN 1 ELSE f.surah_id END)
-        END AS letters
+        END AS letters, is_disjoint_letters(f.surah_id, f.ayah_from, f.ayah_to) AS is_spelled
         FROM audio_files f JOIN reciters r ON r.id = f.reciter_id
         WHERE f.reciter_id = p_reciter AND f.is_current
     ), pace AS MATERIALIZED (
-        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY sound_ms / letters) AS usual, COUNT(*) AS files FROM read
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY sound_ms / letters) AS usual, COUNT(*) AS files FROM read WHERE NOT is_spelled
     ), found AS (
         SELECT f.surah_id, f.ayah_from, f.ayah_to, f.id AS file_id, x.finding, x.about, x.expected_ms
         FROM surahs s
@@ -285,8 +294,8 @@ RETURNS TABLE (surah_id SMALLINT, ayah_from SMALLINT, ayah_to SMALLINT, file_id 
             UNION ALL SELECT 'quiet', '{}', NULL WHERE f.loudness_lufs < -20
             -- With a few files nobody knows the pace yet. Then only what no human reads is found.
             UNION ALL SELECT 'length', '{}', CASE WHEN files >= 5 THEN round(usual * d.letters)::INTEGER END
-                WHERE d.letters IS NULL OR d.sound_ms / d.letters NOT BETWEEN 20 AND 1500
-                    OR (files >= 5 AND d.sound_ms / d.letters NOT BETWEEN usual / 1.8 AND usual * 1.8)
+                WHERE NOT d.is_spelled AND (d.letters IS NULL OR d.sound_ms / d.letters NOT BETWEEN 20 AND 1500
+                    OR (files >= 5 AND d.sound_ms / d.letters NOT BETWEEN usual / 1.8 AND usual * 1.8))
             UNION ALL SELECT 'same_bytes', array_agg(o.reciter_id || ' ' || o.surah_id || ' ' || o.ayah_from || ' ' || o.ayah_to ORDER BY o.reciter_id, o.surah_id, o.ayah_from), NULL
                 FROM audio_files o WHERE o.sha256 = f.sha256 AND o.is_current AND o.id <> f.id
                     -- The Bismillah of one voice may well be one file for many Surahs, and that of its
@@ -486,6 +495,7 @@ DROP FUNCTION let_nothing_stand_that_fell();
 DROP FUNCTION surah_stands(reciter_surahs);
 DROP FUNCTION surah_standings(UUID, UUID, SMALLINT);
 DROP FUNCTION audio_findings(UUID, UUID, SMALLINT);
+DROP FUNCTION is_disjoint_letters(SMALLINT, SMALLINT, SMALLINT);
 DROP INDEX idx_audio_files_bytes;
 DROP FUNCTION blocked_countries(UUID, DATE);
 DROP FUNCTION blocked_in(UUID, TEXT);

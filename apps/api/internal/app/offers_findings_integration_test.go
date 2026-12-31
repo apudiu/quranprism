@@ -26,7 +26,7 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 	defer w.emptied(t, a)
 	seed := rand.Uint64()
 	r := rand.New(rand.NewPCG(seed, 3))
-	voice := func(perLetter float64) uuid.UUID { // reads 1:1 and the last 37 Surahs at this pace, and never twice the same
+	voice := func(perLetter float64) uuid.UUID { // reads 1:1, some disjoint letters and the last 37 Surahs at this pace, and never twice the same
 		id := uuid.New()
 		withoutTriggers(t, a, `INSERT INTO reciters (id, slug, name, language_id, source_id, kind, commissioned, style, riwayah, read_by_a_man)
 			SELECT $1::UUID, 'v-' || $1::UUID, 'N', id, $2, 'streamed', FALSE, 'murattal', 'hafs', TRUE FROM languages WHERE tag = 'ar'`, id, voices["arabic"].source)
@@ -34,7 +34,7 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 				silence_start_ms, silence_end_ms, silence_inside_ms, full_scale_samples, noise_db, abrupt_end, tag_bytes, stray_bytes, findings, evidence, evidence_note, text_sha256, is_current)
 			SELECT $1::UUID, 'streamed', x.surah_id, x.number, x.number, 'https://example.org/x.mp3', encode(sha256(convert_to($1::UUID || ' ' || x.surah_id || ' ' || x.number, 'UTF8')), 'hex'), 1000,
 				(400 + 300 + x.letters * $2::DOUBLE PRECISION * (0.75 + 0.5 * random()))::INTEGER, -18, -3, 128000, 44100, 1, 400, 300, 900, x.letters, -60, FALSE, 0, 0, '{}', '', '', x.sha256, TRUE
-			FROM (SELECT surah_id, number, 5 + length(text) AS letters, sha256 FROM ayahs WHERE surah_id >= 78 OR (surah_id, number) = (1, 1)
+			FROM (SELECT surah_id, number, 5 + length(text) AS letters, sha256 FROM ayahs WHERE surah_id >= 78 OR number = 1 AND surah_id IN (1, 2, 36) OR (surah_id, number) IN ((42, 2), (42, 3))
 				UNION ALL SELECT id, 0, 5 + length(bismillah), encode(sha256(convert_to(bismillah, 'UTF8')), 'hex') FROM surahs WHERE id >= 78) x`, id, perLetter)
 		return id
 	}
@@ -53,6 +53,22 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 	}
 	is(slow)
 	is(fast)
+
+	// Disjoint letters are read by their names, for as long as it takes. No other verse is.
+	list := `SELECT string_agg(surah_id || ':' || number, ' ' ORDER BY surah_id, number) FROM ayahs WHERE `
+	spelled, unsigned := a.Rows(list + `is_disjoint_letters(surah_id, number, number)`)[0][0], a.Rows(list + `text !~ '[\u064B-\u0652\u0670]'`)[0][0]
+	if spelled != unsigned || len(strings.Fields(spelled)) != 20 {
+		t.Errorf("disjoint letters are %s, and without a vowel sign %s", spelled, unsigned)
+	}
+	if got := a.Rows(`SELECT concat_ws(' ', is_disjoint_letters(42::SMALLINT, 1::SMALLINT, 2::SMALLINT), is_disjoint_letters(42::SMALLINT, 1::SMALLINT, 3::SMALLINT),
+		is_disjoint_letters(2::SMALLINT, 0::SMALLINT, 0::SMALLINT), is_disjoint_letters(2::SMALLINT, 1::SMALLINT, 2::SMALLINT))`)[0][0]; got != "t f f f" {
+		t.Errorf("passages of nothing but disjoint letters: %s", got)
+	}
+	for _, id := range []uuid.UUID{slow, fast} {
+		withoutTriggers(t, a, `UPDATE audio_files SET duration_ms = duration_ms * 40 WHERE reciter_id = $1 AND (surah_id, ayah_from) IN ((2, 1), (36, 1), (42, 2), (42, 3))`, id)
+		is(id, "42:3 length")
+		withoutTriggers(t, a, `UPDATE audio_files SET duration_ms = duration_ms / 40 WHERE reciter_id = $1 AND (surah_id, ayah_from) IN ((2, 1), (36, 1), (42, 2), (42, 3))`, id)
+	}
 
 	// Two files stand in each other's place: a long verse and a short one.
 	set := func(id uuid.UUID, surah, ayah int, change string) {
