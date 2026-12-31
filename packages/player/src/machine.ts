@@ -638,7 +638,7 @@ function refit(d: Draft): void {
         passed.some((p) => p.language === language && p.from <= ayah && ayah <= p.to),
     );
   const left = soundsIn(voices, run.from, run.to).filter((sound) => !isOver(sound));
-  // What is being read goes on, and its language never turns back. Another one whose turn would
+  // What is being read goes on; what its language has before that is over by now. Another one whose turn would
   // have been before it is still heard if it was there already, in whatever order it stood. One
   // that was just switched on begins with the next passage (S61).
   const place = begun ? left.findIndex(isCurrent) : -1;
@@ -646,10 +646,7 @@ function refit(d: Draft): void {
   const rest = now
     ? [
         now,
-        ...left.filter(
-          ({ language }, at) =>
-            at > place || (at < place && language !== now.language && before.has(language)),
-        ),
+        ...left.filter(({ language }, at) => at > place || (at < place && before.has(language))),
       ]
     : left;
 

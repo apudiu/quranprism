@@ -5,7 +5,7 @@ What is heard next, and why. No DOM, no network, no clock, no framework: events 
 
 | File | What |
 |---|---|
-| `check.ts` | What comes in is read or refused, never repaired |
+| `check.ts` | What comes in is read or refused; only a volume is clamped, to 0 to 100 |
 | `plan.ts` | Passages, their files and the timeline |
 | `state.ts` | State, events, commands: the whole vocabulary |
 | `machine.ts` | `step(state, event, now)` |
@@ -16,22 +16,24 @@ What is heard next, and why. No DOM, no network, no clock, no framework: events 
 ## For a page
 
 ```ts
-const player = createPlayer({ output, ask, write, now: () => Date.now(), changed: setView, volume: 100 });
-player.send({ type: "open", setup, position, reciter }); // loads, silent
-player.send({ type: "play" });                           // inside the tap
+const player = createPlayer({ output, ask, write, report, now: () => Date.now(), changed: setView, volume: 100 });
+player.send({ type: "open", setup, position }); // loads, silent
+player.send({ type: "play" });                  // inside the tap
 ```
 
-- Make one player, outside the router. `ask` calls the API for one Reciter's Surah and answers with it, or with `"withdrawn"` (404), `"blocked"` (451), `"text"` (the text is closed) or `"network"`.
+- Make one player, outside the router. `ask` calls the API for one Reciter's Surah and answers with it, or with `"withdrawn"` (404), `"blocked"` (451), `"text"` (the text is closed) or `"network"`. **It has to give up by itself after some 20 seconds** and say `"network"`: the player has no timer for it.
+- `report` gets what `write`, `changed` or the output threw. The player goes on.
 - Read setups and positions from an address or the device with `readSetup` and `readPosition`. A setup that cannot be played makes `send` throw.
 - **Every change of the setup is one event**, `setup`, with the whole new one. A language that is off is not in `layers`. What was heard is not heard again.
-- `pause` before opening something else: that writes the position of the old one.
-- `write` gets the position **and the Reciter it belongs to**. Keep both and hand both to `open`; without the Reciter the passage starts anew (`PB-12`).
+- `write` gets `{ position }`. Keep the position as a whole, with its Reciter, and hand it back to `open`; without the Reciter the passage starts anew (`PB-12`). It is written while playing, at `pause`, and at once for a jump while paused. Send `pause` before you open something else.
+- With no language left the place is kept, and it goes on there when one comes back.
 - Draw only from the `View`. `lines` hold the words of the very files that are heard; no other translation text belongs beside them. Passage 0 is the Bismillah.
 - `trouble` says why nothing is heard. While it is not `stuck`, the player tries by itself. If it is, offer `retry` and `skip`: `file` (a file), `network`, `nothing_to_play` (no language is left; `skip` goes to the next Surah).
-- `missing` names the languages that are left out of this Surah, and why. For `other_version`, offer `anew`.
+- `missing` names the languages that are left out of this Surah, and why. One left out with `skip` for want of a network is asked for again with the next passage, a jump, or `online`. Offer `anew` only for `other_version`: it starts the Surah from its beginning.
 - `extended` is set when joined Ayahs make the part longer than what was asked for.
 - Send `online` when the browser says so. Hide every volume control if `can_set_volume` is false.
-- Which of the two bars is shown is the page's own matter: `seek_surah` and `seek_file`.
+- Which of the two bars is shown is the page's own matter: `seek_surah` and `seek_file`. After the end there is no file to seek in.
+- A jump (`go`) to an Ayah that is not in the setup does nothing.
 
 ## For an output
 
@@ -48,4 +50,4 @@ Fill `AudioOutput` (`src/output.ts`). It decides nothing.
 
 ## Tests
 
-`src/properties.test.ts` plays random setups to the end and compares them with a second, plain reckoning; `testing-room.ts` checks the state after each event. Break a rule there before you trust a change.
+`properties.test.ts` plays random setups and random listeners, and compares what is heard with `testing-model.ts`, which follows the PRD by hand. When a rule changes, change the model from the PRD, never from the machine. `testing-room.ts` checks the state after each event. `bun run test:long` runs 25 times as many cases. In `FakeOutput`, `foretold` says which files were named by `prepare` before they were loaded.

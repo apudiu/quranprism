@@ -275,8 +275,11 @@ describe("against the model that follows the PRD by hand", () => {
     { weight: 1, arbitrary: fc.record({ do: fc.constant("next" as const) }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant("reopen" as const) }) },
     {
-      weight: 1,
-      arbitrary: voice.map((some) => ({ do: "withdraw" as const, voice: some.join("-") })),
+      weight: 2,
+      // Null: the first of those that are chosen, often the only one.
+      arbitrary: fc
+        .option(voice, { freq: 1 })
+        .map((some) => ({ do: "withdraw" as const, voice: some?.join("-") ?? null })),
     },
   );
   const moment = fc.record({
@@ -385,11 +388,12 @@ describe("against the model that follows the PRD by hand", () => {
               return;
             }
             case "withdraw": {
-              withdrawn.add(what.voice);
-              breakAll(room, what.voice);
-              model.withdraw(what.voice, at_ms);
+              const name = what.voice ?? now[0] ?? "";
+              withdrawn.add(name);
+              breakAll(room, name);
+              model.withdraw(name, at_ms);
               // Its file fails, is tried again and asked for before it is given up.
-              if (room.output.file?.url.startsWith(`${what.voice}/`) && !room.state.playing)
+              if (room.output.file?.url.startsWith(`${name}/`) && !room.state.playing)
                 room.send({ type: "play" });
               return;
             }

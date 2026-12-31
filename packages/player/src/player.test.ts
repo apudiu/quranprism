@@ -74,8 +74,10 @@ it("goes on when the page throws, and says what", async () => {
 });
 
 it("takes one report after the other, also while it tells the output something", async () => {
-  // This one says that a file is over in the very moment in which it should begin.
+  // This one says that a file is over in the very moment in which it is loaded.
   const loaded: string[] = [];
+  const told: string[] = [];
+  let isOn = false;
   let tell: Parameters<AudioOutput["listen"]>[0] = () => {};
   let n = 0;
   const output: AudioOutput = {
@@ -84,9 +86,11 @@ it("takes one report after the other, also while it tells the output something",
       tell = report;
     },
     do: (command) => {
+      told.push(command.type);
       if (command.type === "load") loaded.push(command.url);
       if (command.type === "load" || command.type === "silence") ({ n } = command);
-      if (command.type === "play" && n > 0) tell({ type: "ended", n });
+      if (command.type === "play") isOn = true;
+      if (isOn && (command.type === "load" || command.type === "play")) tell({ type: "ended", n });
     },
   };
   const player = createPlayer({
@@ -104,4 +108,6 @@ it("takes one report after the other, also while it tells the output something",
   player.send({ type: "play" });
   await vi.waitFor(() => expect(player.view().status).toBe("finished"));
   expect(loaded).toEqual(["ar-1/1/1-1?1a", "en-1/1/1-1?1a", "ar-1/1/2-2?1a", "en-1/1/2-2?1a"]);
+  // What belongs together is told together: no "play" of an earlier file comes after the end.
+  expect(told.slice(-2).toSorted()).toEqual(["pause", "stop"]);
 });
