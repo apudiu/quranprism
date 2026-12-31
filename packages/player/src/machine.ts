@@ -122,8 +122,14 @@ function handle(d: Draft, event: Event, before: Setup): boolean {
       return ended(d, event.n);
     case "failed":
       return failed(d, event.n);
-    case "interrupted":
-      return "n" in d.doing && d.doing.n === event.n && pause(d);
+    case "waiting":
+      if (d.doing.kind !== "sound" || d.doing.n !== event.n || !d.doing.started) return false;
+      d.doing = { ...d.doing, started: false };
+      return true;
+    case "interrupted": {
+      const inPlace = d.doing.kind === "sound" || d.doing.kind === "silence" ? d.doing.n : null;
+      return inPlace === event.n && pause(d);
+    }
     case "volume":
       return false;
   }

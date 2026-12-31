@@ -11,6 +11,8 @@ export interface View {
   status: "empty" | "loading" | "playing" | "paused" | "waiting" | "stuck" | "finished";
   /** Whether the button shows "pause". */
   playing: boolean;
+  /** Whether a file sounds: not in a pause between two, and not while one does not come. */
+  heard: boolean;
   item: number;
   surah: number | null;
   /** 0 to 0 is the Bismillah. */
@@ -60,6 +62,7 @@ export function look(state: State): View {
   return {
     status: statusOf(state),
     playing,
+    heard: playing && doing.kind === "sound" && doing.started,
     item: part?.item ?? 0,
     surah: part?.surah ?? null,
     passage,

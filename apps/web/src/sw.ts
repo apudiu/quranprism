@@ -10,8 +10,9 @@
  * be gone (S35), and what a person listened to is nobody's to find on the device. So it lets
  * everything else through without looking at it.
  */
+import { addressOf } from "~/lib/addresses";
 import { LANGUAGES } from "~/lib/i18n/languages";
-import { inLanguage, languageOf } from "~/lib/paths";
+import { inLanguage } from "~/lib/paths";
 import { FETCH_AHEAD } from "~/lib/worker-message";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -25,9 +26,11 @@ const CACHE = MINE + __RELEASE__;
 /** The page for an address without a language: it leads on to one whose offline page is here. */
 const CHOOSER = "/";
 
-const offline = (path: string): string => {
-  const language = languageOf(path);
-  return language ? inLanguage(language, "/offline") : CHOOSER;
+const offline = ({ pathname, search }: URL): string => {
+  const { language, kind, isMangled } = addressOf(pathname);
+  // Without a connection, too, the token of a link leaves the address first.
+  const hasToken = kind === "link" && (search !== "" || isMangled);
+  return language && !hasToken ? inLanguage(language, "/offline") : CHOOSER;
 };
 
 async function prepare(): Promise<void> {
@@ -50,7 +53,7 @@ async function page(event: FetchEvent): Promise<Response> {
     const early = (await event.preloadResponse) as Response | undefined;
     return early ?? (await fetch(event.request));
   } catch (error) {
-    const kept = await caches.match(offline(new URL(event.request.url).pathname), {
+    const kept = await caches.match(offline(new URL(event.request.url)), {
       cacheName: CACHE,
     });
     if (!kept) throw error;

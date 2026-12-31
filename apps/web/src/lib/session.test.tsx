@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useMe } from "~/lib/account";
+import { keepToken, readToken } from "~/lib/mail-token";
 import { useSession } from "~/lib/session";
 import { fakeBrowser, openTab, signedInAs, until, type FakeAPI, type Tab } from "~/lib/testing";
 
@@ -17,7 +18,7 @@ vi.mock("@qp/api-client", async (original) => {
   return { ...real, restoreSession: vi.fn(real.restoreSession) };
 });
 
-const KEY = "qp.web.user";
+const MARK = "qp.web.signed-in";
 const LEFT_OPEN = "qp.web.left-open";
 const never = () => new Promise<Response>(() => undefined);
 let api: FakeAPI;
@@ -38,11 +39,11 @@ const hidden = () => document.documentElement.style.visibility === "hidden";
 const settle = () => new Promise((r) => setTimeout(r, 30));
 const transition = (type: string, persisted = true) =>
   window.dispatchEvent(Object.assign(new Event(type), { persisted }));
-/** What another tab wrote, as this one hears of it. */
+/** Somebody signs in or out in another tab, as this one hears of it. */
 const otherTab = (user: string | null) => {
-  if (user === null) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, user);
-  window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: user }));
+  if (user === null) localStorage.removeItem(MARK);
+  else signedInAs(user);
+  window.dispatchEvent(new StorageEvent("storage", { key: MARK }));
 };
 
 beforeEach(() => {
@@ -59,13 +60,44 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("shows a page to whoever has no session, and asks for nothing about them (LSN-1)", async () => {
+it("asks nothing at all for whoever never signed in here (LSN-1)", async () => {
+  // Also with a cookie, which only somebody can have who signed in elsewhere.
+  api.cookie = "ann";
+  tab = openTab(Who);
+  await tab.shows("signed-out");
+  transition("pageshow");
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(replacePage).not.toHaveBeenCalled();
+  expect(hidden()).toBe(false);
+  expect(api.asked).toEqual([]);
+});
+
+it("asks once when the session is over, and not again on the next page", async () => {
+  signedInAs("ann");
+  api.revoked.add("ann");
   tab = openTab(Who);
   expect(tab.root.textContent).toContain("unknown");
   await tab.shows("signed-out");
-  expect(replacePage).not.toHaveBeenCalled();
-  expect(hidden()).toBe(false);
   expect(api.asked).toEqual(["POST /v1/auth/refresh"]);
+  tab.close();
+  tab = openTab(Who);
+  await tab.shows("signed-out");
+  expect(api.asked).toEqual(["POST /v1/auth/refresh"]);
+});
+
+it("keeps the mark of a sign-in that came while the last session was refused", async () => {
+  signedInAs("ann");
+  let refuse!: () => void;
+  api.routes["POST /v1/auth/refresh"] = () =>
+    new Promise((done) => (refuse = () => done(Response.json({}, { status: 401 }))));
+  tab = openTab(Who);
+  await until(() => expect(refuse).toBeDefined());
+  delete api.routes["POST /v1/auth/refresh"];
+  otherTab("bob");
+  refuse();
+  await tab.shows("signed-in · Bob");
+  expect(localStorage.getItem(MARK)).not.toBeNull();
 });
 
 it("asks for the session when the page has nothing better to do", async () => {
@@ -87,7 +119,7 @@ it("signs out where it is, and the next person gets a page of their own", async 
   await tab.session.signOut();
   await tab.shows("signed-out · nobody");
   expect(replacePage).not.toHaveBeenCalled();
-  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(localStorage.getItem(MARK)).toBeNull();
   // Whatever still asks afterwards does it without the token.
   let sent: string | null = "none was sent";
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
@@ -106,11 +138,19 @@ it("signs out where it is, and the next person gets a page of their own", async 
   expect(tab.root.textContent).not.toContain("Bob");
 });
 
-it("keeps nothing secret where a script could read it", async () => {
+it("keeps nothing on the device about who it is, and nothing secret", async () => {
   signedInAs("ann");
   tab = openTab(Who);
   await tab.shows("Ann");
-  expect({ ...localStorage }).toEqual({ [KEY]: "ann" });
+  await tab.session.signOut();
+  await tab.session.signIn("ann@example.com", "x", "/");
+  await tab.shows("signed-in · Ann");
+  // One mark, which differs each time and says nothing about her.
+  const [first] = Object.values({ ...localStorage });
+  expect({ ...localStorage }).toEqual({ [MARK]: expect.stringMatching(/^[a-z0-9]+$/) });
+  await tab.session.signOut();
+  await tab.session.signIn("ann@example.com", "x", "/");
+  expect(localStorage.getItem(MARK)).not.toBe(first);
   expect({ ...sessionStorage }).toEqual({});
 });
 
@@ -146,7 +186,7 @@ it("forgets the session after a sign-out without an answer, and brings nobody ba
   vi.useRealTimers();
   expect(hidden()).toBe(false);
   expect(tab.session.state()).toBe("signed-out");
-  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(localStorage.getItem(MARK)).toBeNull();
   tab.close();
 
   // The next page has a good cookie, and must not use it.
@@ -190,6 +230,20 @@ it("keeps the session when it could not write down that the cookie is left", asy
   expect(tab.session.state()).toBe("signed-in");
 });
 
+it("signs out on every device, and is still signed in when nobody confirmed that", async () => {
+  signedInAs("ann");
+  tab = openTab(Who);
+  await tab.shows("Ann");
+  api.fail("POST /v1/auth/logout-everywhere", 503);
+  await expect(tab.session.signOutEverywhere()).rejects.toThrow();
+  expect(tab.session.state()).toBe("signed-in");
+  api.routes["POST /v1/auth/logout-everywhere"] = () => new Response(null, { status: 204 });
+  await tab.session.signOutEverywhere();
+  await tab.shows("signed-out · nobody");
+  expect(localStorage.getItem(MARK)).toBeNull();
+  expect(replacePage).not.toHaveBeenCalled();
+});
+
 it("ends a sign-in that gets no answer after 10 seconds", async () => {
   tab = openTab(Who);
   await tab.shows("signed-out");
@@ -204,6 +258,7 @@ it("ends a sign-in that gets no answer after 10 seconds", async () => {
 });
 
 it("does not count a late answer to the cookie after somebody signed in", async () => {
+  signedInAs("bob");
   let answer: ((isIn: boolean) => void) | undefined;
   vi.mocked(restoreSession).mockImplementationOnce(() => new Promise((done) => (answer = done)));
   tab = openTab(Who);
@@ -213,7 +268,7 @@ it("does not count a late answer to the cookie after somebody signed in", async 
   answer!(false);
   await settle();
   expect(tab.session.state()).toBe("signed-in");
-  expect(localStorage.getItem(KEY)).toBe("ann");
+  expect(localStorage.getItem(MARK)).not.toBeNull();
 });
 
 it("ends the session at once when the account is disabled (ACC-7)", async () => {
@@ -226,7 +281,7 @@ it("ends the session at once when the account is disabled (ACC-7)", async () => 
   await tab.shows("signed-out · nobody");
   expect(hidden()).toBe(false);
   expect(replacePage).not.toHaveBeenCalled();
-  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(localStorage.getItem(MARK)).toBeNull();
 });
 
 it("does not keep trying the cookie of a disabled account", async () => {
@@ -247,7 +302,7 @@ it("empties the cache when the API ends the session, and the page stays", async 
   const kept = tab.cache.getQueryCache().getAll();
   expect(kept.filter((q) => q.state.data !== undefined)).toEqual([]);
   // That is how the other tabs hear of it.
-  expect(localStorage.getItem(KEY)).toBeNull();
+  await until(() => expect(localStorage.getItem(MARK)).toBeNull());
 });
 
 it("keeps the session for a missing permission and for a server that is down", async () => {
@@ -302,10 +357,12 @@ it("starts anew when somebody else signs in in another tab, and not for the same
   tab = openTab(Who);
   await tab.shows("Ann");
   otherTab("ann");
+  await settle();
+  await tab.shows("signed-in · Ann");
   expect(replacePage).not.toHaveBeenCalled();
   otherTab("bob");
+  await until(() => expect(replacePage).toHaveBeenCalledWith("/en/search?q=2"));
   expect(hidden()).toBe(true);
-  expect(replacePage).toHaveBeenCalledWith("/en/search?q=2");
 });
 
 it("is signed in when another tab does", async () => {
@@ -320,7 +377,7 @@ it("starts anew when the API says that it is somebody else by now", async () => 
   signedInAs("ann");
   tab = openTab(Who);
   await tab.shows("Ann");
-  // Signed in on the web app, which shares the cookie: this page hears nothing of it.
+  // Signed in on the admin app, which shares the cookie: this page hears nothing of it.
   api.routes["GET /v1/me"] = () => Response.json(api.person("bob"));
   refetch();
   await until(() => expect(replacePage).toHaveBeenCalledWith("/en/search?q=2"));
@@ -336,7 +393,7 @@ it("goes on after the access token has ended, and loads anew when the cookie is 
   await until(() => expect(api.times("POST /v1/auth/refresh")).toBe(2));
   await tab.shows("signed-in · Ann");
   expect(replacePage).not.toHaveBeenCalled();
-  // Bob signed in on the web app. Nothing Ann began here may be sent in his name.
+  // Bob signed in on the admin app. Nothing Ann began here may be sent in his name.
   signedInAs("bob");
   api.expire();
   const before = api.times("GET /v1/me");
@@ -357,6 +414,9 @@ it("a page that comes back from the browser's memory is loaded again", async () 
   expect(hidden()).toBe(false);
   transition("pagehide");
   expect(hidden()).toBe(true);
+  keepToken("/verify-email", "x");
   transition("pageshow");
   expect(replacePage).toHaveBeenCalledWith("/en/search?q=2");
+  // Nor is a link of whoever was here before.
+  expect(readToken("/verify-email")).toBeUndefined();
 });

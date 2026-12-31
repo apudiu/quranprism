@@ -12,7 +12,7 @@ import { standIn } from "~/server/stand-in";
 export { listOf, onScreen, signedInAs, until, type FakeAPI } from "@qp/app/testing";
 
 /** Call in beforeEach. The files beside the API are the double that stands in for the catalog. */
-export const fakeBrowser = (): FakeAPI => fake({ file: standIn });
+export const fakeBrowser = (): FakeAPI => fake({ file: standIn, mark: "qp.web.signed-in" });
 
 export interface Tab {
   root: HTMLElement;

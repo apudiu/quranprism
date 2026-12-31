@@ -23,6 +23,8 @@ export interface Ways {
   permissions?: string[];
   /** Files beside the API, by their address. */
   file?: (path: string) => string | undefined;
+  /** Where an app writes on the device that somebody signed in there. */
+  mark?: string;
 }
 
 /** The id and the start of the address of somebody are their name, and their token holds it. */
@@ -49,6 +51,10 @@ export class FakeAPI {
 
   constructor(ways: Ways = {}) {
     this.#ways = ways;
+  }
+
+  get mark(): string | undefined {
+    return this.#ways.mark;
   }
 
   person = (name: string) => ({
@@ -154,4 +160,6 @@ export function fakeBrowser(ways?: Ways): FakeAPI {
 /** Leaves a session behind, as an earlier visit would have. */
 export function signedInAs(name: string): void {
   api.cookie = name;
+  if (api.mark) localStorage.setItem(api.mark, `${++marks}`);
 }
+let marks = 0;
