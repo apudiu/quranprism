@@ -125,6 +125,8 @@ test("a page does not wait for ever for the API", async () => {
   const took = performance.now() - since;
   expect(took).toBeGreaterThan(4_000);
   expect(took).toBeLessThan(8_000);
+  // Its line comes after the answer: the next test counts lines.
+  while (!log.includes("\n")) await Bun.sleep(20);
 }, 15_000);
 
 test("writes down which page failed and why, and not who asked for what (PRV-16)", async () => {

@@ -43,6 +43,13 @@ export interface ApiMutationOptions<V, T> {
   onSuccess?: (data: T, variables: V) => void;
   /** Whether they may do this at all. Until it says so nothing is sent; the API checks again. */
   isPermitted?: () => boolean;
+  /** Nobody has to be signed in, such as to create an account. It waits only until that is known. */
+  isForGuests?: boolean;
+  /**
+   * Done twice it is the same as done once. When the answer gets lost nobody has to look first whether
+   * it worked, so that is said like any other failure.
+   */
+  isRepeatable?: boolean;
 }
 
 /** A record as the API gives it. */
@@ -249,7 +256,7 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
 
   const isClosed = (): boolean =>
     (options.record !== undefined && options.record() === undefined) ||
-    state() !== "signed-in" ||
+    (options.isForGuests ? state() === "unknown" : state() !== "signed-in") ||
     options.isPermitted?.() === false;
   const isBlocked = (): boolean => isClosed() || isHeld();
 
@@ -407,7 +414,7 @@ export function useApiMutation<V, T>(options: ApiMutationOptions<V, T>): ApiMuta
         } else over?.();
         noticeRefusal(cache, err);
         if (isCurrent()) {
-          setError(unclear ? new UnclearSaveError(err) : (err as Error));
+          setError(unclear && !options.isRepeatable ? new UnclearSaveError(err) : (err as Error));
           running = null;
           setPending(false);
         }

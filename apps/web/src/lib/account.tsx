@@ -1,6 +1,7 @@
 import { getMe, type Me } from "@qp/api-client";
 import { useApiQuery, type ApiQuery } from "@qp/app/api-query";
 import type { JSX } from "@solidjs/web";
+import { useQueryClient } from "@tanstack/solid-query";
 import { createContext, createEffect, useContext } from "solid-js";
 
 import { useSession } from "~/lib/session";
@@ -33,4 +34,10 @@ export function useMe(): ApiQuery<Me> {
   const me = useContext(SharedMe);
   if (!me) throw new Error("useMe must be used inside <AccountProvider>");
   return me;
+}
+
+/** Asks who they are once more, and is done when that is known, or could not be had. */
+export function useReadMeAgain(): () => Promise<void> {
+  const cache = useQueryClient();
+  return () => cache.refetchQueries({ queryKey: ME, exact: true });
 }

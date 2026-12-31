@@ -31,12 +31,19 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 - One `QueryClient` for each request on the server, or one visitor gets the answers of another.
 - **The player lives outside the router** and is made once. No page, sign-in, change of language or error stops it. Only `packages/player` starts sound (`PB-23`).
 - A guest can do everything that needs no account (`LSN-1`). What is kept on the device has a key that begins with `qp.web.`.
-- **A page** is a file in `src/routes/[lang]/`, a thin one, and its content is in `src/modules/listening/<area>/`. It uses `<Page>`: with a `description` search engines may take it, without one
+- **A page** is a file in `src/routes/[lang]/`, a thin one, and its content is in `src/modules/<module>/<area>/`. It uses `<Page>`: with a `description` search engines may take it, without one
   they may not. Its link goes through `pathTo("/surah/2")`, or `linkTo` while nobody knows whether it is built. `src/lib/navigation.ts` shows a place as soon as its page is there.
 - **What everybody sees** is read with a `query` of the router, on the server too: `src/lib/surahs.ts` is the example. An answer that the API calls private makes the page private.
   What belongs to a person is read with `useApiQuery`, which asks once the session is there.
 - **Texts**: a folder with `messages.<language>.ts` is an area, and `const t = texts<typeof en>("modules/listening/home")` reads it. `t.plural("found", 3)` takes the form. The five files say
   the same (`messages.test.ts`), and new ones go into `docs/i18n-review.md`.
+- **Who is signed in**: `useSession`, and `useMe` for the person. Only a device with the mark `qp.web.signed-in` asks for a session, so a guest causes no request to the API, and all tabs share
+  one refresh (`src/lib/tabs.ts`). What a guest may save needs `isForGuests` in `useApiMutation`; what does no harm when it is sent twice has `isRepeatable`.
+- **What kind of page an address is** `addressOf` in `src/lib/addresses.ts` says, for the server, its headers, the service worker, the small scripts and the app. Never compare an address by
+  yourself: a capital letter gets past it. Every new page goes into its list, and one that is missing is `private, no-store`.
+- **A link of a mail** goes through `mailLinkPage` of the server, which takes the token out of the address before the app is there. Leave with `location.replace` alone: after `history.replaceState`
+  Chrome shows the token in its history. It belongs to one opening of the link (`guardToken` in `src/lib/mail-token.ts`); read it with `useLink`, and change nothing until something is pressed.
+- To send somebody to sign in and back: `comesBack("/sign-in", location)`. What waits for a confirmed address shows `NeedsConfirmed` (`src/components/account`).
 - Nothing dynamic inside `<noscript>`, and nothing between the parts of `<head>`: Solid would not find the page of the server again. The console of the development server says so.
 - **Its weight is tested in real browsers**: what `/en` loads before anybody touches it stays under 120 kB, without fonts. Menus come with the first sign of use (`useBox`, `whenUsed`), as does the service worker.
 - **Nothing loads the page anew while something plays** (`LSN-12`): ask `isPlaying` of `src/lib/playing.ts`. The player says there whether it plays.

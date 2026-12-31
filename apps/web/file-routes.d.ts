@@ -41,16 +41,58 @@ declare module "virtual:file-routes" {
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[...404]"), Extract<"route", keyof typeof import("./src/routes/[...404]")>>>;
     },
     {
+      path: "/:lang/confirm-email-change";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/confirm-email-change"), Extract<"default", keyof typeof import("./src/routes/[lang]/confirm-email-change")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/:lang/forgot-password";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/forgot-password"), Extract<"default", keyof typeof import("./src/routes/[lang]/forgot-password")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/:lang/";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/index"), Extract<"default", keyof typeof import("./src/routes/[lang]/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[lang]/index"), Extract<"route", keyof typeof import("./src/routes/[lang]/index")>>>;
     },
     {
+      path: "/:lang/reset-password";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/reset-password"), Extract<"default", keyof typeof import("./src/routes/[lang]/reset-password")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/:lang/search";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/search"), Extract<"default", keyof typeof import("./src/routes/[lang]/search")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[lang]/search"), Extract<"route", keyof typeof import("./src/routes/[lang]/search")>>>;
+    },
+    {
+      path: "/:lang/settings";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/settings"), Extract<"default", keyof typeof import("./src/routes/[lang]/settings")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/:lang/sign-in";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/sign-in"), Extract<"default", keyof typeof import("./src/routes/[lang]/sign-in")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/:lang/sign-up";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/sign-up"), Extract<"default", keyof typeof import("./src/routes/[lang]/sign-up")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/:lang/verify-email";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/verify-email"), Extract<"default", keyof typeof import("./src/routes/[lang]/verify-email")>>>;
+      $$route?: undefined;
     }
   ];
   export default routes;
@@ -79,6 +121,62 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/search"), Extract<"default", keyof typeof import("./src/routes/[lang]/search")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[lang]/search"), Extract<"route", keyof typeof import("./src/routes/[lang]/search")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/sign-in";
+      id: "/:lang/sign-in";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/sign-in"), Extract<"default", keyof typeof import("./src/routes/[lang]/sign-in")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/sign-up";
+      id: "/:lang/sign-up";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/sign-up"), Extract<"default", keyof typeof import("./src/routes/[lang]/sign-up")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/settings";
+      id: "/:lang/settings";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/settings"), Extract<"default", keyof typeof import("./src/routes/[lang]/settings")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/verify-email";
+      id: "/:lang/verify-email";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/verify-email"), Extract<"default", keyof typeof import("./src/routes/[lang]/verify-email")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/reset-password";
+      id: "/:lang/reset-password";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/reset-password"), Extract<"default", keyof typeof import("./src/routes/[lang]/reset-password")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/forgot-password";
+      id: "/:lang/forgot-password";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/forgot-password"), Extract<"default", keyof typeof import("./src/routes/[lang]/forgot-password")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/:lang/confirm-email-change";
+      id: "/:lang/confirm-email-change";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[lang]/confirm-email-change"), Extract<"default", keyof typeof import("./src/routes/[lang]/confirm-email-change")>>>;
+      $$route?: undefined;
       children?: undefined;
     }
   ];

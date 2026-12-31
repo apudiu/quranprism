@@ -1,6 +1,7 @@
 // What stands in the menus. They bring it with the first sign of use (useBox).
 import { ThemeSwitch } from "@qp/ui/foundation";
 import { LogOut } from "@qp/ui/icons";
+import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal, createUniqueId, untrack } from "solid-js";
 
@@ -11,6 +12,7 @@ import { useMe } from "~/lib/account";
 import { t } from "~/lib/i18n/t";
 import { guestPlaces, ownPlaces, useCurrent, type Place } from "~/lib/navigation";
 import { pathTo } from "~/lib/pages";
+import { comesBack } from "~/lib/return-to";
 import { useSession } from "~/lib/session";
 
 /** Who is signed in. A guest is told nothing: nobody has to be (LSN-1). */
@@ -74,6 +76,10 @@ function SignOut(props: { onDone: () => void }): JSX.Element {
 export function AccountEntries(props: { onSignedOut: () => void }): JSX.Element {
   const { state } = useSession();
   const current = useCurrent();
+  const location = useLocation();
+  // Whoever signs in or up from a page comes back to it.
+  const addressOf = ({ path }: Place): string =>
+    path === "/sign-in" || path === "/sign-up" ? comesBack(path, location) : pathTo(path);
   const isIn = (): boolean => state() === "signed-in";
   const places = (): Place[] => (isIn() ? ownPlaces() : [...guestPlaces(), ...ownPlaces()]);
   const languages = createUniqueId();
@@ -84,7 +90,7 @@ export function AccountEntries(props: { onSignedOut: () => void }): JSX.Element 
           {(place) => (
             <li>
               <NavLink
-                href={pathTo(place().path)}
+                href={addressOf(place())}
                 icon={place().icon}
                 current={current(place().path)}
               >

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import { expect, it, vi } from "vitest";
 
-import { straight } from "~/server/addresses";
+import { straight } from "~/lib/addresses";
 import { apiFetch } from "~/server/api";
 import { policy, withoutNonce } from "~/server/policy";
 import { readSettings, type Settings } from "~/server/settings";
@@ -24,6 +24,8 @@ it.each([
   ["/zh/search", "/zh-Hans/search"],
   ["/zh-CN", "/zh-Hans"],
   ["/en//surah", "/en/surah"],
+  ["/en/Settings", "/en/settings"],
+  ["/en/%2F%2Fevil.example", undefined],
   // A browser takes both of these for another host.
   ["//evil.example", "/evil.example"],
   ["/\\evil.example", "/evil.example"],

@@ -52,29 +52,62 @@ export const alternates = (origin: string, path: string): { language: string; hr
 ];
 
 /**
- * An address without a language. The same for everybody, so that it can be kept: a script in it
- * leads on, and whoever has none chooses here.
+ * A page whose script leads on to a page in a language. The same for everybody, so that it can be kept,
+ * and whoever has no script chooses here.
  */
-export function chooserPage(origin: string, path: string, search: string): PlainPage {
+function leadsOn(
+  language: Language,
+  path: string,
+  search: string,
+  head: string,
+  hint = "",
+): PlainPage {
   const links = LANGUAGES.map(
-    (language) =>
-      `<li><a href="${escaped(inLanguage(language, path) + search)}" lang="${language}" dir="${directionOf(language)}">${LANGUAGE_NAMES[language]}</a></li>`,
+    (one) =>
+      `<li><a href="${escaped(inLanguage(one, path) + search)}" lang="${one}" dir="${directionOf(one)}">${LANGUAGE_NAMES[one]}</a></li>`,
   );
-  const head = alternates(origin, path)
-    .map(
-      ({ language, href }) =>
-        `<link rel="alternate" hreflang="${language}" href="${escaped(href)}">`,
-    )
-    .join("");
   const name = "quranprism";
   return page(
-    LAST_RESORT,
+    language,
     name,
-    `<h1>${name}</h1><ul>${links.join("")}</ul>`,
+    `<h1>${name}</h1>${hint}<ul>${links.join("")}</ul>`,
     [start, choose],
     head,
   );
 }
+
+/** An address without a language. */
+export const chooserPage = (origin: string, path: string, search: string): PlainPage =>
+  leadsOn(
+    LAST_RESORT,
+    path,
+    search,
+    alternates(origin, path)
+      .map(
+        ({ language, href }) =>
+          `<link rel="alternate" hreflang="${language}" href="${escaped(href)}">`,
+      )
+      .join(""),
+  );
+
+const NOT_FOUND_BY_ANYBODY = '<meta name="robots" content="noindex">';
+
+/** An address of an account without a language. */
+export const accountChooser = (path: string, search: string): PlainPage =>
+  leadsOn(LAST_RESORT, path, search, NOT_FOUND_BY_ANYBODY);
+
+/**
+ * What a link in a mail leads to first. The script takes the token out of the address before the app is
+ * there, and it stands nowhere in this page.
+ */
+export const mailLinkPage = (language: Language, path: string): PlainPage =>
+  leadsOn(
+    language,
+    path,
+    "",
+    NOT_FOUND_BY_ANYBODY,
+    `<noscript><p>${escaped(t("link.noScript"))}</p></noscript>`,
+  );
 
 /** What the service worker shows when nothing can be had. The address stays, and the link tries it again. */
 export const offlinePage = (language: Language): PlainPage =>

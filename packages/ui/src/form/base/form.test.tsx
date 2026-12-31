@@ -416,6 +416,9 @@ it("lets a person look at a password", async () => {
     </Field>
   ));
   expect(input("password").type).toBe("password");
+  // Also in a page from right to left: what is typed keeps its order, and begins where the text does.
+  expect(input("password").dir).toBe("ltr");
+  expect(input("password").className).toContain("from-page-edge");
   expect(input("password").autocomplete).toBe("current-password");
   type(input("password"), "hunter2");
   named("button", "Show").click();

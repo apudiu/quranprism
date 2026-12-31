@@ -135,6 +135,18 @@ test("says in the language of the address that there is no connection", async ()
   expect(await (await get("/surah/2", "navigate"))!.text()).toBe("kept /");
 });
 
+test("takes the token of a link out of the address first, however it is written (ACC-2)", async () => {
+  isOnline = false;
+  for (const path of [
+    "/en/verify-email?token=x",
+    "/en/Reset-Password?token=x",
+    "/fr/verify-email%3Ftoken=x",
+  ]) {
+    expect(await (await get(path, "navigate"))!.text(), path).toBe("kept /");
+  }
+  expect(await (await get("/en/verify-email", "navigate"))!.text()).toBe("kept /en/offline");
+});
+
 test("keeps the files of the app", async () => {
   await get("/assets/app-1.js");
   isOnline = false;
