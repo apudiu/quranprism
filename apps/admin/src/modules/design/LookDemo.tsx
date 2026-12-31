@@ -1,6 +1,6 @@
 // Letters, colours, corners, shadows and icons, each with its name in the code.
 import { createTranslator } from "@qp/ui";
-import { Section } from "@qp/ui/foundation";
+import { Button, IconButton, Section } from "@qp/ui/foundation";
 import * as icons from "@qp/ui/icons";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
@@ -35,6 +35,7 @@ const COLOURS = [
   "bg-brand",
   "bg-brand-hover",
   "bg-brand-soft",
+  "bg-gold",
   "bg-attn",
   "bg-attn-soft",
   "bg-danger",
@@ -111,6 +112,47 @@ export const Colours = (): JSX.Element => (
   <Section title={w("colours")}>
     <Sample of="colours">
       <Pieces names={COLOURS} look="rounded-cell" />
+    </Sample>
+  </Section>
+);
+
+export const Cover = (): JSX.Element => (
+  <Section title={w("cover")}>
+    <p class="mb-4 max-w-prose text-ink-2">{w("coverFor")}</p>
+    <Sample of="coverBar">
+      <div class="cover flex items-center gap-2 border-b-2 border-gold px-4 py-2">
+        <p class="me-auto text-heading">{w("quran")}</p>
+        <Button variant="quiet">{w("surahs")}</Button>
+        <IconButton icon={icons.Search} label={w("search")} />
+      </div>
+    </Sample>
+    <Sample of="coverPassage" class="mt-6">
+      <div class="rounded-control bg-brand-soft px-4 py-3">
+        <p class="flex items-center gap-2 text-small text-ink-2">
+          <icons.Volume class="text-brand" />
+          {w("readingNow")}
+        </p>
+        <p class="verse" lang="ar">
+          {w("alphabet")}
+        </p>
+      </div>
+    </Sample>
+    <Sample of="coverPlayer" class="mt-6">
+      <div class="cover border-t-2 border-gold px-4 py-3">
+        <div class="flex items-center gap-2">
+          <div class="me-auto min-w-0">
+            <p class="font-semibold">
+              <bdi>{w("playing")}</bdi>
+            </p>
+            <p class="text-small text-ink-2">{w("playingBy")}</p>
+          </div>
+          <IconButton icon={icons.SkipBack} label={w("previous")} />
+          <Button variant="primary" icon={icons.Play}>
+            {w("play")}
+          </Button>
+          <IconButton icon={icons.SkipForward} label={w("next")} />
+        </div>
+      </div>
     </Sample>
   </Section>
 );

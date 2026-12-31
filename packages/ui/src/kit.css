@@ -5,7 +5,6 @@
  *   @import "@qp/ui/kit.css";
  */
 @import "./tokens.css";
-@import "./palettes/palettes.css";
 @import "./fonts/fonts.css";
 
 /* A finger or the mouse is on it now. Not while it is busy or cannot be pressed. */

@@ -46,11 +46,26 @@ beforeEach(() => {
   calls = [];
   signedOut = 0;
   setAccessToken(undefined);
-  configure({ baseUrl: "", onSignedOut: () => void signedOut++ });
+  configure({ baseUrl: "", fetch: undefined, onSignedOut: () => void signedOut++ });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+test("asks with the fetch that it was given, and nobody else's", async () => {
+  api({});
+  const asked: string[] = [];
+  configure({
+    baseUrl: "https://api.example",
+    fetch: (url, init) => {
+      asked.push(`${init.method ?? "GET"} ${url}`);
+      return Promise.resolve(Response.json({ id: "2" }));
+    },
+  });
+  expect(await request("/v1/me")).toEqual({ id: "2" });
+  expect(asked).toEqual(["GET https://api.example/v1/me"]);
+  expect(calls).toEqual([]);
 });
 
 test("answers with the body, and sends the token", async () => {

@@ -4,6 +4,8 @@ import type { RefreshResponse } from "./generated/model";
 interface Settings {
   /** Where the API is. Empty: the address of the page, where a proxy hands /v1 on. */
   baseUrl: string;
+  /** How it asks. A server gives its own, with what belongs to each request; otherwise that of the browser. */
+  fetch: ((input: string, init: RequestInit) => Promise<Response>) | undefined;
   /** Called when a session that existed is over: its refresh was refused. */
   onSignedOut: () => void;
 }
@@ -15,7 +17,7 @@ const WITHOUT_SESSION = [REFRESH, "/v1/auth/login", "/v1/auth/logout"];
 /** Longer than a slow phone needs, and shorter than a person waits: all requests wait for a refresh. */
 const LONGEST_REFRESH_MS = 10_000;
 
-const settings: Settings = { baseUrl: "", onSignedOut: () => undefined };
+const settings: Settings = { baseUrl: "", fetch: undefined, onSignedOut: () => undefined };
 /**
  * In memory only: what a script can read from storage, a script that does not belong here can
  * read as well. After a reload the refresh cookie, which no script sees, brings a new one.
@@ -47,7 +49,9 @@ const tokenNow = (): string | undefined => accessToken;
 function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken !== undefined) headers.set("Authorization", `Bearer ${accessToken}`);
-  return fetch(settings.baseUrl + path, { ...init, headers, credentials: "include" });
+  // Not kept from the start: a test puts another one in its place.
+  const ask = settings.fetch ?? fetch;
+  return ask(settings.baseUrl + path, { ...init, headers, credentials: "include" });
 }
 
 /** Whose token it is. Only the API can check a token; here it is enough to compare two. */

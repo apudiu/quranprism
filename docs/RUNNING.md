@@ -54,6 +54,7 @@ A new migration is a file in `apps/api/migrations`, `YYYYMMDDHHMMSS_what.sql`, w
 |---|---|
 | `make check` | everything that needs no containers: linters, types, tests, builds, and that generated files fit |
 | `make lint-api`, `make test-api`, `make test-web` | one part of it |
+| `bun --bun playwright-core install --with-deps chromium webkit` in `apps/web` | the browsers for the tests of the built web app (`e2e/`), once on each machine. Without them these are left out, and the run says so; in CI it fails |
 | `make test-integration` | the API against a real PostgreSQL, Redis and S3 server, in containers that it starts and removes itself, and with the `ffmpeg` of this machine |
 | `make format` | lays out all code |
 | `make drift` | only the generated files: queries and API description |
@@ -73,6 +74,15 @@ Three images. All take their settings from the environment.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
   the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
   the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
+
+  The web app reads these when it starts, and does not start without the first two: `APP_BASE_URL`, `API_ORIGIN` (the API as this server finds it, inside the cluster), `COUNTRY_HEADER` (the
+  same as the API's) and `MEDIA_ORIGINS` (the bucket and the hosts of approved Sources, or their sound does not play). `GET /hc` answers 200. The CDN keeps its pages for a minute (`CDN-Cache-Control`).
+  On SIGTERM it takes nobody new and ends with the last answer, after 10 seconds at the latest. A page that fails is one line of JSON in its log: the pattern of the route, the status and the cause, without
+  who asked and what for.
+
+  **For the hosting (I1): the files under `/assets/` of older releases have to stay reachable for 7 days**, in a bucket or at the CDN. Their names change with what is in them. A page that was opened before a
+  release asks for its own scripts later, and gets none from the new image. The service worker fetches them ahead, but not for whoever saves data, and not in every browser. Without them somebody who listens
+  sees "Something went wrong" in the place of the next page. The sound goes on.
 
 What has to be right in front of them:
 

@@ -5,7 +5,7 @@ export { Dialog, Sheet, type DialogProps } from "./Dialog";
 export { Menu, type MenuItem } from "./Menu";
 export { Popover, type PopoverProps } from "./Popover";
 export { Tabs, type Tab } from "./Tabs";
-export { onDemand } from "./on-demand";
+export { onDemand, whenUsed } from "./on-demand";
 export { ASKS_TO_CLOSE, takeFocus } from "./opener";
 export { Toaster, clearToasts, showToast, showWait } from "./Toaster";
 export { Tooltip } from "./Tooltip";

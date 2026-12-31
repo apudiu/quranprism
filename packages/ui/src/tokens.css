@@ -8,32 +8,34 @@
 :root {
   color-scheme: light dark;
 
-  /* What people work on: white, like paper. */
-  --page: #ffffff;
+  /* What people work on: the cream of paper. */
+  --page: #fffdf8;
   /* Controls and bars. */
-  --surface: #ffffff;
+  --surface: #fffdf8;
   /* The navigation beside it, and an entry there under the mouse. */
-  --frame: #f5f8f6;
-  --frame-hover: #e6ece9;
+  --frame: #f8f2e6;
+  --frame-hover: #eee5d2;
   /* What floats: menus, dialogs, sheets. */
-  --raised: #ffffff;
-  --sunken: #ebf0ed;
+  --raised: #fffefb;
+  --sunken: #f4eddf;
   /* An ordinary button under the finger. What ends in -press is the same for the others. */
-  --press: #d9e2dd;
+  --press: #e6dcc7;
   /* Decoration only: too faint to show where a control is. That is edge. */
-  --line: #d3dcd7;
-  --edge: #7c8a83;
-  --ink: #15201b;
-  --ink-2: #46544d;
-  --ink-3: #5c6a63;
-  --brand: #00573f;
-  --brand-hover: #004331;
-  --brand-press: #003024;
-  --on-brand: #ffffff;
-  --brand-soft: #dceae3;
-  --brand-soft-press: #c6dcd1;
-  --attn: #874a00;
-  --attn-soft: #fbebd2;
+  --line: #ded3bd;
+  --edge: #847a64;
+  --ink: #1b211a;
+  --ink-2: #4a5046;
+  --ink-3: #5f6459;
+  --brand: #14452f;
+  --brand-hover: #0f3625;
+  --brand-press: #0a281b;
+  --on-brand: #fffaf0;
+  --brand-soft: #e3ecdd;
+  --brand-soft-press: #cfddc8;
+  /* A thin line or a small mark, never words and never a state: DESIGN.md, 1.4. */
+  --gold: #a37828;
+  --attn: #943c00;
+  --attn-soft: #fde4d1;
   --danger: #ae2a20;
   --danger-soft: #fbe5e2;
   --danger-solid: #b42318;
@@ -63,26 +65,27 @@
  */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #161d19;
-    --surface: #161d19;
-    --frame: #0e1411;
-    --frame-hover: #1f2823;
-    --raised: #1f2823;
-    --sunken: #0a0f0c;
-    --press: #26322c;
-    --line: #2b362f;
-    --edge: #71807a;
-    --ink: #e8eeea;
-    --ink-2: #b4c0b9;
-    --ink-3: #94a29a;
-    --brand: #63c49e;
-    --brand-hover: #82d3b3;
-    --brand-press: #9be0c4;
-    --on-brand: #05231a;
-    --brand-soft: #143429;
-    --brand-soft-press: #1c4637;
-    --attn: #f0b45e;
-    --attn-soft: #392a10;
+    --page: #121d16;
+    --surface: #121d16;
+    --frame: #0c140f;
+    --frame-hover: #1c2a21;
+    --raised: #1c2a21;
+    --sunken: #090f0b;
+    --press: #26372c;
+    --line: #2e3d33;
+    --edge: #7c8672;
+    --ink: #f3ecdb;
+    --ink-2: #c6c0ac;
+    --ink-3: #a5a18f;
+    --brand: #dcb867;
+    --brand-hover: #e7c982;
+    --brand-press: #f0d9a0;
+    --on-brand: #1f1704;
+    --brand-soft: #1d3a2b;
+    --brand-soft-press: #274a38;
+    --gold: #dcb867;
+    --attn: #ffa066;
+    --attn-soft: #46250f;
     --danger: #ff9e93;
     --danger-soft: #43211d;
     --danger-solid: #c5382d;
@@ -98,26 +101,27 @@
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --page: #161d19;
-    --surface: #161d19;
-    --frame: #0e1411;
-    --frame-hover: #1f2823;
-    --raised: #1f2823;
-    --sunken: #0a0f0c;
-    --press: #26322c;
-    --line: #2b362f;
-    --edge: #71807a;
-    --ink: #e8eeea;
-    --ink-2: #b4c0b9;
-    --ink-3: #94a29a;
-    --brand: #63c49e;
-    --brand-hover: #82d3b3;
-    --brand-press: #9be0c4;
-    --on-brand: #05231a;
-    --brand-soft: #143429;
-    --brand-soft-press: #1c4637;
-    --attn: #f0b45e;
-    --attn-soft: #392a10;
+    --page: #121d16;
+    --surface: #121d16;
+    --frame: #0c140f;
+    --frame-hover: #1c2a21;
+    --raised: #1c2a21;
+    --sunken: #090f0b;
+    --press: #26372c;
+    --line: #2e3d33;
+    --edge: #7c8672;
+    --ink: #f3ecdb;
+    --ink-2: #c6c0ac;
+    --ink-3: #a5a18f;
+    --brand: #dcb867;
+    --brand-hover: #e7c982;
+    --brand-press: #f0d9a0;
+    --on-brand: #1f1704;
+    --brand-soft: #1d3a2b;
+    --brand-soft-press: #274a38;
+    --gold: #dcb867;
+    --attn: #ffa066;
+    --attn-soft: #46250f;
     --danger: #ff9e93;
     --danger-soft: #43211d;
     --danger-solid: #c5382d;
@@ -126,6 +130,39 @@
     --on-danger: #ffffff;
     --scrim: rgb(0 0 0 / 0.6);
   }
+}
+
+/*
+ * The cover of the book: deep green with gold, the same by day and by night. Every part that stands
+ * in it takes these colours by itself. For the bar at the top of the web app and for the player.
+ */
+.cover {
+  --page: #12382a;
+  --surface: #12382a;
+  --frame: #0d2b20;
+  --frame-hover: #1b4636;
+  --raised: #1b4636;
+  --sunken: #0d2b20;
+  --press: #25543f;
+  --line: #5f6b3f;
+  --edge: #a8a06e;
+  --ink: #faf1dc;
+  --ink-2: #ddd4b8;
+  --ink-3: #c9c1a4;
+  --brand: #dcb867;
+  --brand-hover: #e7c982;
+  --brand-press: #f0d9a0;
+  --on-brand: #1f1704;
+  --brand-soft: #1b4636;
+  --brand-soft-press: #1f4b39;
+  --gold: #dcb867;
+  --attn: #ffb380;
+  --attn-soft: #4f2c12;
+  --danger: #ffb3aa;
+  --danger-soft: #54251f;
+
+  color: var(--ink);
+  background-color: var(--page);
 }
 
 /* Tailwind's own colours, sizes and shadows are off: text-gray-500 is nothing. */
@@ -150,6 +187,7 @@
   --color-on-brand: var(--on-brand);
   --color-brand-soft: var(--brand-soft);
   --color-brand-soft-press: var(--brand-soft-press);
+  --color-gold: var(--gold);
   --color-attn: var(--attn);
   --color-attn-soft: var(--attn-soft);
   --color-danger: var(--danger);

@@ -1,5 +1,6 @@
 // Form and Field with this app's errors; packages/ui tests the rest of them.
 import { ApiError } from "@qp/api-client";
+import { UnclearSaveError } from "@qp/app/save-errors";
 import { UiProvider, type UiText } from "@qp/ui";
 import { Field, Form, SubmitButton } from "@qp/ui/form";
 import { render } from "@solidjs/web";
@@ -7,7 +8,7 @@ import { createSignal } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
-import { UnclearSaveError, errorText } from "~/lib/errors";
+import { errorText } from "~/lib/errors";
 import { until } from "~/lib/testing";
 import { appTheme } from "~/lib/theme";
 

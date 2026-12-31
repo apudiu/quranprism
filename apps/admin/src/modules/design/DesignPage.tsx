@@ -3,7 +3,6 @@
 import { createTranslator } from "@qp/ui";
 import { NotFound } from "@qp/ui/feedback";
 import { Button, TabLinks, ThemeSwitch } from "@qp/ui/foundation";
-import { PALETTES, showPalette, type Palette } from "@qp/ui/palettes";
 import { useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
@@ -26,7 +25,7 @@ import { Kinds, Places, WithoutWords } from "./ButtonsDemo";
 import { Changes, Full, Waiting, Wide } from "./DataDemo";
 import { Fields, Switches } from "./FormDemo";
 import { Inputs } from "./InputsDemo";
-import { Colours, Icons, Letters, Shapes, Verses } from "./LookDemo";
+import { Colours, Cover, Icons, Letters, Shapes, Verses } from "./LookDemo";
 import { Banners, Nothing, Notes, Toasts, Wrong } from "./MessagesDemo";
 import { Popups } from "./OpensDemo";
 import { Names, Top, Values, Ways } from "./PageDemo";
@@ -51,6 +50,7 @@ export const KINDS: { id: Kind; parts: Part[] }[] = [
       { id: "letters", title: w("letters"), show: Letters },
       { id: "verses", title: w("verses"), show: Verses },
       { id: "colours", title: w("colours"), show: Colours },
+      { id: "cover", title: w("cover"), show: Cover },
       { id: "shapes", title: w("shapes"), show: Shapes },
       { id: "icons", title: w("iconList"), show: Icons },
     ],
@@ -131,17 +131,12 @@ function Choice<T extends string>(props: {
 
 const DIRECTIONS = ["ltr", "rtl"] as const;
 type Direction = (typeof DIRECTIONS)[number];
-// Outside the page: from one kind to the next they stay as they were chosen.
-const [palette, setPalette] = createSignal<Palette>("green");
+// Outside the page: from one kind to the next it stays as it was chosen.
 const [direction, setDirection] = createSignal<Direction>("ltr");
 
 export default function DesignPage(): JSX.Element {
-  createEffect(palette, showPalette);
   createEffect(direction, (dir) => void (document.documentElement.dir = dir));
-  onCleanup(() => {
-    showPalette("green");
-    document.documentElement.removeAttribute("dir");
-  });
+  onCleanup(() => document.documentElement.removeAttribute("dir"));
   return (
     // Persian has no words here yet, but it turns what opens, the keys, and the figures.
     <AppUi locale={direction() === "rtl" ? "fa" : LOCALE}>
@@ -159,13 +154,6 @@ function Pages(): JSX.Element {
     <Page width="wide" title={w("title")}>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ThemeSwitch />
-        <Choice
-          label={w("settings.palette")}
-          options={PALETTES}
-          nameOf={(name) => w(`settings.palettes.${name}`)}
-          value={palette()}
-          onChoose={setPalette}
-        />
         <Choice
           label={w("settings.direction")}
           options={DIRECTIONS}

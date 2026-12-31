@@ -5,10 +5,10 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "jsxImportSource": "@solidjs/web",
-    "types": ["vite/client"],
+    "types": ["vite/client", "bun"],
     "paths": {
       "~/*": ["./src/*"]
     }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "tools", "vite.config.ts"]
 }

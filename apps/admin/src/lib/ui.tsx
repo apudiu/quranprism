@@ -1,10 +1,10 @@
+import { guardLeave, onLayer } from "@qp/app/menu";
 import { UiProvider, type UiText } from "@qp/ui";
 import { InputProvider, type InputText } from "@qp/ui/form/inputs";
 import type { JSX } from "@solidjs/web";
 
 import { canRetry, errorText } from "~/lib/errors";
 import { LOCALE, format, t } from "~/lib/i18n";
-import { guardLeave, onLayer } from "~/lib/menu";
 import { appTheme } from "~/lib/theme";
 
 const text: UiText = {

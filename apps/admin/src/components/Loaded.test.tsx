@@ -1,8 +1,8 @@
 import { listGroups } from "@qp/api-client";
+import { useApiQuery, type ApiQuery } from "@qp/app/api-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Loaded } from "~/components/Loaded";
-import { useApiQuery, type ApiQuery } from "~/lib/api-query";
 import { fakeBrowser, listOf, openTab, signedInAs, type FakeAPI, type Tab } from "~/lib/testing";
 
 const DATA = "GET /v1/admin/groups";

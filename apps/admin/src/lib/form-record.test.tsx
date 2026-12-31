@@ -1,12 +1,12 @@
 // One address, one component, another person: what a form, a query and a save do
 // together when the record under them changes.
 import { createGroup, listGroups } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { Field, Form, SaveBar } from "@qp/ui/form";
 import { createRouter, useParams } from "@solidjs/router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
 import {
   fakeBrowser,
   listOf,

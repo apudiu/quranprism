@@ -10,9 +10,11 @@ _Last updated: 2026-12-31 · apu@laptop_
 Current working reality of the repo (what is built + committed unless noted).
 
 - **Product** (`f1d9738`): the PRD is complete, 18 domain files in `docs/prd/`; what was settled without the owner is in `docs/prd/SETTLED.md`.
-- **Foundation** (`a591062` on `work/v1`): the newest versions in one catalog, Solid 2, typed API (Huma) and client (Orval), shared components `packages/ui`, `packages/start`, admin app with sign-in and `/design`, Makefile, CI. `apps/web` is a placeholder until F-web.
+- **Foundation** (`a591062` on `work/v1`): the newest versions in one catalog, Solid 2, typed API (Huma) and client (Orval), shared components `packages/ui`, `packages/start`, admin app with sign-in and `/design`, Makefile, CI.
 - **Accounts and access** (`a591062`): sign-in as the PRD asks, permissions and groups, append-only audit log, `qp admin:grant`; the last administrator cannot be locked out.
 - **Quran text** (`0b11721`): Tanzil Uthmani 1.1 pinned, ingested, checked daily and in every answer; Surahs, Ayahs, Juz, sajdah marks as public routes; worker and scheduler run River jobs.
+- **Files and media** (`b8d423d`): two S3 buckets with separate keys for API and worker, SeaweedFS in development; the worker measures MP3s with ffmpeg and never changes them.
+- **Web app base** (`c540831`): rendered on the server, five UI languages, right to left, green and gold (W10), installable, place for the player; Surahs from a stand-in until C7. `packages/app` holds what web and admin share.
 
 ## Active Tasks
 
