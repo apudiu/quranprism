@@ -7,7 +7,7 @@ How every screen looks and behaves, for listeners and for staff.
 > `docs/prd/DECISIONS.md`.
 >
 > Sections 1 to 12 are the rules the owner chose. **What is marked "settled"** (sections 13 to 16, and the order of things in 12) was taken from
-> research and usual practice while the owner was away, and waits for a look. So does the choice between the three palettes (1.7).
+> research and usual practice while the owner was away, and waits for a look. The colours are the owner's choice (1.7).
 
 The parts can be seen at `/design` of the admin app, in development only: one page for each kind, with an index on top. **Each part
 has a name there** ("Primary, small", "Date field"), and that is what it is called when people talk about it. A new part comes onto
@@ -24,11 +24,11 @@ there, or says that it is our own choice.
 
 The product looks like a well-made index of a book: names down the side, ruled lines, numbers in straight columns, and room around the text.
 
-1. **Paper.** The page is white (`page`), the navigation beside it is tinted (`frame`). In the dark theme the page is the lighter
+1. **Paper.** The page is the cream of paper (`page`), the navigation beside it a shade darker (`frame`). In the dark theme the page is the lighter
    one of the two as well.
 2. **Lines, not cards.** Content stands on the page, divided by 1 px lines. No card grids, no box in a box, and no shadow on
    anything that does not float.
-3. **Only exceptions have colour.** Published, approved and complete are plain text. Amber: somebody has to do something. Red: failed,
+3. **Only exceptions have colour.** Published, approved and complete are plain text. Orange (`attn`): somebody has to do something. Red: failed,
    refused, or it destroys something. Each also has a word or a mark, never colour alone.
 4. **The brand colour is for what to do and where one is:** the main button, the current place, the text that is being read, and links in
    and beside sentences. A link that stands after or between words is underlined as well: `inText` on `AppLink`, because the colour alone
@@ -38,10 +38,13 @@ The product looks like a well-made index of a book: names down the side, ruled l
    A phone has no mouse: there such a row ends in an arrow, and all of it can be pressed. `DataTable` does it by itself for every
    row whose name is a link or a button; a list of another kind takes `row-arrow`. The arrow is our own choice.
 6. **Not here:** gradients, large figures in tiles, icons in coloured circles, pills, coloured stripes at the side of boxes, ornaments,
-   pictures of mosques or of people, and gold. The text is what is beautiful.
-7. **Three palettes to choose from**, each light and dark: `green` (the standard), `indigo` and `plum`. `data-palette` on the root switches
-   them (`showPalette` of `@qp/ui/palettes`), and amber, red and all rules stay the same. One stays and the others go; everything about them is
-   in `packages/ui/src/palettes`. A test computes the contrast of every pair of colours in each of them.
+   and pictures of mosques or of people. The text is what is beautiful.
+7. **Green and gold, like the cover of a Mushaf** (the owner's choice, W10). By day dark green on cream paper; by night the page is the green, and
+   what to press is gold. **The cover** (`cover`) is deep green with gold in both: it is for the bar at the top of the web app and for the player, and
+   every part that stands in it takes its colours by itself. Never two covers beside each other, and none in the admin app.
+8. **Gold is a line or a small mark** (`gold`): the edge of the cover, 2 px, and how far the player is. Never words on paper, where it is too pale to be read,
+   never a large area, and never a state. Waiting is orange, far enough from gold, and always has its word or mark.
+   A test computes the contrast of every pair of colours, by day, by night and on the cover.
 
 ## 2. The top of a page
 
@@ -334,14 +337,14 @@ standard, **O** our own choice.
 2. **Bars are sorted by size**, unless they have an order of their own, such as months or Surahs (G).
 3. **Not:** pie, ring, gauge, 3D (R), two axes with different scales (G), stacked areas (R).
 4. **At most four series** (G). One series is always the first colour. The colours, in this order (O; checked by calculation for colour
-   blindness with the green palette, and for 3 to 1 against the page of all three):
+   blindness, and for 3 to 1 against the page):
 
    | | 1 | 2 | 3 | 4 |
    |---|---|---|---|---|
    | Light | `#0a7a59` | `#3b6fd1` | `#b0559c` | `#8a7420` |
    | Dark | `#3fae85` | `#5b8fe8` | `#d977b0` | `#a8913a` |
 
-   A colour belongs to its series and stays when others are filtered away. Amber and red keep their meaning from section 1 and are never a series.
+   A colour belongs to its series and stays when others are filtered away. Orange and red keep their meaning from section 1 and are never a series.
 5. **Never by colour alone** (S, WCAG 1.4.1): each series has its name beside its line or above the chart, each bar its name and its figure.
 6. **Words:** the title says what is measured, the line below it unit and period. Words are in the colours of text, never in that of a series.
    Lines across are `line`, few and thin; there is no frame.
@@ -440,7 +443,7 @@ It is made of parts of the kit, and comes with the web app. Two forms, one state
 | Says | Surah and Ayah; below it the language, and the reciter and translator | the same |
 | Has | play or pause, next | previous, play or pause, next, seek bar, repeat, sleep timer, volume |
 
-1. **It is a stripe over the whole width,** `surface` with a `line` on top. No shadow, no picture, no floating box.
+1. **It is a stripe over the whole width,** on the `cover` with a `gold` line on top. No shadow, no picture, no floating box.
 2. **Names are never cut off to nothing** (`CMP-7`): on the phone they take a second line before they are shortened, and then the bar grows.
 3. **All of it but its buttons opens the full player.** For the keyboard there is a button for it with a name.
 4. **It covers nothing:** the page ends above it (`--tab-bar-height` counts it in), messages at the edge, `SaveBar` and "Back to top" stand above it.
@@ -484,7 +487,7 @@ Ground: the PRD says what is there. The slider is the example of W3C. Heights, o
 8. **Order:** the default of the language first, then by name. Never by how many listen: no stars, no counts, no "popular" (`listening.md`).
 9. **Who does not cover the Surah** is not in the list for that Surah. One line below says how many were left out, and why (`LSN-8`).
 10. **No pictures of people.** A reciter is a name; there is no circle with letters either, which says nothing here. `Avatar` is for accounts.
-11. **What the owner of a playlist has to fill** is a table of Surahs and languages; an empty cell is amber with "Choose a reciter" (`PL-12`).
+11. **What the owner of a playlist has to fill** is a table of Surahs and languages; an empty cell is orange with "Choose a reciter" (`PL-12`).
 
 Ground: the names and the search are the PRD; the first column as a name a person can read is Primer and Nielsen Norman Group. Two columns, and
 the sign in place of the number, are our own choice.
