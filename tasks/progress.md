@@ -20,6 +20,7 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Personal data, bookmarks, notifications** (`c69d859`): `internal/personal` (what is kept of people, exported and erased), modules `bookmark` and `notify`, emails in five languages with one click to stop them. After an update: `make migrate`.
 - **Admin pages of the catalog** (`39bfd53`): Sources and what they allow today, permissions, purging, languages, Translators, Editions, country blocks.
 - **Import of the texts** (`b03005f`): files of publishers taken without changing a letter, questions for everything uncertain, a person compares each Surah, publishing, comparing versions, a nightly check.
+- **Pages of an account** (`b110d93`): sign-up, sign-in, links from mails, settings, in five languages.
 
 ## Active Tasks
 
