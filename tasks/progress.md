@@ -21,6 +21,7 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Admin pages of the catalog** (`39bfd53`): Sources and what they allow today, permissions, purging, languages, Translators, Editions, country blocks.
 - **Import of the texts** (`b03005f`): files of publishers taken without changing a letter, questions for everything uncertain, a person compares each Surah, publishing, comparing versions, a nightly check.
 - **Pages of an account** (`b110d93`): sign-up, sign-in, links from mails, settings, in five languages.
+- **Sound in the browser** (`7dc2153`): recorded and measured in Chrome and WebKit, lock screen, one tab at a time, a guide for the test on an iPhone.
 
 ## Active Tasks
 
