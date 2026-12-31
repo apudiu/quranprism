@@ -1,0 +1,875 @@
+package texts
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts/textstest"
+	"github.com/apudiu/quranprism/api/internal/modules/content"
+)
+
+var quran = func() *Quran {
+	pinned, err := content.Pinned()
+	if err != nil {
+		panic(err)
+	}
+	keys, arabic := make([]Key, len(pinned)), make([]string, len(pinned))
+	for i, p := range pinned {
+		keys[i], arabic[i] = Key{p.Surah, p.Number}, p.Text
+	}
+	return NewQuran(keys, arabic)
+}()
+
+var french = Language{Tag: "fr", English: "French"}
+
+func short(runs []Run) string {
+	var b strings.Builder
+	for _, r := range runs {
+		fmt.Fprintf(&b, "%s<%s>", map[string]string{KindText: "", KindAdded: "a", KindNote: "n", KindLabel: "l"}[r.Kind], r.Text)
+	}
+	return b.String()
+}
+
+// What is certain, and what is not. The words are invented, the signs are those of real files.
+func TestReading(t *testing.T) {
+	for _, c := range []struct {
+		name, raw, notes string
+		runs             string // as far as it is certain
+		places           string // why:sign
+		numbered         string // the markers of the notes
+	}{
+		{"a plain text", "Balo zumi.", "", "<Balo zumi.>", "", ""},
+		{"a marker beside added words", "Balo[1] [zumi fe] tar[2].", "[1] one\n [2] two", "<Balo>n<[1]>< >a<[zumi fe]>< tar>n<[2]><.>", "", "1,2"},
+		{"two markers side by side", "Balo[1][2]", "[1] one\r\n[2] two", "<Balo>n<[1]>n<[2]>", "", "1,2"},
+		{"notes that begin at 2", "Balo[2] zumi[3]", "[2] two\n[3] three", "<Balo>n<[2]>< zumi>n<[3]>", "", "2,3"},
+		{"a number without a note", "Balo [2] zumi[1]", "[1] one", "<Balo [2] zumi>n<[1]>", "number_without_note:[2]", "1"},
+		{"a number, and no notes at all", "Balo [40] zumi", "", "<Balo [40] zumi>", "number_without_note:[40]", ""},
+		{"a number twice", "Balo[1] zumi[1]", "[1] one", "<Balo[1] zumi[1]>", "number_twice:[1] number_twice:[1]", "1"},
+		{"added words in added words", "Balo [zumi [fe] tar] ko", "", "<Balo >a<[zumi [fe] tar]>< ko>", "", ""},
+		{"a marker in added words", "Balo [zumi[1] fe] ko", "[1] one", "<Balo >a<[zumi>n<[1]>a< fe]>< ko>", "", "1"},
+		{"an open bracket", "Balo [zumi fe", "", "<Balo [zumi fe>", "open_bracket:[", ""},
+		{"an open bracket before a whole one", "[balo zumi [fe] tar", "", "<[balo zumi >a<[fe]>< tar>", "open_bracket:[", ""},
+		{"a closing bracket alone", "Balo zumi] fe", "", "<Balo zumi] fe>", "closing_bracket:]", ""},
+		{"round brackets are no certain matter", "Balo (zumi) fe", "", "<Balo (zumi) fe>", "", ""},
+		{"round markers", "Balo(1) zumi (fe)", "(1) one", "<Balo>n<(1)>< zumi (fe)>", "", "1"},
+		{"a round number with square notes", "Balo (1) zumi[1]", "[1] one", "<Balo (1) zumi>n<[1]>", "number_without_note:(1)", "1"},
+		{"a round number that is only one", "Balo (40) zumi", "", "<Balo (40) zumi>", "", ""},
+		{"Persian digits", "Balo[۲] zumi[۱۲]", "[۲] two\n[۱۲] twelve", "<Balo>n<[۲]>< zumi>n<[۱۲]>", "", "۲,۱۲"},
+		{"Bangla digits, and others in the notes", "Balo[২]", "[2] two", "<Balo>n<[২]>", "", "2"},
+		{"wide brackets", "巴洛［１］祖米［费塔］", "［１］一", "<巴洛>n<［１］><祖米>a<［费塔］>", "", "１"},
+		{"marks of direction", "\u200Fبا[1]\u200F لو", "[1] one", "<\u200Fبا>n<[1]><\u200F لو>", "", "1"},
+		{"blanks in a marker", "Balo[ 1 ] zumi", "[1] one", "<Balo>n<[ 1 ]>< zumi>", "", "1"},
+		{"a raised number", "Balo¹ zumi", "¹ one", "<Balo¹ zumi>", "note_bare_number:¹ bare_number:¹", ""},
+		{"a star", "Balo* zumi", "", "<Balo* zumi>", "sign:*", ""},
+		{"a printed range", "255-256. Balo zumi", "", "<255-256. Balo zumi>", "printed_number:255-256.", ""},
+		{"a printed range in Persian", "۲۵۵ – ۲۵۷ Balo", "", "<۲۵۵ – ۲۵۷ Balo>", "printed_number:۲۵۵ – ۲۵۷", ""},
+		{"its own number", "(255) Balo", "", "<(255) Balo>", "printed_number:(255)", ""},
+		{"another number", "309 balo zumi", "", "<309 balo zumi>", "", ""},
+		{"a note that begins inside a line", "Balo[1] zumi[2]", "[1] one [2] two", "<Balo>n<[1]>< zumi[2]>", "note_inside_line:[2] number_without_note:[2]", "1"},
+		{"a note that speaks of an earlier one", "Balo[1] zumi[2]", "[1] one\n[2] as in [1]", "<Balo>n<[1]>< zumi>n<[2]>", "", "1,2"},
+		{"a note twice", "Balo[1]", "[1] one\n[1] again", "<Balo>n<[1]>", "note_twice:[1]", "1"},
+		{"notes without a number", "Balo", "one", "<Balo>", "notes_without_number:", ""},
+		{"notes with bare numbers", "Balo[1]", "1. one", "<Balo[1]>", "note_bare_number:1. number_without_note:[1]", ""},
+		{"blanks everywhere", "  Balo\u00A0 zumi \n", "", "<  Balo\u00A0 zumi \n>", "", ""},
+	} {
+		rd := read(Key{2, 255}, 255, c.raw, c.notes)
+		keep := make([]string, len(rd.places))
+		var places []string
+		for i, p := range rd.places {
+			keep[i] = KindText
+			places = append(places, p.Why+":"+p.Sign)
+			in := map[string]string{"text": c.raw, "notes": c.notes}[p.In]
+			if got := string([]rune(in)[p.At : p.At+utf8.RuneCountInString(p.Sign)]); got != p.Sign {
+				t.Errorf("%s: at %d stands %q and not %q", c.name, p.At, got, p.Sign)
+			}
+		}
+		runs, notes := rd.result(keep, false)
+		if short(runs) != c.runs {
+			t.Errorf("%s: %s, want %s", c.name, short(runs), c.runs)
+		}
+		if got := strings.Join(places, " "); got != c.places {
+			t.Errorf("%s: unclear is %q, want %q", c.name, got, c.places)
+		}
+		var markers []string
+		for _, n := range notes {
+			if n.Marker != "" {
+				markers = append(markers, n.Marker)
+			}
+		}
+		if got := strings.Join(markers, ","); got != c.numbered {
+			t.Errorf("%s: notes %q, want %q", c.name, got, c.numbered)
+		}
+	}
+}
+
+func answered(kind string, r Row, a Answer) *Answered {
+	rd := read(r.Key, r.To, r.Text, r.Notes)
+	return &Answered{about1(kind, "", r, Details{Answers: []string{AnswerRead}, Places: rd.places}), a}
+}
+
+func TestAnswers(t *testing.T) {
+	for _, c := range []struct {
+		name, raw, notes string
+		choices          []string
+		round            bool
+		runs             string
+		spoken, without  string
+		says             []string // the notes
+	}{
+		{"added words", "Balo [zumi fe]\u00A0 tar[1] .", "[1] one", nil, false, "<Balo >a<[zumi fe]><\u00A0 tar>n<[1]>< .>", "Balo zumi fe tar .", "Balo tar .", []string{"1=one"}},
+		{"the number is a note", "Balo [2]", "", []string{KindNote}, false, "<Balo >n<[2]>", "Balo", "Balo", nil},
+		{"the number is a word", "Balo [2] zumi", "", []string{KindAdded}, false, "<Balo >a<[2]>< zumi>", "Balo 2 zumi", "Balo zumi", nil},
+		{"open to the next bracket", "Balo [zumi fe [tar] ko", "", []string{KindAdded}, false, "<Balo >a<[zumi fe >a<[tar]>< ko>", "Balo zumi fe tar ko", "Balo ko", nil},
+		{"open, and only a sign", "Balo [zumi", "", []string{KindText}, false, "<Balo [zumi>", "Balo [zumi", "Balo [zumi", nil},
+		{"closing from the beginning", "Balo zumi] fe", "", []string{KindAdded}, false, "a<Balo zumi]>< fe>", "Balo zumi fe", "fe", nil},
+		{"round is added", "Balo (zumi) fe", "", nil, true, "<Balo >a<(zumi)>< fe>", "Balo zumi fe", "Balo fe", nil},
+		{"round is text", "Balo (zumi) fe", "", nil, false, "<Balo (zumi) fe>", "Balo (zumi) fe", "Balo (zumi) fe", nil},
+		{"a printed number", "255. Balo", "", []string{KindLabel}, false, "l<255.>< Balo>", "Balo", "Balo", nil},
+		{"a number of the text", "255 balo", "", []string{KindText}, false, "<255 balo>", "255 balo", "255 balo", nil},
+		{"a note inside a line", "Balo[2]", "[1] one [2] two", []string{KindNote, KindNote}, false, "<Balo>n<[2]>", "Balo", "Balo", []string{"1=one", "2=two"}},
+		{"which is a reference", "Balo", "[1] one [2] two", []string{KindText}, false, "<Balo>", "Balo", "Balo", []string{"1=one [2] two"}},
+		{"notes of two lines", "Balo[1]", "[1] one\n  goes on \n", nil, false, "<Balo>n<[1]>", "Balo", "Balo", []string{"1=one\n  goes on"}},
+		{"notes without number", "Balo", " one\n", []string{ChoiceKeep}, false, "<Balo>", "Balo", "Balo", []string{"=one"}},
+	} {
+		row := Row{Key: Key{2, 255}, To: 255, Text: c.raw, Notes: c.notes}
+		s, err := segmentOf(row, 255, 255, answered(FindReading, row, Answer{Answer: AnswerRead, Choices: c.choices}), c.round)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var notes []string
+		for _, n := range s.Notes {
+			notes = append(notes, n.Marker+"="+n.Text)
+		}
+		if short(s.Runs) != c.runs || s.Spoken != c.spoken || !slices.Equal(notes, c.says) || Spoken(s.Runs, false) != c.without {
+			t.Errorf("%s: %s, spoken %q, without %q, notes %q", c.name, short(s.Runs), s.Spoken, Spoken(s.Runs, false), notes)
+		}
+		if s.Raw != c.raw || s.NotesRaw != c.notes || len(Verify(s)) != 0 {
+			t.Errorf("%s: not as received: %v", c.name, Verify(s))
+		}
+	}
+}
+
+func TestAnswersThatDoNotFit(t *testing.T) {
+	row := Row{Key: Key{2, 255}, To: 255, Text: "Balo [2] zumi", Notes: "[1] one [2] two"}
+	f := answered(FindReading, row, Answer{}).Finding // two places
+	for name, a := range map[string]Answer{
+		"another answer":      {Answer: AnswerAccept},
+		"too few choices":     {Answer: AnswerRead, Choices: []string{KindNote}},
+		"no such choice":      {Answer: AnswerRead, Choices: []string{KindNote, KindLabel}},
+		"a letter is lost":    {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Bal [2] zumi"}}},
+		"a letter is changed": {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Bala "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
+		"something is added":  {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Balo [2] zumi!"}}},
+		"an empty piece":      {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Balo [2] zumi"}, {KindNote, ""}}},
+		"no such kind":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{"b", "Balo [2] zumi"}}},
+		"nothing left":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindLabel, "Balo [2] zumi"}}},
+		"passages":            {Answer: AnswerRead, Choices: []string{KindNote, KindNote}, Passages: []Passage{{From: 1, To: 2}}},
+	} {
+		var no *ErrAnswer
+		if err := Check(f, a); !errors.As(err, &no) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	good := Answer{Answer: AnswerRead, Choices: []string{KindText}, Runs: []Run{{KindText, "Balo "}, {KindAdded, "[2] zumi"}}}
+	if err := Check(f, good); err != nil {
+		t.Error("own pieces:", err)
+	}
+}
+
+// slow is a second reader of a text that shares nothing with the first. It goes through the
+// characters one by one, and only knows texts in which everything is certain.
+func slow(raw, notes string) (spoken, without string) {
+	isNote := map[string]bool{}
+	for _, line := range strings.Split(notes, "\n") {
+		if line = strings.TrimLeftFunc(line, unicode.IsSpace); strings.HasPrefix(line, "[") {
+			if n, _, closed := strings.Cut(line[1:], "]"); closed && strings.Trim(n, "0123456789") == "" {
+				isNote[n] = true
+			}
+		}
+	}
+	depth := 0
+	rs := []rune(raw)
+	for i := 0; i < len(rs); i++ {
+		switch rs[i] {
+		case '[':
+			if end := slices.Index(rs[i:], ']'); end > 0 && isNote[string(rs[i+1:i+end])] {
+				i += end
+				continue
+			}
+			depth++
+		case ']':
+			depth--
+		default:
+			spoken += string(rs[i])
+			if depth == 0 {
+				without += string(rs[i])
+			}
+		}
+	}
+	return strings.Join(strings.Fields(spoken), " "), strings.Join(strings.Fields(without), " ")
+}
+
+var scraps = []string{
+	"balo", "Zumi", " ", " ", "  ", "\u00A0", "\n", "\r\n", "[", "]", "(", ")", "［", "］", "[1]", "[2]", "[۲]", "(1)", "[ 3 ]", "¹", "*", ".", ",", "255", "255-256", "-",
+	"\u200F", "\u200C", "بالو", "বালো", "巴洛", "é", "e\u0301", "<b>", "&amp;", "“", "’", "\"", "…", "\uFEFF", "𝒃", "👨‍👩‍👧",
+}
+
+func scramble(r *rand.Rand, of []string) string {
+	var b strings.Builder
+	for range r.IntN(14) {
+		b.WriteString(of[r.IntN(len(of))])
+	}
+	return b.String()
+}
+
+// Whatever is in a text and however it is answered: the pieces in a row are the text.
+func TestThePiecesAreAlwaysTheText(t *testing.T) {
+	r := rand.New(rand.NewPCG(4, 2))
+	clear, open := 0, 0
+	tame := []string{"balo", "Zumi", " ", " ", "\n", "[fe]", "[tar [ko] mi]", "[1]", "[2][3]", "[lo[4]]", ",", "بالو", "巴洛", "255"}
+	for n := range 200_000 {
+		raw, notes := scramble(r, scraps), scramble(r, scraps)
+		if n%2 == 0 {
+			raw, notes = scramble(r, tame), "[1] balo\n [2] zumi\n[3] [fe]\n[4] tar"
+		}
+		row := Row{Key: Key{2, 255}, To: 255, Text: raw, Notes: notes}
+		rd := read(row.Key, row.To, raw, notes)
+		choices := make([]string, len(rd.places))
+		for i, p := range rd.places {
+			choices[i] = p.Choices[r.IntN(len(p.Choices))]
+		}
+		runs, cut := rd.result(choices, r.IntN(2) == 0)
+		joined := ""
+		for _, p := range runs {
+			joined += p.Text
+			if !utf8.ValidString(p.Text) || p.Text == "" {
+				t.Fatalf("%q is cut inside a character: %s", raw, short(runs))
+			}
+		}
+		if joined != raw {
+			t.Fatalf("%q became %q", raw, joined)
+		}
+		s, err := NewSegment(row.Key, row.To, raw, notes, runs, cut)
+		if err != nil {
+			continue
+		}
+		if wrong := Verify(s); len(wrong) != 0 {
+			t.Fatalf("%q, %q: %v", raw, notes, wrong)
+		}
+		// No letter of the text is lost on the way to the narrator but in what was taken out.
+		out := ""
+		for _, p := range runs {
+			if p.Kind == KindText || p.Kind == KindAdded {
+				out += p.Text
+			}
+		}
+		if letters(out) != letters(s.Spoken) {
+			t.Fatalf("%q is spoken as %q", raw, s.Spoken)
+		}
+		if len(rd.places) > 0 {
+			open++
+			continue
+		}
+		if strings.ContainsAny(raw+notes, "［］۲") || strings.Contains(raw, "[ 3 ]") || strings.Contains(notes, "[ 3 ]") || strings.ContainsAny(raw, "()") {
+			continue
+		}
+		clear++
+		if spoken, without := slow(raw, notes); spoken != Spoken(runs, true) || without != Spoken(runs, false) {
+			t.Fatalf("%q with %q: %q and %q, and the second reader says %q and %q", raw, notes, Spoken(runs, true), Spoken(runs, false), spoken, without)
+		}
+	}
+	if clear < 5000 || open < 5000 {
+		t.Errorf("only %d clear texts and %d with places", clear, open)
+	}
+}
+
+// slowCSV shares nothing with the reader: one switch over the bytes.
+func slowCSV(raw []byte) (rows [][]string) {
+	row, field, in := []string{}, []byte{}, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case in && c == '"' && i+1 < len(raw) && raw[i+1] == '"':
+			field = append(field, '"')
+			i++
+		case c == '"':
+			in = !in
+		case !in && (c == ',' || c == '\n'):
+			row = append(row, string(field))
+			field = field[:0]
+			if c == '\n' {
+				rows, row = append(rows, row), []string{}
+			}
+		case !in && c == '\r':
+		default:
+			field = append(field, c)
+		}
+	}
+	return rows
+}
+
+func TestFilesComeOutAsTheyAre(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 1))
+	whole := textstest.Whole(1)
+	for i := range whole {
+		if s := scramble(r, scraps); visible(s) && i%3 == 0 {
+			whole[i].Text, whole[i].Notes = s, scramble(r, scraps)+"\r\n]]>\"\""
+		}
+	}
+	raw := textstest.CSV("french_test", "1.0.2", "2026-12-09 15:13:22", whole)
+	f, err := Read(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := slowCSV(raw)[2:]
+	for i, w := range whole {
+		got := f.Rows[i]
+		if got.Text != w.Text || got.Notes != w.Notes || got.Key != (Key{w.Surah, w.Number}) || got.To != w.Number {
+			t.Fatalf("row %d: %q, want %+v", i, got, w)
+		}
+		if rows[i][3] != got.Text || rows[i][4] != got.Notes {
+			t.Fatalf("row %d: the second reader has %q", i, rows[i])
+		}
+	}
+	if len(f.Rows) != 6236 || f.About.ID != "french_test" || f.About.Version != "1.0.2" || f.About.Language != "French" ||
+		!f.Released.Equal(time.Date(2026, 12, 9, 15, 13, 22, 0, time.UTC)) || f.Format != FormatQuranEncCSV {
+		t.Errorf("%d rows, %+v, %s, %s", len(f.Rows), f.About, f.Released, f.Format)
+	}
+	x, err := Read(textstest.XML("french_test", "1.0.2", "2026-12-09 15:13:22", whole))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, w := range whole {
+		want := strings.ReplaceAll(w.Text, "\r\n", "\n")
+		if x.Rows[i].Text != want && !strings.Contains(w.Text, "\r") {
+			t.Fatalf("XML row %d: %q, want %q", i, x.Rows[i].Text, want)
+		}
+		if x.Rows[i].Key != (Key{w.Surah, w.Number}) {
+			t.Fatalf("XML row %d is %s", i, x.Rows[i].Key)
+		}
+	}
+	if x.About.Version != "1.0.2" || x.Released.IsZero() || x.About.Language != "French" || x.Format != FormatQuranEncXML {
+		t.Errorf("%+v", x.About)
+	}
+}
+
+func TestOurOwnFormat(t *testing.T) {
+	raw, err := os.ReadFile("testdata/plain.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range [][]byte{raw, []byte(byteOrderMark + strings.ReplaceAll(string(raw), "\n", "\r\n"))} {
+		f, err := Read(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Format != FormatPlainCSV || f.About.Language != "fr" || f.About.Version != "2nd edition" || f.About.ID != "balo" || f.Released.Year() != 2024 {
+			t.Errorf("%+v", f)
+		}
+		if len(f.Rows) != 4 || f.Rows[2].Key != (Key{1, 3}) || f.Rows[2].To != 4 || f.Rows[1].Text != `Balo "zumi" fe[1], tar.` || !strings.HasPrefix(f.Rows[1].Notes, "[1] Balo") {
+			t.Errorf("%+v", f.Rows)
+		}
+	}
+}
+
+func TestFilesThatAreRefused(t *testing.T) {
+	head := "id,sura,aya,translation,footnotes\r\n"
+	for name, c := range map[string]struct {
+		raw, code string
+		line      int
+	}{
+		"UTF-16":                    {"\xFF\xFEi\x00", "not_utf8", 1},
+		"Latin 1":                   {head + "1,1,1,balo,\r\n2,1,2,\"b\xE9lo\",\r\n", "not_utf8", 3},
+		"half a character":          {head + "1,1,1,balo\xE2\x80,\r\n", "not_utf8", 2},
+		"a NUL":                     {head + "1,1,1,ba\x00lo,\r\n", "not_utf8", 2},
+		"no header":                 {"1,1,1,balo,\r\n", "unknown_format", 1},
+		"another header":            {"id,sura,aya,translation\r\n", "unknown_format", 1},
+		"semicolons":                {"id;sura;aya;translation;footnotes\r\n1;1;1;balo;\r\n", "unknown_format", 1},
+		"an open quotation mark":    {head + "1,1,1,\"balo,\r\n2,1,2,zumi,\r\n", "not_csv", 2},
+		"a mark in a bare field":    {head + "1,1,1,ba\"lo,\r\n", "not_csv", 2},
+		"something behind the mark": {head + "1,1,1,\"balo\"x,\r\n", "not_csv", 2},
+		"a field too many":          {head + "1,1,1,balo,zumi,fe\r\n", "not_csv", 2},
+		"a field too few":           {head + "1,1,1,balo\r\n", "not_csv", 2},
+		"no number":                 {head + "1,1,one,balo,\r\n", "no_number", 2},
+		"a number with a sign":      {head + "1,+1,1,balo,\r\n", "no_number", 2},
+		"a lone carriage return":    {head + "1,1,1,balo\rzumi,\r\n", "not_csv", 2},
+		"too long":                  {head + "1,1,1," + strings.Repeat("balo", 20_000) + ",\r\n", "text_too_long", 2},
+		"too many rows":             {head + strings.Repeat("1,1,1,balo,\r\n", maxRows+1), "too_many_rows", maxRows + 2},
+		"XML of somebody else":      {"<quran><sura/></quran>", "unknown_format", 1},
+		"XML that is broken":        {"<translation_root><sura_list><sura number=\"1\">", "not_xml", 1},
+		"XML with a tag in a text":  {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <b>zumi</b></translation>", "unknown_format", 1},
+		"XML with a comment":        {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <!-- --> zumi</translation>", "unknown_format", 1},
+		"XML with two texts":        {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo</translation><translation>zumi</translation>", "unknown_format", 1},
+		"XML with an entity":        {"<!DOCTYPE x [<!ENTITY a \"b\">]><translation_root/>", "unknown_format", 1},
+		"XML with an unknown one":   {"<translation_root><meta><id>&a;</id></meta></translation_root>", "not_xml", 1},
+		"an empty file":             {"", "unknown_format", 1},
+	} {
+		_, err := Read([]byte(c.raw))
+		var no *Refusal
+		if !errors.As(err, &no) || no.Problems[0].Code != c.code || no.Problems[0].Line != c.line {
+			t.Errorf("%s: %v %+v", name, err, no)
+		}
+	}
+	if _, err := Read(make([]byte, MaxFile+1)); err == nil {
+		t.Error("a file that is too large is taken")
+	}
+}
+
+func rowsOf(list []textstest.Ayah) []Row {
+	out := make([]Row, len(list))
+	for i, a := range list {
+		out[i] = Row{Key: Key{a.Surah, a.Number}, To: a.Number, Text: a.Text, Notes: a.Notes, Line: i + 13}
+	}
+	return out
+}
+
+func TestMatchingByTheKey(t *testing.T) {
+	whole := rowsOf(textstest.Whole(2))
+	mixed := slices.Clone(whole)
+	rand.New(rand.NewPCG(1, 2)).Shuffle(len(mixed), func(i, j int) { mixed[i], mixed[j] = mixed[j], mixed[i] })
+	got, err := Match(mixed, quran)
+	if err != nil || !slices.Equal(got, whole) {
+		t.Fatal("the order of the rows counts", err)
+	}
+	for name, c := range map[string]struct {
+		change func([]Row) []Row
+		want   string
+	}{
+		"missing":          {func(r []Row) []Row { return slices.Delete(r, 100, 101) }, "missing " + whole[100].Key.String()},
+		"two are missing":  {func(r []Row) []Row { return append(r[:7:7], r[9:]...) }, "missing 2:1 missing 2:2"},
+		"blank":            {func(r []Row) []Row { r[7].Text = " \u00A0\u200F\n"; return r }, "blank 2:1"},
+		"twice":            {func(r []Row) []Row { return append(r, r[8]) }, "twice 2:2"},
+		"twice for one":    {func(r []Row) []Row { r[8].Key.Ayah, r[8].To = 1, 1; return r }, "twice 2:1 missing 2:2"},
+		"no such Ayah":     {func(r []Row) []Row { return append(r, Row{Key: Key{1, 8}, To: 8, Text: "balo"}) }, "unknown_ayah 1:8"},
+		"no such Surah":    {func(r []Row) []Row { return append(r, Row{Key: Key{115, 1}, To: 1, Text: "balo"}) }, "unknown_ayah 115:1"},
+		"beyond the Surah": {func(r []Row) []Row { r[6].To = 8; return r }, "unknown_ayah 1:7-8 missing 1:7"},
+		"backwards":        {func(r []Row) []Row { r[6].To = 6; return r }, "unknown_ayah 1:7-6 missing 1:7"},
+		"a range over one": {func(r []Row) []Row { r[7].To = 2; return r }, "twice 2:2"},
+	} {
+		_, err := Match(c.change(slices.Clone(whole)), quran)
+		var no *Refusal
+		if !errors.As(err, &no) {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var says []string
+		for _, p := range no.Problems {
+			says = append(says, p.Code+" "+p.Ayah)
+		}
+		if strings.Join(says, " ") != c.want {
+			t.Errorf("%s: %q, want %q", name, says, c.want)
+		}
+	}
+}
+
+func kinds(found []Finding) string {
+	var out []string
+	for _, f := range found {
+		out = append(out, strings.TrimSpace(fmt.Sprintf("%s %d:%d-%d %s", f.Kind, f.Surah, f.From, f.To, f.Pattern)))
+	}
+	return strings.Join(out, "; ")
+}
+
+const long = "Balo zumi fenako tarilo gosume pidara belu konari"
+
+func TestFindings(t *testing.T) {
+	if got := kinds(Find(rowsOf(textstest.Whole(3)), About{Language: "French"}, french, "", quran)); got != "" {
+		t.Fatalf("a clean file: %s", got)
+	}
+	set := func(k Key, text, notes string) func([]Row) {
+		return func(rows []Row) {
+			i := slices.IndexFunc(rows, func(r Row) bool { return r.Key == k })
+			rows[i].Text, rows[i].Notes = text, notes
+		}
+	}
+	both := func(a, b func([]Row)) func([]Row) { return func(r []Row) { a(r); b(r) } }
+	for name, c := range map[string]struct {
+		change func([]Row)
+		want   string
+	}{
+		"the same under two": {both(set(Key{2, 26}, long, ""), set(Key{2, 27}, long, "")), "joined 2:26-27 same_words"},
+		// 94:5 and 94:6 are nearly the same in Arabic: still a question.
+		"short, and the same":         {both(set(Key{94, 5}, "Balo zumi.", ""), set(Key{94, 6}, "Balo zumi!", "")), "joined 94:5-6 same_words"},
+		"other numbers of notes":      {both(set(Key{2, 26}, long+"[1]", "[1] balo"), set(Key{2, 27}, long+"[2]", "[2] balo")), "joined 2:26-27 same_words"},
+		"the next has it all":         {both(set(Key{2, 26}, long, ""), set(Key{2, 27}, "Korima. "+long+" bazo", "")), "joined 2:26-27 contained"},
+		"the sign for joined":         {both(set(Key{2, 27}, "*", ""), set(Key{2, 28}, " * ", "")), "joined 2:26-28 sign"},
+		"the sign at the beginning":   {set(Key{2, 1}, "*", ""), "joined 2:1-2 sign"},
+		"a printed range":             {set(Key{74, 40}, "40-42. "+long, ""), "joined 74:40-42 printed_range; reading 74:40-40 printed_number"},
+		"not beyond the Surah":        {both(set(Key{5, 120}, long, ""), set(Key{6, 1}, long, "")), ""},
+		"far away, other Arabic":      {both(set(Key{2, 26}, long, ""), set(Key{5, 99}, long, "")), "copy 5:99-99"},
+		"far away, the same Arabic":   {both(set(Key{2, 5}, long, ""), set(Key{31, 5}, long, "")), ""},
+		"far too short":               {set(Key{2, 282}, "Balo zumi fenako.", ""), "length 2:282-282"},
+		"far too long":                {set(Key{2, 1}, strings.Repeat(long+" ", 12), ""), "length 2:1-1"},
+		"HTML":                        {set(Key{2, 26}, long+" <i>balo</i>&nbsp;", ""), "markup 2:26-26 &nbsp; </i> <i>"},
+		"Markdown in a note":          {set(Key{2, 26}, long+"[1]", "[1] **balo**"), "markup 2:26-26 **"},
+		"smaller than, and an &":      {set(Key{2, 26}, long+" 1 < 2 & 3 > 2", ""), ""},
+		"a soft hyphen":               {set(Key{2, 26}, long+"ba\u00ADlo", ""), "characters 2:26-26 U+00AD"},
+		"a broken character":          {set(Key{2, 26}, long+" b\uFFFDlo", ""), "characters 2:26-26 U+FFFD"},
+		"a carriage return in a note": {set(Key{2, 26}, long+"[1]", "[1] balo\r\nzumi"), "characters 2:26-26 U+000D"},
+		"a Cyrillic letter in a word": {set(Key{2, 26}, long+" b\u0430lo", ""), "characters 2:26-26 U+0430"},
+		"joiners of Persian":          {set(Key{2, 26}, long+" ba\u200Clo\u200F", ""), ""},
+		"round brackets":              {both(set(Key{2, 26}, long+" (balo)", ""), set(Key{2, 30}, long+" zumi (fe) (ta)", "")), "round_brackets 0:0-0; joined"},
+	} {
+		rows := rowsOf(textstest.Whole(3))
+		c.change(rows)
+		got := kinds(Find(rows, About{Language: "French"}, french, "", quran))
+		if name == "round brackets" {
+			got, c.want = strings.Split(got, ";")[0], "round_brackets 0:0-0"
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestAStretchThatIsOneOff(t *testing.T) {
+	for _, by := range []int{1, -1} {
+		rows := rowsOf(textstest.Whole(5))
+		was := slices.Clone(rows)
+		for i := 400; i < 440; i++ { // in Surah 3
+			rows[i].Text, rows[i].Notes = was[i+by].Text, was[i+by].Notes
+		}
+		var hit bool
+		for _, f := range Find(rows, About{}, french, "", quran) {
+			hit = hit || f.Kind == FindShifted && f.Details.Offset == by && f.Surah == rows[420].Surah && f.From >= rows[395].Ayah && f.To <= rows[445].Ayah
+		}
+		if !hit {
+			t.Errorf("a text that is off by %d is not found", by)
+		}
+	}
+}
+
+func TestTheLanguage(t *testing.T) {
+	say := func(text string) []Row {
+		rows := rowsOf(textstest.Whole(6))
+		for i := range rows {
+			rows[i].Text = text
+		}
+		return rows
+	}
+	persian, english := Language{"fa", "Persian"}, Language{"en", "English"}
+	for name, c := range map[string]struct {
+		rows  []Row
+		about About
+		as    Language
+		want  string
+	}{
+		"as it should be":        {say("le balo et la zumi de fe"), About{Language: "French"}, french, ""},
+		"a tag":                  {say("le balo et la zumi de fe"), About{Language: "fr"}, french, ""},
+		"it says another":        {say("balo zumi"), About{Language: "English"}, french, "named"},
+		"English words":          {say("the balo and the zumi of the fe"), About{}, french, "words"},
+		"French words":           {say("le balo et la zumi de fe"), About{}, english, "words"},
+		"other letters":          {say("the balo and the zumi of the fe"), About{Language: "Persian"}, persian, "script,words"},
+		"Arabic words in fa":     {say("بالو من في على ما لا"), About{Language: "Persian"}, persian, "words"},
+		"a language of no words": {say("balo zumi"), About{}, Language{"sw", "Swahili"}, ""},
+	} {
+		f := findLanguage(c.rows, c.about, c.as)
+		got := ""
+		if f != nil {
+			got = strings.Join(f.Details.Why, ",")
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// answerAll gives each finding the first answer that works.
+func answerAll(found []Finding) []Answered {
+	out := make([]Answered, len(found))
+	for i, f := range found {
+		a := Answer{Answer: f.Details.Answers[0]}
+		switch f.Kind {
+		case FindReading:
+			for _, p := range f.Details.Places {
+				a.Choices = append(a.Choices, p.Choices[0])
+			}
+		case FindJoined:
+			a.Passages = []Passage{{From: f.From, To: f.To, TextOf: f.From}}
+		}
+		out[i] = Answered{f, a}
+	}
+	return out
+}
+
+func TestBuilding(t *testing.T) {
+	list := textstest.Whole(7)
+	set := func(s, a int16, text, notes string) {
+		textstest.Set(list, s, a, func(r *textstest.Ayah) { r.Text, r.Notes = text, notes })
+	}
+	set(2, 26, long+"[1]", "[1] balo")
+	set(2, 27, long+"[2]", "[2] balo")
+	set(2, 28, long+"[2]", "[2] balo")
+	set(3, 8, "*", "")
+	set(74, 40, "40-42. "+long, "")
+	set(74, 41, "*", "")
+	set(74, 42, "*", "")
+	set(94, 5, "Balo zumi.", "")
+	set(94, 6, "Balo zumi.", "")
+	rows, err := Match(rowsOf(list), quran)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := answerAll(Find(rows, About{}, french, "", quran))
+	for i := range answers {
+		switch a := &answers[i]; {
+		case a.Kind == FindJoined && a.Surah == 2:
+			a.Answer.Passages = []Passage{{From: 27, To: 28}} // of three that look alike, two are one
+		case a.Kind == FindJoined && a.Surah == 94:
+			a.Answer = Answer{Answer: AnswerSeparate}
+		}
+	}
+	segments, err := Build(rows, answers, quran)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]Segment{}
+	for _, s := range segments {
+		at[fmt.Sprintf("%d:%d-%d", s.Surah, s.From, s.To)] = s
+	}
+	if len(segments) != 6236-1-1-2 {
+		t.Errorf("%d segments", len(segments))
+	}
+	for name, text := range map[string]string{
+		"2:26-26": long, "2:27-28": long, "3:7-8": "", "74:40-42": long, "94:5-5": "Balo zumi.", "94:6-6": "Balo zumi.",
+	} {
+		if s, ok := at[name]; !ok || text != "" && s.Spoken != text {
+			t.Errorf("%s: %q", name, s.Spoken)
+		}
+	}
+	if s := at["2:27-28"]; s.NotesRaw != "[2] balo" || s.Notes[0].Marker != "2" {
+		t.Errorf("the notes of 2:27: %+v", s)
+	}
+	// Every text of the file is in a segment to the last byte, but for signs and copies.
+	for _, r := range rows {
+		s, ok := at[fmt.Sprintf("%s-%d", r.Key, r.To)]
+		if ok && (s.Raw != r.Text || s.NotesRaw != r.Notes) {
+			t.Fatalf("%s: %q is not %q", r.Key, s.Raw, r.Text)
+		}
+	}
+
+	// A person has to have answered all of it, and to what this program sees.
+	for name, change := range map[string]func([]Answered) []Answered{
+		"a joined one is missing": func(a []Answered) []Answered {
+			return slices.DeleteFunc(a, func(a Answered) bool { return a.Kind == FindJoined && a.Surah == 3 })
+		},
+		"a reading is missing": func(a []Answered) []Answered {
+			return slices.DeleteFunc(a, func(a Answered) bool { return a.Kind == FindReading })
+		},
+		"other places": func(a []Answered) []Answered {
+			i := slices.IndexFunc(a, func(a Answered) bool { return a.Kind == FindReading })
+			a[i].Details.Places = slices.Clone(a[i].Details.Places)
+			a[i].Details.Places[0].Sign = "[7]"
+			return a
+		},
+	} {
+		if _, err := Build(rows, change(slices.Clone(answers)), quran); !errors.Is(err, ErrOtherRules) && err == nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := Complete(slices.Delete(slices.Clone(segments), 50, 51), quran); err == nil {
+		t.Error("a segment is missing and nobody says so")
+	}
+}
+
+func TestPassagesThatAreRefused(t *testing.T) {
+	text := func(a int16, raw string) Text { return Text{2, a, a, raw, ""} }
+	f := Finding{Kind: FindJoined, Surah: 2, From: 5, To: 8, Details: Details{
+		Answers: []string{AnswerJoined}, Texts: []Text{text(5, "balo"), text(6, "balo"), text(7, "Balo"), text(8, "*")},
+	}}
+	for name, c := range map[string]struct {
+		is []Passage
+		ok bool
+	}{
+		"all":               {[]Passage{{5, 8, 7}}, true},
+		"two passages":      {[]Passage{{5, 6, 0}, {7, 8, 7}}, true},
+		"none":              {nil, false},
+		"without the sign":  {[]Passage{{5, 7, 5}}, false},
+		"one alone":         {[]Passage{{5, 5, 5}, {7, 8, 7}}, false},
+		"twice":             {[]Passage{{5, 7, 5}, {7, 8, 7}}, false},
+		"not said which":    {[]Passage{{5, 8, 0}}, false},
+		"the sign as text":  {[]Passage{{5, 8, 8}}, false},
+		"text of elsewhere": {[]Passage{{5, 6, 0}, {7, 8, 5}}, false},
+		"beyond":            {[]Passage{{5, 9, 5}}, false},
+		"backwards":         {[]Passage{{8, 5, 5}}, false},
+	} {
+		if err := Check(f, Answer{Answer: AnswerJoined, Passages: c.is}); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestVerifyNoticesEveryChange(t *testing.T) {
+	good, err := NewSegment(Key{2, 5}, 5, "Balo [zumi][1] fe", "[1] tar", []Run{{KindText, "Balo "}, {KindAdded, "[zumi]"}, {KindNote, "[1]"}, {KindText, " fe"}}, []Note{{"1", "tar"}})
+	if err != nil || len(Verify(good)) != 0 {
+		t.Fatal(err, Verify(good))
+	}
+	for name, change := range map[string]func(*Segment){
+		"a letter of the text":       func(s *Segment) { s.Raw = "Bala [zumi][1] fe" },
+		"a blank":                    func(s *Segment) { s.Raw += " " },
+		"a letter of the notes":      func(s *Segment) { s.NotesRaw = "[1] tor" },
+		"a word moves to the notes":  func(s *Segment) { s.Raw, s.NotesRaw = "Balo [zumi][1]", " fe[1] tar" },
+		"a piece":                    func(s *Segment) { s.Runs[0].Text = "Bala " },
+		"the kind of a piece":        func(s *Segment) { s.Runs[1].Kind = KindText },
+		"a marker is taken for text": func(s *Segment) { s.Runs[2].Kind = KindAdded },
+		"the spoken text":            func(s *Segment) { s.Spoken = "Balo zumi" },
+		"the spoken text and sum":    func(s *Segment) { s.Spoken = "Balo zumi"; s.SpokenSHA = fingerprint(s.Spoken) },
+		"the text, runs and sum": func(s *Segment) {
+			s.Raw, s.Runs[0].Text = "Bala [zumi][1] fe", "Bala "
+			s.RawSHA = rawFingerprint(s.Raw, s.NotesRaw)
+		},
+		"the sum without the added": func(s *Segment) { s.SpokenWithoutAdded = s.SpokenSHA },
+		"a note":                    func(s *Segment) { s.Notes = []Note{{"1", "tor"}} },
+	} {
+		s := good
+		s.Runs = slices.Clone(good.Runs)
+		if change(&s); len(Verify(s)) == 0 {
+			t.Errorf("%s can be changed", name)
+		}
+	}
+	// What changes a segment as a whole, sums and all, changes the sum over the version.
+	if other, _ := NewSegment(Key{2, 5}, 5, "Balo", "", []Run{{KindText, "Balo"}}, nil); Whole([]Segment{good}) == Whole([]Segment{other}) || Whole([]Segment{good}) == Whole(nil) {
+		t.Error("an exchanged segment is not seen")
+	}
+}
+
+func seg(t *testing.T, a, to int16, raw, notes string) Segment {
+	t.Helper()
+	row := Row{Key: Key{2, a}, To: a, Text: raw, Notes: notes}
+	rd := read(row.Key, a, raw, notes)
+	if len(rd.places) > 0 {
+		t.Fatalf("%q is not clear", raw)
+	}
+	runs, list := rd.result(nil, false)
+	s, err := NewSegment(row.Key, to, raw, notes, runs, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestComparing(t *testing.T) {
+	before := []Segment{
+		seg(t, 1, 1, "Balo zumi", ""), seg(t, 2, 2, "Balo[1] zumi", "[1] fe"), seg(t, 3, 3, "Balo[1] zumi", "[1] fe"), seg(t, 4, 4, "Balo [fe] zumi", ""),
+		seg(t, 5, 5, "Balo  zumi", ""), seg(t, 6, 7, "Balo", ""), seg(t, 8, 8, "Balo", ""), seg(t, 9, 9, "Balo", ""), seg(t, 10, 10, "Balo [fe]", ""), seg(t, 11, 11, "Balo", ""),
+	}
+	after := []Segment{
+		seg(t, 1, 1, "Balo zumi", ""), seg(t, 2, 2, "Balo[2] zumi", "[2] fe"), seg(t, 3, 3, "Balo[1] zumi", "[1] ta"), seg(t, 4, 4, "Balo fe zumi", ""),
+		seg(t, 5, 5, "Balo zumi", ""), seg(t, 6, 6, "Balo", ""), seg(t, 7, 7, "Balo", ""), seg(t, 8, 9, "Balo", ""), seg(t, 10, 10, "Balo [ta]", ""), seg(t, 11, 11, "Bala", ""),
+	}
+	var got []string
+	for _, c := range Compare(before, after) {
+		got = append(got, fmt.Sprintf("%d-%d %s %t %t", c.From, c.To, c.Kind, c.WithAdded, c.WithoutAdded))
+	}
+	want := []string{
+		"2-2 notes false false", "3-3 notes false false", "4-4 spoken false true", "5-5 text false false",
+		"6-7 spoken true true", "8-9 spoken true true", "10-10 spoken true false", "11-11 spoken true true",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDifferencesAreBothTexts(t *testing.T) {
+	if got := Differences("Balo zumi fe, tar.", "Balo zuma fe tar."); !reflect.DeepEqual(got, []Piece{
+		{"same", "Balo "}, {"removed", "zumi"}, {"added", "zuma"}, {"same", " fe"}, {"removed", ","}, {"same", " tar."},
+	}) {
+		t.Errorf("%+v", got)
+	}
+	r := rand.New(rand.NewPCG(3, 3))
+	for range 20_000 {
+		a, b := scramble(r, scraps), scramble(r, scraps)
+		var old, now strings.Builder
+		for _, p := range Differences(a, b) {
+			if p.Op != "added" {
+				old.WriteString(p.Text)
+			}
+			if p.Op != "removed" {
+				now.WriteString(p.Text)
+			}
+		}
+		if old.String() != a || now.String() != b {
+			t.Fatalf("%q and %q became %q and %q", a, b, old.String(), now.String())
+		}
+	}
+	// A hopeless pair is answered, and soon.
+	began := time.Now()
+	Differences(strings.Repeat("balo zumi ", 5000), strings.Repeat("fenako tar ", 5000))
+	if time.Since(began) > time.Second {
+		t.Error("that took", time.Since(began))
+	}
+}
+
+func TestAMapping(t *testing.T) {
+	// A publisher who counts 1:1-2 as one, and 1:7 as 6.
+	var b strings.Builder
+	b.WriteString("surah,ayah,standard_surah,standard_from,standard_to\n")
+	var rows []Row
+	for _, k := range quran.keys {
+		theirs, to := k, k.Ayah
+		if k.Surah == 1 {
+			if k.Ayah == 2 {
+				continue
+			}
+			if k.Ayah == 1 {
+				to = 2
+			} else {
+				theirs.Ayah--
+			}
+		}
+		fmt.Fprintf(&b, "%d,%d,%d,%d,%d\n", theirs.Surah, theirs.Ayah, k.Surah, k.Ayah, to)
+		rows = append(rows, Row{Key: theirs, To: theirs.Ayah, Text: "text of " + theirs.String(), Line: len(rows) + 2})
+	}
+	m, err := ReadMapping([]byte(b.String()), quran)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := m.Renumber(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = Match(out, quran); err != nil {
+		t.Fatal(err)
+	}
+	if out[0].To != 2 || out[1].Key != (Key{1, 3}) || out[1].Text != "text of 1:2" || out[5].Key != (Key{1, 7}) {
+		t.Errorf("%+v", out[:6])
+	}
+	if _, err := m.Renumber(rows[1:]); err == nil {
+		t.Error("an Ayah of the mapping is not in the file")
+	}
+	if _, err := m.Renumber(append(rows, Row{Key: Key{1, 7}, To: 7})); err == nil {
+		t.Error("the mapping does not know an Ayah of the file")
+	}
+	for name, change := range map[string]func(string) string{
+		"one of ours is missing": func(s string) string { return strings.Replace(s, "2,5,2,5,5\n", "", 1) },
+		"one of ours twice":      func(s string) string { return strings.Replace(s, "2,5,2,5,5\n", "2,5,2,5,6\n", 1) },
+		"two for one of ours":    func(s string) string { return strings.Replace(s, "2,5,2,5,5\n", "2,5,2,5,5\n2,287,2,5,5\n", 1) },
+		"theirs twice":           func(s string) string { return strings.Replace(s, "2,5,2,5,5\n", "2,4,2,5,5\n", 1) },
+		"another header":         func(s string) string { return "a" + s },
+	} {
+		if _, err := ReadMapping([]byte(change(b.String())), quran); err == nil {
+			t.Errorf("%s is taken", name)
+		}
+	}
+}
+
+func TestDigits(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if d := digit(r); (d >= 0) != (unicode.Is(unicode.Nd, r) || strings.ContainsRune("⁰¹²³⁴⁵⁶⁷⁸⁹", r)) || d > 9 {
+			t.Fatalf("U+%04X is %d", r, d)
+		}
+	}
+	for s, want := range map[string]int{"12": 12, "۱۲": 12, "১২": 12, "１２": 12, "٣": 3, "¹²": 12, "९": 9, "": -1, "1a": -1} {
+		if got := number(s); got != want {
+			t.Errorf("%q is %d, want %d", s, got, want)
+		}
+	}
+}
