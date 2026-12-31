@@ -13,6 +13,7 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Foundation** (`a591062` on `work/v1`): the newest versions in one catalog, Solid 2, typed API (Huma) and client (Orval), shared components `packages/ui`, `packages/start`, admin app with sign-in and `/design`, Makefile, CI. `apps/web` is a placeholder until F-web.
 - **Accounts and access** (`a591062`): sign-in as the PRD asks, permissions and groups, append-only audit log, `qp admin:grant`; the last administrator cannot be locked out.
 - **Quran text** (`0b11721`): Tanzil Uthmani 1.1 pinned, ingested, checked daily and in every answer; Surahs, Ayahs, Juz, sajdah marks as public routes; worker and scheduler run River jobs.
+- **Files and media** (`b8d423d`): two S3 buckets with separate keys for API and worker, SeaweedFS in development; the worker measures MP3s with ffmpeg and never changes them.
 
 ## Active Tasks
 
