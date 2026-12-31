@@ -412,6 +412,9 @@ func TestPermissionRecords(t *testing.T) {
 			t.Errorf("%s: %d %v", name, status, p)
 		}
 	}
+	if status, p := b.Do("POST", at, with(good, fields{"whole_source": false, "edition_ids": []string{"x"}})); status != 422 {
+		t.Errorf("an id that is none: %d %v", status, p)
+	}
 	b.Refused(404, "source_not_found", "POST", "/v1/admin/sources/"+uuid.NewString()+"/permission-records", good)
 	if n := a.Count(`SELECT COUNT(*) FROM permission_records`); n != 1 {
 		t.Errorf("%d records after all that was refused", n)
