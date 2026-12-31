@@ -28,7 +28,7 @@ export function ToastRegion(): JSX.Element {
         aria-live="polite"
         aria-relevant="additions"
         // Above Save and Discard where a form has them at the bottom, and above the way back to the top.
-        class="pointer-events-none fixed inset-x-4 top-16 z-60 flex flex-col items-center gap-2 outline-none md:inset-x-auto md:top-auto md:right-6 md:bottom-6 md:items-end md:in-[body:has([data-save-bar],[data-back-to-top])]:bottom-20"
+        class="pointer-events-none fixed inset-x-4 top-16 z-60 flex flex-col items-center gap-2 outline-none md:inset-x-auto md:top-auto md:end-6 md:bottom-6 md:items-end md:in-[body:has([data-save-bar],[data-back-to-top])]:bottom-20"
       />
     </Toast.Region>
   );
@@ -49,7 +49,7 @@ function Message(props: { id: number; text: string; isWaiting?: boolean }): JSX.
       aria-live={undefined}
       aria-atomic={undefined}
       tabindex={-1}
-      class="pointer-events-auto flex w-full max-w-100 items-center gap-3 rounded-control border border-line bg-raised py-1 pr-1 pl-4 shadow-popup outline-none data-closed:animate-rise-out data-opened:animate-rise-in md:w-auto md:min-w-72"
+      class="pointer-events-auto flex w-full max-w-100 items-center gap-3 rounded-control border border-line bg-raised py-1 pe-1 ps-4 shadow-popup outline-none data-closed:animate-rise-out data-opened:animate-rise-in md:w-auto md:min-w-72"
     >
       {props.isWaiting ? (
         <LoaderCircle class="animate-spin text-ink-2" />

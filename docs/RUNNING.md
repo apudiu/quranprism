@@ -62,7 +62,8 @@ Two images. Both take their settings from the environment.
   Before each new version: `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`. When one of them fails, the new version must not go live: `content:ingest` fails when the stored Arabic text is not the pinned one.
   Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
-  the API, or `VITE_API_BASE_URL` names the API when the image is built.
+  the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
+  the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
 
 What has to be right in front of them:
 

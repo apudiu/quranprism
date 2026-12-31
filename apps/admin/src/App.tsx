@@ -1,37 +1,48 @@
-import { configure } from "@qp/api-client";
-import { Button } from "@qp/ui";
+import { Toaster } from "@qp/ui/overlay";
+import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
-import { Errored, Loading } from "solid-js";
+import { Errored, Show } from "solid-js";
 
+import { AppShell } from "~/components/shell/AppShell";
+import { PageBroken } from "~/components/shell/Broken";
+import { PublicShell } from "~/components/shell/PublicShell";
+import { AccountProvider } from "~/lib/account-provider";
+import { DEMO, isAt, isPublicPath } from "~/lib/paths";
 import { createQueryClient } from "~/lib/query";
+import { SessionProvider } from "~/lib/session";
+import { AppUi } from "~/lib/ui";
 import { Router } from "~/router";
-import "./app.css";
 
-configure({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? "" });
-
+/** The app of the staff. It runs in the browser alone: its page is one file, the same for all. */
 export default function App(): JSX.Element {
-  const queries = createQueryClient();
+  const queryClient = createQueryClient();
   return (
-    <QueryClientProvider client={queries}>
-      <Router>
-        {(props) => (
-          <Errored
-            fallback={(_, reset) => (
-              <main class="mx-auto max-w-2xl p-8" role="alert">
-                <p>This page did not load.</p>
-                <Button class="mt-4" onClick={reset}>
-                  Try again
-                </Button>
-              </main>
-            )}
-          >
-            <Loading fallback={<p class="mx-auto max-w-2xl p-8">Loading…</p>}>
-              {props.children}
-            </Loading>
-          </Errored>
-        )}
-      </Router>
-    </QueryClientProvider>
+    <Router>
+      {(props) => (
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <AccountProvider>
+              <AppUi>
+                {/* A page that breaks stays in the frame (PageBoundary). This is for the frame. */}
+                <Errored fallback={(error, reset) => <PageBroken error={error()} reset={reset} />}>
+                  <Frame>{props.children}</Frame>
+                </Errored>
+                <Toaster />
+              </AppUi>
+            </AccountProvider>
+          </SessionProvider>
+        </QueryClientProvider>
+      )}
+    </Router>
+  );
+}
+
+function Frame(props: { children: JSX.Element }): JSX.Element {
+  const location = useLocation();
+  return (
+    <Show when={isPublicPath(location.pathname)} fallback={<AppShell>{props.children}</AppShell>}>
+      <PublicShell wide={isAt(location.pathname, DEMO)}>{props.children}</PublicShell>
+    </Show>
   );
 }

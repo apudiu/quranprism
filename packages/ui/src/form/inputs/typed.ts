@@ -13,5 +13,8 @@ export const visible = (text: string): string => text.replace(INVISIBLE, "");
  */
 export const tidied = (text: string): string =>
   latinDigits(visible(text))
+    // The point and the comma of Persian and Arabic numbers.
+    .replaceAll("\u066b", ".")
+    .replaceAll("\u066c", ",")
     .replace(/[^\S\t]/g, " ")
     .trim();

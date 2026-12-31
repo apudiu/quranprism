@@ -71,6 +71,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
+        env:
+          VITE_WEB_URL: https://quranprism.example
       - name: the types of the routes are committed
         run: for app in web admin; do diff -u "/tmp/$app.d.ts" "apps/$app/file-routes.d.ts" || exit 1; done
 
@@ -85,4 +87,4 @@ jobs:
           persist-credentials: false
       - run: docker build -f infra/docker/api.Dockerfile apps/api
       - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=web .
-      - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=admin .
+      - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=admin --build-arg VITE_WEB_URL=https://quranprism.example .

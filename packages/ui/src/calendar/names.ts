@@ -1,4 +1,4 @@
-/** The names of days and months in the language of the company. */
+/** The names of days and months in the language of the page. */
 
 const cache = new Map<string, Intl.DateTimeFormat>();
 
@@ -6,8 +6,9 @@ function format(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateT
   const key = locale + JSON.stringify(options);
   let found = cache.get(key);
   if (!found) {
-    // Counted in UTC, like the days themselves.
-    cache.set(key, (found = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })));
+    // Counted in UTC, like the days themselves, and in their calendar: Persian has another by itself.
+    const same = { ...options, timeZone: "UTC", calendar: "gregory" };
+    cache.set(key, (found = new Intl.DateTimeFormat(locale, same)));
   }
   return found;
 }
@@ -35,6 +36,12 @@ export const weekdayName = (
   locale: string,
   width: "long" | "short" | "narrow",
 ): string => format(locale, { weekday: width }).format(at(day));
+
+/** Above a column of a calendar: "Wed", and one letter where the language has no short name. */
+export function weekdayHead(day: string, locale: string): string {
+  const short = weekdayName(day, locale, "short");
+  return short === weekdayName(day, locale, "long") ? weekdayName(day, locale, "narrow") : short;
+}
 
 /** The twelve names, in both lengths, for reading what somebody typed. */
 export function monthNames(locale: string, width: "long" | "short"): string[] {

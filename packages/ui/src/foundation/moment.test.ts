@@ -22,6 +22,13 @@ it("shows a time as the clock there did", () => {
   expect(formatTime("2026-12-05T18:05:00Z", "en-GB", "Asia/Dhaka")).toMatch(/^12:05\sam$/);
 });
 
+it("writes a time as its language does (LOC-10)", () => {
+  const evening = "2026-12-05T18:05:00Z";
+  expect(formatTime(evening, "fr", "Europe/Paris")).toBe("19:05");
+  expect(formatTime(evening, "zh-Hans", "Asia/Shanghai")).toBe("2:05");
+  expect(formatTime(evening, "fa", "Asia/Tehran")).toBe("۲۱:۳۵");
+});
+
 it("compares clocks, not names", () => {
   const winter = "2026-12-05T03:21:00Z";
   expect(clocksDiffer(winter, "Asia/Dhaka", "Asia/Dacca")).toBe(false);

@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 /** What opens a row of a list: its name, in the colour of text. Green links stand in sentences. */
-export const OPENS_ROW = "touch-target text-left font-semibold underline-offset-2 hover:underline";
+export const OPENS_ROW = "touch-target text-start font-semibold underline-offset-2 hover:underline";
 
 /**
  * A person, in Latin or Bangla letters. In a narrow place the name is cut after

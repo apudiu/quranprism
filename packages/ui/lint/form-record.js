@@ -31,7 +31,7 @@ export const formRecord = {
     docs: { description: "require a form to be given the record as it was loaded" },
     messages: {
       constant:
-        'This component can be shown for another record without starting anew. Name what the new thing is for: newRecord("contract", person.data?.id).',
+        'This component can be shown for another record without starting anew. Name what the new thing is for: newRecord("reciter", translator.data?.id).',
       made: "Give the record itself, person.data. The address changes before the record is there, and an object made here hides that.",
       address:
         "The page may show another record than this form by now. onSubmit is given the record it was opened for: take its id.",

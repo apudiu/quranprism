@@ -8,7 +8,7 @@ import { Glyph, type Icon } from "./Glyph";
 export type { Icon };
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
-/** large is for the one button a page is about, such as "Clock in". */
+/** large is for the one button a page is about, such as "Listen". */
 export type ButtonSize = "normal" | "small" | "large";
 
 const VARIANTS: Record<ButtonVariant, string> = {

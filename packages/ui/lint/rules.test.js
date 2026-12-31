@@ -6,7 +6,7 @@ import { lint } from "./run-oxlint.js";
 // All at once, for one run of oxlint.
 const it = one.concurrent;
 
-const problems = async (code, rules = {}, file = "src/modules/hrm/Page.tsx") => {
+const problems = async (code, rules = {}, file = "src/modules/catalog/Page.tsx") => {
   const config = `{
     extends: [shared],
     overrides: [apiCallsThroughHooks, { ...apiCallsThroughHooks, rules: ${JSON.stringify(rules)} }],
@@ -16,14 +16,16 @@ const problems = async (code, rules = {}, file = "src/modules/hrm/Page.tsx") => 
 
 it.each([
   ["a page only the browser renders", `import { clientOnly } from "@solidjs/web"; clientOnly(f);`],
-  ["a session of its own", `import { createSession } from "@qp/api-client"; createSession();`],
-  ["a client of its own", `import { createApiClient as c } from "@qp/api-client"; c();`],
-  ["everything of the client", `import * as a from "@qp/api-client"; a.createSession();`],
+  ["what sets the token", `import { setAccessToken as s } from "@qp/api-client"; s("x");`],
+  [
+    "what says where the API is",
+    `import { configure } from "@qp/api-client"; configure({ baseUrl: "/x" });`,
+  ],
+  ["what renews the session", `import { restoreSession } from "@qp/api-client"; restoreSession();`],
   ["solid-query's hooks", `import { useQuery } from "@tanstack/solid-query"; useQuery();`],
   ["the cache", `import { useQueryClient } from "@tanstack/solid-query"; useQueryClient();`],
   ["an observer", `import { QueryObserver } from "@tanstack/solid-query"; new QueryObserver();`],
   ["query-core", `import { QueryClient } from "@tanstack/query-core"; new QueryClient();`],
-  ["openapi-fetch", `import createClient from "openapi-fetch"; createClient();`],
 ])("rejects importing %s, outside src/lib", async (_, code) => {
   expect(await problems(code)).toEqual(["no-restricted-imports"]);
 });
@@ -39,9 +41,9 @@ it.each([
 
 it("leaves src/lib its tools, except solid-query's hooks", async () => {
   const code = `
-    import { createSession } from "@qp/api-client";
+    import { restoreSession } from "@qp/api-client";
     import { useQueryClient } from "@tanstack/solid-query";
-    createSession(); useQueryClient(); fetch("/x");`;
+    restoreSession(); useQueryClient(); fetch("/x");`;
   expect(await problems(code, {}, "src/lib/session.tsx")).toEqual([]);
   const hook = `import { useMutation } from "@tanstack/solid-query"; useMutation();`;
   expect(await problems(hook, {}, "src/lib/account.ts")).toEqual(["no-restricted-imports"]);
@@ -54,129 +56,89 @@ it("allows the provider at the root of the app", async () => {
   expect(await problems(code, {}, "src/App.tsx")).toEqual([]);
 });
 
+/** Code that uses these functions of the client. */
+const using = (names, code) => `import { ${names} } from "@qp/api-client"; ${code}`;
+
 it.each([
-  ["a memo", `createMemo(() => unwrap(api.GET("/x")));`],
-  ["a handler", `const save = () => api.POST("/x");`],
-  ["a read in a mutationFn", `useApiMutation({ mutationFn: () => api.GET("/x") });`],
-  ["a write in a queryFn", `useApiQuery(() => ({ queryFn: () => api.POST("/x") }));`],
+  ["a memo", using("listGroups", `createMemo(() => listGroups());`)],
+  ["a handler", using("createGroup", `const save = () => createGroup(body);`)],
+  ["a read in a mutationFn", using("getMe", `useApiMutation({ mutationFn: () => getMe() });`)],
   [
-    "a write whose address only begins like a preview",
-    `useApiQuery(() => ({ queryFn: () => api.POST("/x/preview/save") }));`,
+    "a write in a queryFn",
+    using("createGroup", `useApiQuery(() => ({ queryFn: () => createGroup(body) }));`),
   ],
-  ["a preview outside of any hook", `const seen = () => api.POST("/x/preview");`],
-  ["a write in onSuccess", `useApiMutation({ onSuccess: () => api.DELETE("/x") });`],
-  ["a method by its name", `api["PATCH"]("/x");`],
-  ["a method taken out", `const { PUT } = api;`],
-  ["a method passed on", `call(session.api.GET);`],
+  [
+    "a write in onSuccess",
+    using("deleteGroup", `useApiMutation({ onSuccess: () => deleteGroup(id) });`),
+  ],
+  ["a function under another name", using("updateMe as change", `change(body);`)],
+  ["a function passed on", using("listUsers", `call(listUsers);`)],
+  ["a function kept", using("listUsers", `const read = listUsers;`)],
+  ["a function in an object", using("listUsers", `const reads = { listUsers };`)],
+  ["the client on demand", `import("@qp/api-client");`],
+  ["the client passed on", `export { listGroups } from "@qp/api-client";`],
 ])("rejects a request in %s", async (_, code) => {
   expect(await problems(code)).toEqual(["qp/api-calls"]);
 });
 
+it.each([
+  ["taken", `import * as api from "@qp/api-client"; api.listGroups();`],
+  ["passed on", `export * from "@qp/api-client";`],
+])("rejects the client as a whole: %s", async (_, code) => {
+  // Its session is in there too.
+  expect(await problems(code)).toEqual(["no-restricted-imports", "qp/api-calls"]);
+});
+
 it("allows requests inside the hooks", async () => {
-  const code = `
-    useApiQuery(() => ({ queryFn: async ({ signal }) => (await unwrap(api.GET("/x", { signal }))).a }));
-    useApiInfiniteQuery(() => ({ queryFn({ cursor }) { return unwrap(api.GET("/x")); } }));
-    useApiQuery(() => ({ queryFn: ({ signal }) => unwrap(api.POST("/x/preview", { body: {}, signal })) }));
-    useApiQuery(() => ({ queryFn: () => unwrap(api.POST("/x/{id}/verify", { body: {} })) }));
-    useApiMutation({ mutationFn: async (ids) => { for (const id of ids) await api.DELETE("/x"); } });`;
+  const code = using(
+    "createGroup, deleteGroup, getMe, listGroups, listUsers, ApiError, type User",
+    `
+    useApiQuery(() => ({ queryFn: async ({ signal }) => (await listGroups({}, { signal })).items }));
+    useApiInfiniteQuery(() => ({ queryFn({ pageParam }) { return listUsers({ cursor: pageParam }); } }));
+    useApiQuery(() => ({ queryFn: () => getMe() }));
+    useApiMutation({ mutationFn: createGroup });
+    useApiMutation({ "mutationFn": async (ids) => { for (const id of ids) await deleteGroup(id); } });
+    const isGone = (error) => error instanceof ApiError && error.status === 404;
+    type Groups = Awaited<ReturnType<typeof listGroups>>;
+    let user: User | Groups | undefined; void [isGone, user];`,
+  );
   expect(await problems(code)).toEqual([]);
 });
 
+it("a function of the same name that is not the client's is no request", async () => {
+  expect(await problems(`import { listGroups } from "~/lib/groups"; listGroups();`)).toEqual([]);
+  const inner = using("listGroups", `const f = (listGroups) => listGroups(); f(() => 1);`);
+  expect(await problems(inner)).toEqual([]);
+});
+
+it("allows types of the client to be passed on", async () => {
+  expect(await problems(`export type { User } from "@qp/api-client";`)).toEqual([]);
+});
+
 it("allows a question that has a body in a read", async () => {
-  const ask = (path, how = "POST") =>
-    problems(`useApiQuery(() => ({ queryFn: () => unwrap(api.${how}(${path}, { body })) }));`);
+  const description = new URL("./testing-openapi.json", import.meta.url).href;
+  const ask = (name, hook = "useApiQuery(() => ({ queryFn: () => ask(body) }));") =>
+    problems(using(`${name} as ask`, hook), { "qp/api-calls": ["error", { description }] });
   const BAD = ["qp/api-calls"];
-  // At the same time: that is one run of oxlint, and not seven after each other.
+  // At the same time: that is one run of oxlint, and not eight after each other.
   expect(
     await Promise.all([
-      ask(`"/leave-requests/preview"`),
-      ...[`"/leave-requests"`, `"/preview/leave"`, `path`, `"/x-preview"`].map((path) => ask(path)),
-      ask(`"/leave-requests/preview"`, "PUT"),
-      problems(`api.POST("/leave-requests/preview", { body });`),
+      ask("previewPlaylist"),
+      ask("verifyFile"),
+      ask("previewPlaylist", "useApiMutation({ mutationFn: ask });"),
+      ...["savePreview", "createInPreview", "createPlaylistPreview", "replaceCheck"].map((name) =>
+        ask(name),
+      ),
+      ask("previewPlaylist", "const seen = () => ask(body);"),
     ]),
-  ).toEqual([[], BAD, BAD, BAD, BAD, BAD, BAD]);
-});
-
-const change = (header) =>
-  `useApiMutation({ mutationFn: (body, { ifMatch }) => api.PATCH("/x", { params: { header: { ${header} } } }) });`;
-
-it.each([
-  ["from the page", `"If-Match": person.data.revision`],
-  ["put in quotes by hand", "'If-Match': `\"${person.data.revision}\"`"],
-  ["in small letters", `"if-match": "3"`],
-])("rejects a revision %s", async (_, header) => {
-  expect(await problems(change(header))).toEqual(["qp/api-calls"]);
-});
-
-it("allows the revision that useApiMutation gives", async () => {
-  expect(await problems(change(`"If-Match": ifMatch`))).toEqual([]);
-  expect(
-    await problems(
-      `useApiMutation({ mutationFn: (b, save) => api.PATCH("/x", { params: { header: { "If-Match": save.ifMatch } } }) });`,
-    ),
-  ).toEqual([]);
-});
-
-/** A page that opens without a session, where the rule for those is off. */
-const unsigned = (fn) =>
-  problems(
-    `const { api, publicApi } = useSession(); useApiMutation({ withoutSession: true, mutationFn: ${fn} });`,
-    {
-      "qp/public-saves": "off",
-    },
-  );
-
-it.each([
-  ["of the page", `(body) => api.POST("/x", { body })`],
-  ["of the page, through the session", `(body) => session.api.POST("/x", { body })`],
-  ["of the page, taken apart", `(body) => { const { POST } = api; return POST("/x", { body }); }`],
-  ["it was not given, although that has no token", `(body) => publicApi.POST("/x", { body })`],
-  ["that is another function's", `(body) => [1].map((api) => api.POST("/x", { body }))`],
-])("rejects a save without a session through a client %s", async (_, fn) => {
-  expect(await unsigned(fn)).toEqual(["qp/api-calls"]);
-});
-
-it.each([
-  ["taken apart", `(body, { api }) => api.POST("/x", { body })`],
-  ["as a whole", `async (body, save) => { await save.api.POST("/x", { body }); }`],
-  ["under another name", `(body, { api: client }) => client.POST("/x", { body })`],
-])("allows the client that mutationFn is given: %s", async (_, fn) => {
-  expect(await unsigned(fn)).toEqual([]);
-});
-
-it("rejects a save without a session on a page that needs one", async () => {
-  expect(await problems(`useApiMutation({ withoutSession: true, mutationFn: f });`)).toEqual([
-    "qp/public-saves",
-  ]);
-});
-
-it.each([
-  ["set later", `options.withoutSession = true;`],
-  ["set by its name in quotes", `options["withoutSession"] = true;`],
-])("rejects it %s", async (_, code) => {
-  expect(await problems(code)).toEqual(["qp/public-saves"]);
-});
-
-it("allows asking whether it is one", async () => {
-  expect(await problems(`const isOpen = options.withoutSession ? a() : b();`)).toEqual([]);
-});
-
-it.each([
-  ["imported", `import { Accept } from "~/modules/core/invite/Accept";`, 1],
-  ["loaded", `const Accept = lazy(() => import("../core/invite"));`, 1],
-  ["passed on", `export { Accept } from "~/modules/core/invite/Accept";`, 1],
-  ["passed on whole", `export * from "~/modules/core/invite";`, 1],
-  ["another folder", `import { List } from "~/modules/core/invitees/List";`, 0],
-])("what belongs to a public page is not used elsewhere: %s", async (_, code, count) => {
-  const found = await problems(code, { "qp/public-saves": ["error", { only: ["core/invite"] }] });
-  expect(found).toEqual(Array(count).fill("qp/public-saves"));
+  ).toEqual([[], [], [], BAD, BAD, BAD, BAD, BAD]);
 });
 
 it.each([
   ["a form", `<form onSubmit={save}><p /></form>`],
   ["an input", `<input name="search" />`],
-  ["a select", `<select name="team" />`],
-  ["a textarea", `<textarea name="reason" />`],
+  ["a select", `<select name="language" />`],
+  ["a textarea", `<textarea name="note" />`],
 ])("rejects %s the browser refills", async (_, code) => {
   expect(await problems(code)).toEqual(["qp/no-bare-form"]);
 });
@@ -194,14 +156,14 @@ const screen = (record, more = "") =>
   `function Screen(props) { const params = useParams(); ${more} return <Form record={${record}} save={s} onSubmit={f}><p /></Form>; }`;
 
 it.each([
-  ["new, on a page of many records", screen(`newRecord("contract")`)],
+  ["new, on a page of many records", screen(`newRecord("reciter")`)],
   [
     "new, where the props name a record",
     `function Row(props) { const save = () => send(props.row.id); return <Form record={newRecord("x")} save={save} onSubmit={f}><p /></Form>; }`,
   ],
   [
     "new, for a reason",
-    `function A(props) { const save = () => send(props.leaveId); return <ReasonDialog record={newRecord("x")} save={save} onReason={() => done()} />; }`,
+    `function A(props) { const save = () => send(props.reciterId); return <ReasonDialog record={newRecord("x")} save={save} onReason={() => done()} />; }`,
   ],
   ["the address", screen(`params`)],
   ["made from the address", screen(`{ id: params.id }`)],
@@ -228,7 +190,7 @@ it.each([
 
 it.each([
   ["as it was loaded", screen(`person.data`)],
-  ["new, for a person", screen(`newRecord("contract", person.data?.id)`)],
+  ["new, for a person", screen(`newRecord("reciter", person.data?.id)`)],
   [
     "new, on a page of its own",
     `function Add() { return <Form record={newRecord("x")} save={s} onSubmit={f}><p /></Form>; }`,
@@ -255,13 +217,13 @@ it.each([
 });
 
 it.each([
-  ["another area", `import { x } from "../leave/x"; x;`],
-  ["another module", `import { x } from "~/modules/hrm-payroll/runs/x"; x;`],
-  ["another area on demand", `import("~/modules/hrm-attendance/leave/Page");`],
+  ["another area", `import { x } from "../reciters/x"; x;`],
+  ["another module", `import { x } from "~/modules/access/groups/x"; x;`],
+  ["another area on demand", `import("~/modules/catalog/reciters/Page");`],
   ["the list of modules", `import { modules } from "~/modules"; modules;`],
   ["the index of its module", `import { x } from ".."; x;`],
 ])("keeps an area from importing %s", async (_, code) => {
-  expect(await problems(code, {}, "src/modules/hrm-attendance/clock/Page.tsx")).toEqual([
+  expect(await problems(code, {}, "src/modules/catalog/surahs/Page.tsx")).toEqual([
     "qp/area-imports",
   ]);
 });
@@ -270,11 +232,11 @@ it("lets an area import its own folder and what the app shares", async () => {
   const code = `
     import a from "./messages.en"; import b from "../messages.en";
     import c from "~/lib/account"; import d from "~/components/Page"; import e from "@qp/ui";
-    import f from "~/modules/hrm-attendance/clock/x"; import("./Late");
+    import f from "~/modules/catalog/surahs/x"; import("./Late");
     [a, b, c, d, e, f];`;
-  expect(await problems(code, {}, "src/modules/hrm-attendance/clock/parts/Page.tsx")).toEqual([]);
+  expect(await problems(code, {}, "src/modules/catalog/surahs/parts/Page.tsx")).toEqual([]);
   expect(
-    await problems(`import x from "./clock/area"; x;`, {}, "src/modules/hrm-attendance/index.tsx"),
+    await problems(`import x from "./surahs/area"; x;`, {}, "src/modules/catalog/index.tsx"),
   ).toEqual([]);
 });
 
@@ -286,4 +248,12 @@ it.each([
 ])("reports %s that nobody uses, also when its name begins with _", async (_, code) => {
   const config = `{ extends: [shared] }`;
   expect(await lint(code, { config, file: "src/x.ts" })).toEqual(["no-unused-vars"]);
+});
+
+it("every screen turns with the direction of the page", async () => {
+  expect(await problems(`<p class="ml-4 text-start" />`)).toEqual(["qp/logical-sides"]);
+});
+
+it("no screen has a look of its own", async () => {
+  expect(await problems(`<p class="text-[13px] text-small" />`)).toEqual(["qp/own-look"]);
 });

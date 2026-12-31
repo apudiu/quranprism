@@ -12,14 +12,14 @@ export interface ConfirmProps {
   /** What happens then, and whether it can be undone. */
   text: string;
   /**
-   * The verb of the button that led here: "Lock pay run". undefined where nothing
+   * The verb of the button that led here: "Publish Surah". undefined where nothing
    * can be done now: there is only the button to go back.
    */
   action: string | undefined;
   /** Takes something away. */
   danger?: boolean;
   /**
-   * What the person has to type first, such as the month or an employee's code.
+   * What the person has to type first, such as the name of the group.
    * Only for what cannot be undone.
    */
   typed?: string;

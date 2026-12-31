@@ -1,3 +1,4 @@
+import { I18nProvider } from "@kobalte/core/i18n";
 import type { JSX } from "@solidjs/web";
 import {
   Show,
@@ -11,6 +12,7 @@ import {
 
 import type { UiText } from "./text";
 import type { AppTheme, Theme } from "./theme";
+import { watchVerseFont } from "./verse-font";
 
 /** What the shared parts need to know of the app they are in. */
 export interface UiSettings {
@@ -24,9 +26,9 @@ export interface UiSettings {
   errorText: (error: unknown, codes?: Record<string, string>) => string;
   /** Whether trying again can help. Without it, it always might. */
   canRetry?: (error: unknown) => boolean;
-  /** For the names of months. Money is grouped by its currency, not by this. */
+  /** For the names of months, and how numbers are written. */
   locale?: string;
-  /** The company's time zone. Until it is known, a time is not shown. */
+  /** The time zone of times on the page. Until it is known, a time is not shown. */
   zone?: string;
   /**
    * Calls `ask` instead of leaving, when the person goes to another page of the
@@ -66,7 +68,7 @@ function PartFailed(props: { onClose: () => void }): JSX.Element {
       role="alert"
       // In reach although a dialog is open.
       data-kb-top-layer=""
-      class="pointer-events-auto fixed inset-x-4 top-4 z-60 mx-auto flex max-w-120 flex-wrap items-center gap-x-2 rounded-control border border-danger bg-raised py-1 pr-1 pl-4 text-ink shadow-popup"
+      class="pointer-events-auto fixed inset-x-4 top-4 z-60 mx-auto flex max-w-120 flex-wrap items-center gap-x-2 rounded-control border border-danger bg-raised py-1 pe-1 ps-4 text-ink shadow-popup"
     >
       <p class="grow py-1.5">{text.partFailed}</p>
       <button type="button" class={[button, "text-brand"]} onClick={() => location.reload()}>
@@ -83,15 +85,20 @@ function PartFailed(props: { onClose: () => void }): JSX.Element {
 export function UiProvider(props: UiSettings & { children: JSX.Element }): JSX.Element {
   const [browserZone, setBrowserZone] = createSignal<string>();
   onSettled(() => {
+    watchVerseFont();
     setBrowserZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);
     // Safari on an iPhone shows :active only on a page that listens to touches.
     document.addEventListener("touchstart", () => {}, { passive: true });
   });
   const [hasFailed, partFailed] = createSignal(false);
+  // oxlint-disable-next-line solid/reactivity -- an app has one theme, from its start on
   const [theme, chooseTheme] = props.appTheme.start();
+  // The parts take the words once, and still speak the new language after a change.
+  const text = merge(() => props.text);
   const value = merge(props, {
+    text,
     get locale() {
-      // Day first, as both launch markets write a date.
+      // Day first, as most of the world writes a date.
       return props.locale ?? "en-GB";
     },
     browserZone,
@@ -101,10 +108,13 @@ export function UiProvider(props: UiSettings & { children: JSX.Element }): JSX.E
   });
   return (
     <UiContext value={value}>
-      {props.children}
-      <Show when={hasFailed()}>
-        <PartFailed onClose={() => partFailed(false)} />
-      </Show>
+      {/* Kobalte would take the direction of its popups and keys from the language of the browser. */}
+      <I18nProvider locale={value.locale}>
+        {props.children}
+        <Show when={hasFailed()}>
+          <PartFailed onClose={() => partFailed(false)} />
+        </Show>
+      </I18nProvider>
     </UiContext>
   );
 }

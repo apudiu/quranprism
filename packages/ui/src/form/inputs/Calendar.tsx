@@ -12,14 +12,13 @@ import {
   weeksOf,
 } from "../../calendar/days";
 import { dayForKey } from "../../calendar/keys";
-import { fullDay, monthName, monthNames, weekdayName } from "../../calendar/names";
+import { fullDay, monthName, monthNames, weekdayHead, weekdayName } from "../../calendar/names";
 import { Stepper } from "../../calendar/Stepper";
 import { Button } from "../../foundation/Button";
+import { localDigits } from "../../foundation/digits";
+import { ChevronDown } from "../../icons";
 import { useUi } from "../../provider";
 import { useInputs } from "./settings";
-
-/** What a day is to the person it is chosen for. The label is read out with it. */
-export type DayTone = (day: string) => { tone: "holiday" | "off"; label: string } | undefined;
 
 export interface CalendarProps {
   /** The day that is chosen, or the first and the last. */
@@ -29,12 +28,22 @@ export interface CalendarProps {
   start: string;
   min?: string;
   max?: string;
-  dayTone?: DayTone;
   onPick: (day: string) => void;
 }
 
+/** Without the look of the browser: Safari on an iPhone makes a grey box of it. */
 const HEAD =
-  "min-h-11 min-w-0 cursor-pointer rounded-control bg-transparent px-1 font-semibold hover:bg-sunken md:min-h-9";
+  "min-h-11 min-w-0 cursor-pointer appearance-none rounded-control bg-transparent ps-1.5 pe-5 font-semibold hover:bg-sunken md:min-h-9";
+
+/** A list of the browser, with our arrow at its end. */
+function Head(props: { children: JSX.Element }): JSX.Element {
+  return (
+    <span class="relative flex min-w-0">
+      {props.children}
+      <ChevronDown class="pointer-events-none absolute inset-y-0 end-0.5 my-auto size-4 text-ink-2" />
+    </span>
+  );
+}
 
 /**
  * One month to choose a day from, in the box beside a date. Not Kobalte's: that
@@ -88,11 +97,7 @@ export function Calendar(props: CalendarProps): JSX.Element {
   const isBetween = (day: string): boolean =>
     !!props.from && !!props.to && day > props.from && day < props.to;
   const nameOf = (day: string): string =>
-    [
-      fullDay(day, ui.locale),
-      day === inputs.today ? inputs.text.today : undefined,
-      props.dayTone?.(day)?.label,
-    ]
+    [fullDay(day, ui.locale), day === inputs.today ? inputs.text.today : undefined]
       .filter(Boolean)
       .join(", ");
 
@@ -117,42 +122,46 @@ export function Calendar(props: CalendarProps): JSX.Element {
       >
         {/* The browser's own lists: a birth date is 400 months back. */}
         <span class="flex min-w-0 justify-center">
-          <select
-            autocomplete="off"
-            aria-label={inputs.text.month}
-            class={HEAD}
-            onChange={(e) => goToMonth(e.currentTarget.value)}
-          >
-            <For each={monthNames(ui.locale, "long")}>
-              {(name, i) => {
-                const value = (): string =>
-                  `${month().slice(0, 4)}-${String(i() + 1).padStart(2, "0")}`;
-                return (
-                  <option
-                    value={value()}
-                    selected={value() === month()}
-                    disabled={!isMonthAllowed(value())}
-                  >
-                    {name}
+          <Head>
+            <select
+              autocomplete="off"
+              aria-label={inputs.text.month}
+              class={HEAD}
+              onChange={(e) => goToMonth(e.currentTarget.value)}
+            >
+              <For each={monthNames(ui.locale, "long")}>
+                {(name, i) => {
+                  const value = (): string =>
+                    `${month().slice(0, 4)}-${String(i() + 1).padStart(2, "0")}`;
+                  return (
+                    <option
+                      value={value()}
+                      selected={value() === month()}
+                      disabled={!isMonthAllowed(value())}
+                    >
+                      {name}
+                    </option>
+                  );
+                }}
+              </For>
+            </select>
+          </Head>
+          <Head>
+            <select
+              autocomplete="off"
+              aria-label={inputs.text.year}
+              class={[HEAD, "figures"]}
+              onChange={(e) => goToMonth(`${e.currentTarget.value}${month().slice(4)}`)}
+            >
+              <For each={years()}>
+                {(value) => (
+                  <option value={String(value)} selected={value === year()}>
+                    {localDigits(String(value), ui.locale)}
                   </option>
-                );
-              }}
-            </For>
-          </select>
-          <select
-            autocomplete="off"
-            aria-label={inputs.text.year}
-            class={[HEAD, "figures"]}
-            onChange={(e) => goToMonth(`${e.currentTarget.value}${month().slice(4)}`)}
-          >
-            <For each={years()}>
-              {(value) => (
-                <option value={String(value)} selected={value === year()}>
-                  {value}
-                </option>
-              )}
-            </For>
-          </select>
+                )}
+              </For>
+            </select>
+          </Head>
         </span>
       </Stepper>
       <div
@@ -183,7 +192,7 @@ export function Calendar(props: CalendarProps): JSX.Element {
                 aria-label={weekdayName(day, ui.locale, "long")}
                 class="py-1 text-center text-micro text-ink-3"
               >
-                {weekdayName(day, ui.locale, "short")}
+                {weekdayHead(day, ui.locale)}
               </span>
             )}
           </For>
@@ -212,19 +221,12 @@ export function Calendar(props: CalendarProps): JSX.Element {
                               ? "cursor-pointer hover:bg-sunken"
                               : "text-ink-3 line-through opacity-60",
                         {
-                          hatched: props.dayTone?.(day)?.tone === "off" && !isEnd(day),
                           "font-semibold underline decoration-2 underline-offset-4":
                             day === inputs.today,
                         },
                       ]}
                     >
-                      {dateOf(day)}
-                      <Show when={props.dayTone?.(day)?.tone === "holiday"}>
-                        <span
-                          aria-hidden="true"
-                          class="absolute bottom-1 size-1.5 rounded-full bg-current"
-                        />
-                      </Show>
+                      {localDigits(String(dateOf(day)), ui.locale)}
                     </div>
                   </Show>
                 )}

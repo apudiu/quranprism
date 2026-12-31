@@ -21,8 +21,8 @@ export interface BulkItem {
   /** The key of its row. */
   id: string;
   /**
-   * Who or what it was about. Two people can have one name, so with the code where
-   * the reader may see it: "Rina Akter, E-0042".
+   * Who or what it was about. Two people can have one name, so with what tells them
+   * apart: "Rina Akter, rina@example.com".
    */
   label: string;
   /**
@@ -194,7 +194,7 @@ function Result(props: {
           onClick={() => props.onClose()}
         />
       </div>
-      <div class="md:pl-8">
+      <div class="md:ps-8">
         <List items={open()} label={words.bulk(props.counts)} />
         <Show when={canRetry()}>
           <Button
@@ -225,8 +225,8 @@ function List(props: { items: BulkItem[]; label: string }): JSX.Element {
         <For each={props.items} keyed={(item) => item.id}>
           {(item) => (
             <li class="border-t border-line py-2 [overflow-wrap:anywhere] md:grid md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:gap-4">
-              <span dir="auto" class="block font-semibold">
-                {item().label}
+              <span class="block font-semibold">
+                <bdi>{item().label}</bdi>
               </span>
               <span class="block text-ink-2">{item().text}</span>
             </li>

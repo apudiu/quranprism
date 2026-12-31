@@ -24,13 +24,13 @@ export function RowText(props: { choice: Choice; find?: string }): JSX.Element {
         <Avatar name={props.choice.label} />
       </Show>
       <span class="min-w-0 grow">
-        <span dir="auto" class="block [overflow-wrap:anywhere]">
+        <bdi class="[overflow-wrap:anywhere]">
           <Show when={at() >= 0} fallback={props.choice.label}>
             {props.choice.label.slice(0, at())}
             <b class="font-semibold">{props.choice.label.slice(at(), end())}</b>
             {props.choice.label.slice(end())}
           </Show>
-        </span>
+        </bdi>
         <Show when={props.choice.detail}>
           <span class="block text-small [overflow-wrap:anywhere] text-ink-2">
             {props.choice.detail}
