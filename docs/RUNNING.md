@@ -64,6 +64,9 @@ Two images. Both take their settings from the environment.
   the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
   the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
 
+  The web app reads these when it starts, and does not start without the first two: `APP_BASE_URL`, `API_ORIGIN` (the API as this server finds it, inside the cluster), `COUNTRY_HEADER` (the
+  same as the API's) and `MEDIA_ORIGINS` (the bucket and the hosts of approved Sources, or their sound does not play). `GET /hc` answers 200. The CDN keeps its pages for a minute (`CDN-Cache-Control`).
+
 What has to be right in front of them:
 
 - **https everywhere.** Outside `APP_ENV=development` the refresh cookie is sent over https only.
