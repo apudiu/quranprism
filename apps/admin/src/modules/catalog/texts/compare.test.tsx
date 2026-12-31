@@ -290,6 +290,8 @@ describe("a newer text beside an older one (ADM-18)", () => {
     asked = [];
     changes = [
       change({
+        // What the API sends where neither text has notes, against its own description.
+        notes: null as unknown as [],
         words: [
           { op: "same", text: "Balo " },
           { op: "removed", text: "zumi" },

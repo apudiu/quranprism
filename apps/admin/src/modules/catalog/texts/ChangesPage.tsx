@@ -88,7 +88,7 @@ export default function ChangesPage() {
         const found = await compareTextVersions(id, { before: before ?? "" }, { signal });
         return {
           ...found,
-          surahs: found.surahs.map((one) => ({ ...one, id: String(one.surah) })),
+          surahs: (found.surahs ?? []).map((one) => ({ ...one, id: String(one.surah) })),
         };
       },
       enabled: before !== undefined,
@@ -118,6 +118,9 @@ export default function ChangesPage() {
           ...page,
           items: (page.items ?? []).map((one) => ({
             ...one,
+            // The API sends null for a list with nothing in it, and its description does not say so.
+            words: one.words ?? [],
+            notes: one.notes ?? [],
             id: ayahText(one.surah, one.ayah_from, one.ayah_to),
           })),
         };

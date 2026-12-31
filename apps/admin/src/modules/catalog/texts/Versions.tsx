@@ -1,6 +1,6 @@
 import type { TextVersionView } from "@qp/api-client";
 import { createTranslator } from "@qp/ui";
-import { Section } from "@qp/ui/foundation";
+import { DateText, Section } from "@qp/ui/foundation";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createMemo } from "solid-js";
 
@@ -32,7 +32,15 @@ export function Versions(props: { version: TextVersionView }): JSX.Element {
               <li>
                 <AppLink href={`/texts/${props.version.id}/changes?before=${one.id}`}>
                   {w("changesFrom", { version: one.version })}
-                </AppLink>
+                </AppLink>{" "}
+                {/* Two can have the same number. */}
+                <Show when={one.released_at}>
+                  {(day) => (
+                    <span class="text-small text-ink-2">
+                      <DateText value={day()} zone="UTC" />
+                    </span>
+                  )}
+                </Show>
               </li>
             )}
           </For>
