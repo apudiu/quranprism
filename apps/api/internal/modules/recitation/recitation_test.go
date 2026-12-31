@@ -233,12 +233,14 @@ func TestUnpackingTakesNoMoreThanAnnounced(t *testing.T) {
 		t.Error(err)
 	}
 	for name, f := range map[string]*zip.File{
-		"less announced": raw(size-1, sum, zip.Store), "more announced": raw(size+1, sum, zip.Store),
-		"another checksum": raw(size, sum+1, zip.Store), "not packed as it says": raw(size, sum, zip.Deflate),
+		"less announced":   raw(size-1, sum, zip.Store),
+		"more announced":   raw(size+1, sum, zip.Store),
+		"another checksum": raw(size, sum+1, zip.Store),
+		"not packed so":    raw(size, sum, zip.Deflate),
 	} {
 		if f, err := unpack(f); err == nil {
 			t.Errorf("%s: %d bytes were taken", name, f.Size)
-		} else if why, ours := whatIsWrong(err); why == "" || ours != nil {
+		} else if why, ours := whatIsWrong(err); why != "it is damaged: make the zip again" || ours != nil {
 			t.Errorf("%s: %q, %v", name, why, ours)
 		}
 	}

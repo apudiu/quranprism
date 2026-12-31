@@ -202,7 +202,8 @@ func plainEntry(f *zip.File, limit int64) string {
 	return ""
 }
 
-// unpack brings one file to the disk, and takes no byte more than it announced.
+// unpack brings one file to the disk, and takes no byte more than it announced: the package
+// zip reads no further.
 func unpack(f *zip.File) (*storage.File, error) {
 	r, err := f.Open()
 	if err != nil {
@@ -261,9 +262,6 @@ func whatIsWrong(err error) (string, error) {
 	}
 	if _, ok := errors.AsType[flate.CorruptInputError](err); ok || errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrFormat) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return "it is damaged: make the zip again", nil
-	}
-	if errors.Is(err, storage.ErrTooLarge) {
-		return "there is more in it than it says", nil
 	}
 	return "", err
 }

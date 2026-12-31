@@ -286,6 +286,30 @@ func TestUploadsWhateverHappens(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 
+	// From before its file is stored until it is written down, an upload holds the Source: a purge
+	// could otherwise look for files before this one is there.
+	s.a.Exec(`CREATE FUNCTION linger() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`)
+	s.a.Exec(`CREATE TRIGGER linger BEFORE UPDATE ON audio_uploads FOR EACH ROW WHEN (NEW.state = 'waiting') EXECUTE FUNCTION linger()`)
+	arrives := make(chan int)
+	go func() {
+		one := s.a.Browser()
+		one.ActAs(s.Browser)
+		status, _ := one.DoUpload(at, tone(t, 6))
+		arrives <- status
+	}()
+	eventually(t, "its file is stored", func() bool {
+		_, err := s.a.Files.Head(t.Context(), storage.Private, "audio/"+voice+"/"+shaOf(tone(t, 6))+".mp3")
+		return err == nil
+	})
+	if _, err := s.a.Pool.Exec(t.Context(), `SELECT FROM sources WHERE id = $1 FOR UPDATE NOWAIT`, s.source); err == nil {
+		t.Error("a file is stored while nothing holds the Source")
+	}
+	if status := <-arrives; status != 202 {
+		t.Errorf("%d", status)
+	}
+	s.a.Exec(`DROP TRIGGER linger ON audio_uploads`)
+	s.a.Exec(`DROP FUNCTION linger()`)
+
 	// Somebody changes the Reciter between the two steps of an upload: it says so, and leaves nothing.
 	s.a.Exec(`CREATE FUNCTION overtake() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 		UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing'; RETURN NULL; END $$`)
@@ -353,7 +377,14 @@ func TestTidyingUpAudio(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 
-	refusedNow := s.ended(s.Upload(202, at(2), silent)["batch_id"].(string), "refused")[0]["id"]
+	refuse := func(file []byte) any {
+		t.Helper()
+		return s.ended(s.Upload(202, at(2), file)["batch_id"].(string), "refused")[0]["id"]
+	}
+	refusedNow := refuse(silent)
+	// Refused today, and one of them for the second time.
+	lately, twice := mediatest.Tone{DB: -99, MS: 1500, Args: untagged}.Bytes(t), mediatest.Tone{DB: -99, MS: 1200, Args: untagged}.Bytes(t)
+	today, before, after := refuse(lately), refuse(twice), refuse(twice)
 	s.a.StopWorker()
 	lost := s.Upload(202, at(1), tone(t, 2))["batch_id"].(string)
 	s.a.Exec(`DELETE FROM river_job WHERE kind = 'audio_measure'`)
@@ -406,10 +437,13 @@ func TestTidyingUpAudio(t *testing.T) {
 	if state(abandoned) != "discarded" || state(again) != "discarded" || state(young) != "storing" || !there(tone(t, 4)) {
 		t.Errorf("%s, %s, %s", state(abandoned), state(again), state(young))
 	}
-	older("finished_at", 25, abandoned, again, refusedNow)
+	older("finished_at", 25, abandoned, again, refusedNow, before)
 	tidy()
 	if state(abandoned) != "discarded, let go" || state(again) != "discarded, let go" || state(refusedNow) != "refused, let go" {
 		t.Errorf("%s, %s, %s", state(abandoned), state(again), state(refusedNow))
+	}
+	if state(today) != "refused" || state(before) != "refused, let go" || state(after) != "refused" || !there(lately) || !there(twice) {
+		t.Errorf("what was refused today: %s, %s, %s", state(today), state(before), state(after))
 	}
 	if there(tone(t, 4)) || there(silent) {
 		t.Error("files that nothing needs are still there")

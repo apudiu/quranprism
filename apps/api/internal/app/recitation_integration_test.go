@@ -490,7 +490,7 @@ func TestReciters(t *testing.T) {
 	}
 	for why, sql := range map[string]string{
 		"another slug":    `UPDATE reciters SET slug = 'x' WHERE id = $1`,
-		"another Edition": `UPDATE reciters SET edition_id = NULL, reads_added = NULL, reads_notes = NULL, reads_bismillah = NULL, style = 'murattal', riwayah = 'hafs', read_by_a_man = TRUE WHERE id = $1`,
+		"another Edition": `UPDATE reciters SET edition_id = '` + newEdition(s.Browser, s.source, "another") + `' WHERE id = $1`,
 		"another kind":    `UPDATE reciters SET kind = 'streamed' WHERE id = $1`,
 		"another Source":  `UPDATE reciters SET source_id = gen_random_uuid() WHERE id = $1`,
 	} {
@@ -779,7 +779,9 @@ func TestWhichTextWasRead(t *testing.T) {
 	// From the first Surah that was published on, nothing of this changes any more.
 	s.a.Exec(`UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, voice)
 	s.Refused(409, "reading_is_fixed", "PATCH", path, fields{"reads_added": false, "discards": 1})
-	s.fails("a way of reading that is fixed", `UPDATE reciters SET reads_added = FALSE WHERE id = $1`, voice)
+	unused := s.reciter("without-files", nil)
+	s.a.Exec(`UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, unused)
+	s.fails("a way of reading that is fixed", `UPDATE reciters SET reads_added = TRUE WHERE id = $1`, unused)
 	s.fails("a fixed way of reading is open again", `UPDATE reciters SET reading_fixed_at = NULL WHERE id = $1`, voice)
 
 	// A text that was changed behind our back is not recorded.
@@ -787,7 +789,9 @@ func TestWhichTextWasRead(t *testing.T) {
 	if status := s.Upload(409, audioAt(voice, 103, 2, 2, stated(v1)), file); status["code"] != "text_damaged" {
 		t.Errorf("%v", status)
 	}
-	// And one that was refused is none.
+	// One whose check was not passed is none, whatever stands in it, and neither is one that was refused.
+	withoutTriggers(t, s.a, `UPDATE text_versions SET state = 'building', passed_at = NULL WHERE id = $1`, v3)
+	s.refuses(422, "text_missing", audioAt(voice, 112, 1, 1, stated(v3)), file)
 	change(s.Browser, 200, v1, "refuse", fields{"reason": "Another edition."})
 	s.refuses(422, "text_missing", audioAt(voice, 112, 1, 1, stated(v1)), file)
 }
