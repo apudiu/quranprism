@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/fx"
@@ -23,12 +24,14 @@ type hearer struct {
 	name  string
 	mu    sync.Mutex
 	fails bool
+	takes time.Duration
 	heard []recitation.OfferEnding
 }
 
 func (h *hearer) OfferListener() string { return h.name }
 
 func (h *hearer) OffersEnded(ctx context.Context, tx db.Tx, ended []recitation.OfferEnding) error {
+	time.Sleep(h.takes)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for range ended {
@@ -139,6 +142,7 @@ func TestWhatStopsBeingOfferedIsToldOnce(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	withoutTriggers(t, a, `UPDATE reciters SET state = 'disabled' WHERE id = ANY ($1)`, []uuid.UUID{voices["commissioned"].id, voices["streamed"].id, voices["translation"].id})
+	late.takes = time.Second // the others come while it still writes
 	var group sync.WaitGroup
 	for range 6 {
 		group.Go(func() {
