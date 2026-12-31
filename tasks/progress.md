@@ -3,7 +3,7 @@
 Live index of all work in this repo — single source of truth for "where are we / what's next".
 Rules + lifecycle: `tasks/README.md`. Keep terse. No historical log: shipped work folds into Project State and its per-task file is deleted.
 
-_Last updated: 2026-12-31 · apu@laptop_
+_Last updated: 2027-01-01 · apu@laptop_
 
 ## Project State
 
@@ -22,9 +22,10 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Import of the texts** (`b03005f`): files of publishers taken without changing a letter, questions for everything uncertain, a person compares each Surah, publishing, comparing versions, a nightly check.
 - **Pages of an account** (`b110d93`): sign-up, sign-in, links from mails, settings, in five languages.
 - **Sound in the browser** (`7dc2153`): recorded and measured in Chrome and WebKit, lock screen, one tab at a time, a guide for the test on an iPhone.
-- **Reciters and their files** (`91f5cf1`): module `recitation`, one file or a zip of a whole Surah, measured by the worker, which text was read and how we know, voices confirmed, listening checks. Nothing is published yet (C5b). After an update: `make migrate`.
+- **Reciters and their files** (`91f5cf1`): module `recitation`, one file or a zip of a whole Surah, measured by the worker, which text was read and how we know, voices confirmed, listening checks. After an update: `make migrate`.
 - **Admin pages of the texts** (`753030f`): import, every question with its place marked, comparing Surahs, publishing and withdrawing, two versions side by side.
 - **Copy of one's data and deletion of an account** (`3652782`): module `privacy`, a zip to fetch while signed in, 30 days to change one's mind, one daily job that erases and cleans, `qp user:export` and `user:erase` for staff. The pages come with W3b. After an update: `make migrate`.
+- **What may be heard** (`a194148`): one rule in SQL (`offered_recitation`, `blocked_in`), audio check with findings, publishing and withdrawing a Surah, a look every 2 minutes for what ended, `qp check:catalog` every night. Nobody can listen yet: C7 and W2. After an update: `make migrate`.
 
 ## Active Tasks
 
