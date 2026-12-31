@@ -82,6 +82,18 @@ func TestAFileGoesInAndComesOut(t *testing.T) {
 	}
 }
 
+// The store compares what arrives with what we meant to send, and keeps nothing else.
+func TestDamagedOnTheWay(t *testing.T) {
+	s, key, f := storagetest.Open(t, storage.Requests), newKey(), received(t, "hello")
+	f.Damage()
+	if err := s.Put(t.Context(), storage.Private, key, f, mp3); err == nil || errors.Is(err, storage.ErrExists) {
+		t.Errorf("stored: %v", err)
+	}
+	if _, err := s.Head(t.Context(), storage.Private, key); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("it is there: %v", err)
+	}
+}
+
 func TestWhatIsNotThere(t *testing.T) {
 	s, ctx := storagetest.Open(t, storage.Jobs), t.Context()
 	key := newKey()
@@ -220,6 +232,23 @@ func TestPublicFilesByRange(t *testing.T) {
 		}
 		if want.status != 416 && (res.Header.Get("Content-Type") != "audio/mpeg" || res.Header.Get("Cache-Control") != mp3.CacheControl || res.Header.Get("Accept-Ranges") != "bytes") {
 			t.Errorf("%q: %v", ask, res.Header)
+		}
+	}
+	// Read, and nothing else.
+	for method, want := range map[string]bool{"GET": true, "HEAD": true, "PUT": false, "DELETE": false, "POST": false} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, at, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "https://a.test")
+		req.Header.Set("Access-Control-Request-Method", method)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if got := res.StatusCode < 300 && strings.Contains(res.Header.Get("Access-Control-Allow-Methods"), method); got != want {
+			t.Errorf("a page may %s: %v (%d, %v)", method, got, res.StatusCode, res.Header)
 		}
 	}
 	// Another file under the key of a public one does not replace it.

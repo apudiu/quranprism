@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	smithy "github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -69,14 +70,19 @@ func withoutNotFound(err error) error {
 	return err
 }
 
-// body says of a stream that broke off that the store is not reachable.
+// body says of a stream that broke off, or stands still, that the store is not reachable.
 type body struct {
 	io.ReadCloser
-	ctx context.Context
+	ctx    context.Context // of the caller
+	cancel context.CancelFunc
+	idle   time.Duration
 }
 
-func (b body) Read(p []byte) (int, error) {
+func (b *body) Read(p []byte) (int, error) {
+	// Only while somebody reads: how long the caller takes between two reads is its own affair.
+	still := time.AfterFunc(b.idle, b.cancel)
 	n, err := b.ReadCloser.Read(p)
+	still.Stop()
 	if err == nil || err == io.EOF {
 		return n, err
 	}
@@ -84,4 +90,9 @@ func (b body) Read(p []byte) (int, error) {
 		return n, ended
 	}
 	return n, errors.Join(ErrUnreachable, err)
+}
+
+func (b *body) Close() error {
+	defer b.cancel()
+	return b.ReadCloser.Close()
 }

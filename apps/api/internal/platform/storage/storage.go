@@ -67,7 +67,14 @@ type Store struct {
 	signer    *s3.PresignClient
 	buckets   [2]string
 	publicURL string
+	idle      time.Duration // the longest that nothing may arrive in the middle of a file
+	time      func(bytes int64) time.Duration
 }
+
+const (
+	firstAnswer = 30 * time.Second
+	mostIdle    = 30 * time.Second
+)
 
 // New only builds the client: no process waits for the store when it starts, and none
 // stops being ready without it. What needs it gets ErrUnreachable.
@@ -80,6 +87,10 @@ func New(cfg *config.Config, role Role) (*Store, error) {
 }
 
 func newStore(c config.S3Config, accessKey, secretKey string) (*Store, error) {
+	return build(c, accessKey, secretKey, firstAnswer)
+}
+
+func build(c config.S3Config, accessKey, secretKey string, answer time.Duration) (*Store, error) {
 	if accessKey == "" || secretKey == "" || c.PrivateBucket == "" || c.PublicBucket == "" || c.PublicURL == "" {
 		return nil, errors.New("storage: the buckets, S3_PUBLIC_URL and the keys of this process (S3_…) have to be set")
 	}
@@ -91,8 +102,9 @@ func newStore(c config.S3Config, accessKey, secretKey string) (*Store, error) {
 		BaseEndpoint: optional(c.Endpoint),
 		UsePathStyle: c.PathStyle,
 		Credentials:  credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
-		// The newer checksums are not the same everywhere. The signature covers the
-		// SHA-256 of the body all the same, so a server refuses one that is not whole.
+		// S3 and R2 do not know the same of the newer checksums, and over HTTPS the
+		// signature does not cover the body. So Put sends Content-MD5, which every store
+		// has to compare.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 		Retryer: retry.NewStandard(func(o *retry.StandardOptions) {
@@ -100,7 +112,7 @@ func newStore(c config.S3Config, accessKey, secretKey string) (*Store, error) {
 		}),
 		HTTPClient: awshttp.NewBuildableClient().
 			WithDialerOptions(func(d *net.Dialer) { d.Timeout = 3 * time.Second }).
-			WithTransportOptions(func(t *http.Transport) { t.ResponseHeaderTimeout = 30 * time.Second }),
+			WithTransportOptions(func(t *http.Transport) { t.ResponseHeaderTimeout = answer }),
 	})
 	// An address is signed together with its host, and a browser may know the store by
 	// another one than we do.
@@ -113,6 +125,7 @@ func newStore(c config.S3Config, accessKey, secretKey string) (*Store, error) {
 		client: client, signer: signer,
 		buckets:   [2]string{Private: c.PrivateBucket, Public: c.PublicBucket},
 		publicURL: strings.TrimRight(c.PublicURL, "/"),
+		idle:      mostIdle, time: timeFor,
 	}, nil
 }
 
@@ -136,12 +149,13 @@ func (s *Store) Put(ctx context.Context, b Bucket, key string, f *File, o PutOpt
 		return err
 	}
 	for range 3 {
-		limited, cancel := context.WithTimeout(ctx, timeFor(f.Size))
+		limited, cancel := context.WithTimeout(ctx, s.time(f.Size))
 		_, err := s.client.PutObject(limited, &s3.PutObjectInput{
 			Bucket: &s.buckets[b], Key: &key,
 			// A reader of its own: the client reads it again when it tries again.
 			Body: io.NewSectionReader(f.file, 0, f.Size), ContentLength: &f.Size,
 			ContentType: optional(o.ContentType), CacheControl: optional(o.CacheControl),
+			ContentMD5:  &f.md5,
 			Metadata:    map[string]string{shaKey: f.SHA256},
 			IfNoneMatch: aws.String("*"),
 		})
@@ -172,16 +186,19 @@ func same(there Object, sha string) error {
 	return nil
 }
 
-// Get streams a file, which the caller closes. The stream lasts as long as ctx allows.
+// Get streams a file, which the caller closes. The stream lasts as long as ctx allows, but
+// fails when nothing arrives for half a minute.
 func (s *Store) Get(ctx context.Context, b Bucket, key string) (io.ReadCloser, Object, error) {
 	if err := checkKey(key); err != nil {
 		return nil, Object{}, err
 	}
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.buckets[b], Key: &key})
+	reading, cancel := context.WithCancel(ctx)
+	out, err := s.client.GetObject(reading, &s3.GetObjectInput{Bucket: &s.buckets[b], Key: &key})
 	if err != nil {
+		cancel()
 		return nil, Object{}, s.failed(ctx, "get", key, err)
 	}
-	return body{out.Body, ctx}, object(key, out.ContentLength, out.LastModified, out.ContentType, out.Metadata), nil
+	return &body{out.Body, ctx, cancel, s.idle}, object(key, out.ContentLength, out.LastModified, out.ContentType, out.Metadata), nil
 }
 
 // Fetch brings a file to the disk of this machine, for programs that need one there. What
@@ -207,7 +224,7 @@ func (s *Store) Head(ctx context.Context, b Bucket, key string) (Object, error) 
 	if err := checkKey(key); err != nil {
 		return Object{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeFor(0))
+	ctx, cancel := context.WithTimeout(ctx, s.time(0))
 	defer cancel()
 	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.buckets[b], Key: &key})
 	if err == nil {
@@ -237,7 +254,7 @@ func (s *Store) Copy(ctx context.Context, from, to Bucket, key string) error {
 	case !errors.Is(err, ErrNotFound):
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeFor(src.Size))
+	ctx, cancel := context.WithTimeout(ctx, s.time(src.Size))
 	defer cancel()
 	_, err = s.client.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket: &s.buckets[to], Key: &key,
@@ -270,7 +287,7 @@ func (s *Store) List(ctx context.Context, b Bucket, prefix string) iter.Seq2[Obj
 }
 
 func (s *Store) page(ctx context.Context, pages *s3.ListObjectsV2Paginator) (*s3.ListObjectsV2Output, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeFor(0))
+	ctx, cancel := context.WithTimeout(ctx, s.time(0))
 	defer cancel()
 	return pages.NextPage(ctx)
 }
@@ -280,7 +297,7 @@ func (s *Store) Delete(ctx context.Context, b Bucket, key string) error {
 	if err := checkKey(key); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeFor(0))
+	ctx, cancel := context.WithTimeout(ctx, s.time(0))
 	defer cancel()
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.buckets[b], Key: &key})
 	if err = s.failed(ctx, "delete", key, err); errors.Is(err, ErrNotFound) {
