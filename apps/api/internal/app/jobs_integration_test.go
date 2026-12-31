@@ -268,3 +268,20 @@ func TestTheRealProcesses(t *testing.T) {
 		t.Error("the job was done, and nothing was checked")
 	}
 }
+
+// PRV-5: River keeps errors for days, so they name nobody.
+func TestTheErrorOfAJobNamesNobody(t *testing.T) {
+	a := apptest.Start(t)
+	worker(a, func(context.Context, *river.Job[testArgs]) error {
+		return errors.New("no file 5ef3ad5d-3a3a-492a-a901-adb8adc100a4 for amina@b.test")
+	})
+	var client *queue.Client
+	a.Process(fx.Populate(&client))
+	if _, err := client.Insert(t.Context(), testArgs{"fails"}, &river.InsertOpts{MaxAttempts: 1}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "it has failed", func() bool { return a.Count(`SELECT COUNT(*) FROM river_job WHERE state = 'discarded'`) == 1 })
+	if kept := a.Rows(`SELECT errors[1] ->> 'error' FROM river_job WHERE kind = 'test'`)[0][0]; kept != "no file (…) for (…)" {
+		t.Error(kept)
+	}
+}

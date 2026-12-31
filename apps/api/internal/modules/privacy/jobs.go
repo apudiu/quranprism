@@ -77,23 +77,27 @@ func (w *exportWorker) Work(ctx context.Context, job *river.Job[exportArgs]) (er
 // worker is for jobs that are one call.
 type worker[T river.JobArgs] struct {
 	river.WorkerDefaults[T]
-	do func(context.Context, T) error
+	do func(ctx context.Context, self int64, args T) error
 }
 
-func (w *worker[T]) Work(ctx context.Context, job *river.Job[T]) error { return w.do(ctx, job.Args) }
-func (w *worker[T]) Timeout(*river.Job[T]) time.Duration               { return long }
+func (w *worker[T]) Work(ctx context.Context, job *river.Job[T]) error {
+	return w.do(ctx, job.ID, job.Args)
+}
+func (w *worker[T]) Timeout(*river.Job[T]) time.Duration { return long }
 
 func newJobs(s *Service) queue.Jobs {
 	return queue.Jobs{
 		Register: func(workers *river.Workers) {
 			river.AddWorker(workers, &exportWorker{s: s})
 			river.AddWorker(workers, &mailWorker{s: s})
-			river.AddWorker(workers, &worker[removeArgs]{do: func(ctx context.Context, a removeArgs) error { return s.removeExport(ctx, a.ExportID) }})
-			river.AddWorker(workers, &worker[finishArgs]{do: func(ctx context.Context, a finishArgs) error { return s.finishErasure(ctx, a.ErasureID) }})
-			river.AddWorker(workers, &worker[eraseArgs]{do: func(ctx context.Context, _ eraseArgs) error {
+			river.AddWorker(workers, &worker[removeArgs]{do: func(ctx context.Context, _ int64, a removeArgs) error { return s.removeExport(ctx, a.ExportID) }})
+			river.AddWorker(workers, &worker[finishArgs]{do: func(ctx context.Context, self int64, a finishArgs) error {
+				return s.finishErasure(ctx, self, a.ErasureID)
+			}})
+			river.AddWorker(workers, &worker[eraseArgs]{do: func(ctx context.Context, _ int64, _ eraseArgs) error {
 				return errors.Join(s.eraseDue(ctx), s.restartErasures(ctx))
 			}})
-			river.AddWorker(workers, &worker[cleanArgs]{do: func(ctx context.Context, _ cleanArgs) error {
+			river.AddWorker(workers, &worker[cleanArgs]{do: func(ctx context.Context, _ int64, _ cleanArgs) error {
 				return errors.Join(s.tidyExports(ctx), s.deleteOld(ctx))
 			}})
 		},

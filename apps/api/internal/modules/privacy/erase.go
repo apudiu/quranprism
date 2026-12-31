@@ -110,7 +110,7 @@ func (s *Service) erase(ctx context.Context, id uuid.UUID, e erasing) (done bool
 				ids[i] = x.ID
 			}
 			// By the address only here, while nobody else can have it.
-			if _, err := queue.Forget(ctx, tx.Pgx, append(ids, id), account.Email); err != nil {
+			if _, err := queue.Forget(ctx, tx.Pgx, 0, append(ids, id), account.Email); err != nil {
 				return err
 			}
 			if err := s.all.Erase(ctx, tx, id); err != nil {
@@ -142,8 +142,9 @@ func (s *Service) erase(ctx context.Context, id uuid.UUID, e erasing) (done bool
 	return done, err
 }
 
-// finishErasure may run as often as it likes. Each step finds nothing the second time.
-func (s *Service) finishErasure(ctx context.Context, id uuid.UUID) error {
+// finishErasure may run as often as it likes. Each step finds nothing the second time. self is
+// the job that it runs in.
+func (s *Service) finishErasure(ctx context.Context, self int64, id uuid.UUID) error {
 	e, err := s.q.GetErasure(ctx, id)
 	if db.IsNoRows(err) {
 		return nil
@@ -154,7 +155,7 @@ func (s *Service) finishErasure(ctx context.Context, id uuid.UUID) error {
 	// First whoever could still write something: a copy that is just being made.
 	var left int
 	err = db.InTx(ctx, s.pool, func(tx db.Tx) (err error) {
-		left, err = queue.Forget(ctx, tx.Pgx, append(e.ExportIds, e.UserID), "")
+		left, err = queue.Forget(ctx, tx.Pgx, self, append(e.ExportIds, e.UserID), "")
 		return err
 	})
 	if err != nil {

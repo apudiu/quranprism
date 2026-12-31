@@ -9,6 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,6 +59,12 @@ func (p *home) at(fn func(step string)) { p.step.Store(&fn) }
 func startPlace(t *testing.T, options ...fx.Option) *home {
 	t.Helper()
 	storagetest.Env(t)
+	return startAt(t, os.Getenv("S3_ENDPOINT"), options...)
+}
+
+func startAt(t *testing.T, store string, options ...fx.Option) *home {
+	t.Helper()
+	t.Setenv("S3_ENDPOINT", store)
 	p := &home{t: t}
 	p.at(func(string) {})
 	p.App = startWithText(t, append(options, fx.Populate(&p.rdb, &p.svc),
@@ -742,6 +752,87 @@ func TestAnErasureThatWasNotFinished(t *testing.T) {
 		t.Error("the archive is still there")
 	}
 	p.Mail.Next(t, "amina@b.test")
+}
+
+// brokenStore is the store with a switch: while it is off, it answers every call with an error.
+func brokenStore(t *testing.T) (*home, *atomic.Bool) {
+	t.Helper()
+	storagetest.Env(t)
+	real, err := url.Parse(os.Getenv("S3_ENDPOINT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var off atomic.Bool
+	// With the Host as it came: it is part of the signature.
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = real.Scheme, real.Host, r.In.Host
+	}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if off.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return startAt(t, srv.URL), &off
+}
+
+// The store is away while somebody is erased, for one try or for many. Its error names the copy,
+// and must not keep the erasure from ending once the store is back.
+func TestTheStoreIsAwayWhileSomebodyIsErased(t *testing.T) {
+	p, off := brokenStore(t)
+	for i, tries := range []int{1, 5} {
+		address := fmt.Sprintf("amina%d@b.test", i)
+		b := p.SignUp(address, password)
+		id := myID(b)
+		p.copyOf(b)
+		p.Mail.Next(t, address)
+		export := p.Rows(`SELECT id::TEXT FROM data_exports`)[0][0]
+		b.Send(202, "POST", deletion, fields{"current_password": password})
+		p.Mail.Next(t, address)
+		p.later(31 * aDay)
+		off.Store(true)
+		if s := p.do("privacy.erase"); s != "completed" {
+			t.Fatal(s)
+		}
+		eventually(t, "the job has failed", func() bool {
+			return p.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'privacy.finish_erasure' AND COALESCE(array_length(errors, 1), 0) >= $1`, tries) == 1
+		})
+		if p.Count(`SELECT COUNT(*) FROM erasures`) != 1 || p.Count(`SELECT COUNT(*) FROM river_job WHERE errors::TEXT LIKE '%' || $1 || '%'`, export) != 0 {
+			t.Errorf("after %d failures: %v", tries, p.Rows(`SELECT kind || ' ' || state::TEXT || ' ' || COALESCE(array_to_string(errors, ' '), '') FROM river_job`))
+		}
+		off.Store(false)
+		p.erasuresDone()
+		if mail := p.Mail.Next(t, address); !strings.Contains(mail.Subject, "is deleted") {
+			t.Errorf("%q", mail.Subject)
+		}
+		if left := p.copies(export); len(left) != 0 {
+			t.Errorf("the archive is still there: %v", left)
+		}
+		for _, text := range []string{id, address, export} {
+			if where := p.everywhere(text); len(where) != 0 {
+				t.Errorf("%q still stands in %v", text, where)
+			}
+		}
+	}
+}
+
+// Whatever a job has failed with, it does not wait for itself. A panic is kept as it is.
+func TestAnErasureDoesNotWaitForItself(t *testing.T) {
+	p := startPlace(t)
+	b := p.SignUp("amina@b.test", password)
+	id := myID(b)
+	b.Send(202, "POST", deletion, fields{"current_password": password})
+	p.later(31 * aDay)
+	var once sync.Once
+	p.at(func(step string) {
+		if step == "jobs forgotten" {
+			once.Do(func() { panic("no luck with " + id) })
+		}
+	})
+	p.do("privacy.erase")
+	p.erasuresDone()
 }
 
 // The mailbox is gone. The address is not kept for ever because of that.

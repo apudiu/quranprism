@@ -164,7 +164,7 @@ func (a *App) StartWorker() {
 	var err error
 	a.worker, err = river.NewClient(riverpgxv5.New(a.Pool), &river.Config{
 		Queues: map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}, Workers: workers,
-		RetryPolicy: soon{}, TestOnly: true, Logger: slog.New(slog.DiscardHandler),
+		RetryPolicy: soon{}, Middleware: queue.Discreet(), TestOnly: true, Logger: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		a.t.Fatal(err)
