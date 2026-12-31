@@ -58,7 +58,8 @@ function line(text: string): void {
 }
 
 const nameOf = ({ surah, reading }: View): string | null =>
-  reading && `${reading.reciter.language}/${surah}/${reading.track.ayah_from}-${reading.track.ayah_to}`;
+  reading &&
+  `${reading.reciter.language}/${surah}/${reading.track.ayah_from}-${reading.track.ayah_to}`;
 
 const output = await createBrowserOutput();
 const shown: BenchPage["shown"] = [];

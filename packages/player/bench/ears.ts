@@ -29,6 +29,11 @@ export async function openEars(): Promise<Ears> {
   // Short, because the path of a socket may only have some hundred letters.
   const folder = await mkdtemp(join(tmpdir(), "qp-ears-"));
   await mkdir(join(folder, "pulse"));
+  // Or a new browser would begin as loud as the one before it had been set to.
+  await Bun.write(
+    join(folder, "wireplumber/wireplumber.conf.d/bench.conf"),
+    "wireplumber.settings = { node.stream.restore-props = false }",
+  );
   const env = {
     ...(process.env as Record<string, string>),
     XDG_RUNTIME_DIR: folder,
@@ -40,8 +45,16 @@ export async function openEars(): Promise<Ears> {
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent",
     DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent",
   };
-  const start = (...command: string[]) =>
-    Bun.spawn(command, { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  const running = new Set<Bun.Subprocess>();
+  function start(...command: string[]): Bun.Subprocess {
+    const one = Bun.spawn(command, { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    running.add(one);
+    void one.exited.then(() => running.delete(one));
+    return one;
+  }
+  // Nothing stays behind when a run is broken off.
+  const leave = (): void => running.forEach((one) => one.kill());
+  process.once("exit", leave);
   const servers = [start("pipewire")];
   const socket = join(folder, "pipewire-0");
   await until(() => Bun.spawnSync(["test", "-S", socket]).success, "pipewire");

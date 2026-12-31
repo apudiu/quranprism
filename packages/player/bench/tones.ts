@@ -69,6 +69,8 @@ const BIN_HZ = 25;
 const SEEN = 0.91;
 /** Quieter than this is silence. */
 const QUIET = 0.008;
+/** A tone rises by less from one window to the next. More is a jump inside its file. */
+const JUMP_HZ = 8;
 /** A dropout of a busy machine does not make two sounds of one. */
 const SAME_WITHIN_MS = 60;
 
@@ -121,11 +123,12 @@ export function tonesIn(samples: Float32Array, rate: number): HeardTone[] {
       if (middle < loudest * 0.3 || middle < left || middle <= right) continue;
       const shift = (right - left) / (2 * (2 * middle - left - right));
       const hz = first + (bin + shift) * BIN_HZ;
-      const pitch = Math.round((hz - LOWEST_HZ - RISE_HZ / 2) / STEP_HZ);
+      const pitch = Math.max(0, Math.round((hz - LOWEST_HZ - RISE_HZ / 2) / STEP_HZ));
       const now = (at / rate) * 1_000;
       const run = runs.findLast((one) => one.pitch === pitch);
       const point = { hz, level: middle };
-      if (run && now - run.ends <= SAME_WITHIN_MS) {
+      const isJump = Math.abs(hz - (run?.points.at(-1)?.hz ?? hz)) > JUMP_HZ;
+      if (run && !isJump && now - run.ends <= SAME_WITHIN_MS) {
         run.ends = now;
         run.points.push(point);
       } else runs.push({ pitch, begins: now, ends: now, points: [point] });

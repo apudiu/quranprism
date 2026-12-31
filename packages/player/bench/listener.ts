@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { chromium, webkit, type Browser, type Page } from "playwright-core";
 
 import { missingPrograms, type Ears } from "./ears";
+import type { PageEvent, View } from "../src/index";
 import type { BenchPage } from "./page";
 import { openBench, pitchOf, type Bench } from "./server";
 import type { HeardTone, Tones } from "./tones";
@@ -35,7 +36,7 @@ const launch = (kind: Kind, env: Record<string, string>): Promise<Browser> =>
     : chromium.launch({
         env,
         ...(!existsSync(chromium.executablePath()) && { channel: "chrome" }),
-        ignoreDefaultArgs: ["--mute-audio"],
+        ignoreDefaultArgs: ["--mute-audio", "--disable-back-forward-cache"],
         // As strict as a phone: each element needs a tap of its own.
         args: ["--autoplay-policy=user-gesture-required"],
       });
@@ -45,11 +46,14 @@ export interface Listener {
   bench: Bench;
   /** Presses a button, as a finger does. */
   press: (button: "play" | "pause" | "next" | "previous") => Promise<void>;
+  send: (event: PageEvent) => Promise<void>;
   open: (languages: string[], items: Items, pauses: [number, number]) => Promise<void>;
   /** What came out of the browser until now, by the names of the files. */
   heard: () => Promise<HeardFile[]>;
   shown: () => Promise<BenchPage["shown"]>;
-  status: () => Promise<string>;
+  view: () => Promise<View>;
+  /** Does something to the page's audio element behind the back of the player. */
+  toElement: (what: (audio: HTMLAudioElement) => void) => Promise<void>;
   /** Waits until the page shows this. */
   sees: (status: string, within_ms?: number) => Promise<void>;
   reads: (file: string, within_ms?: number) => Promise<void>;
@@ -64,7 +68,7 @@ let listeners = 0;
 export async function sitDown(
   kind: Kind,
   { ears, tones }: { ears: Ears; tones: Tones },
-  { file_ms = 700, init, hash = "" }: { file_ms?: number; init?: () => void; hash?: string } = {},
+  { file_ms = 700, init }: { file_ms?: number; init?: () => void } = {},
 ): Promise<Listener> {
   const name = `${kind}-${++listeners}`;
   const bench = await openBench({ tones, file_ms });
@@ -75,18 +79,18 @@ export async function sitDown(
   const complaints: string[] = [];
   page.on("pageerror", (error) => complaints.push(String(error)));
   if (init) await page.addInitScript(init);
-  await page.goto(`${bench.origin}/?empty${hash}`);
+  await page.goto(`${bench.origin}/?empty`);
   await page.waitForFunction(() => "bench" in window);
 
   // The names of the files that share a pitch differ only in their Surah.
   const names = new Map<number, string>();
-  const status = (): Promise<string> =>
-    page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.view().status);
   return {
     page,
     bench,
     complaints,
     press: (button) => page.click(`#${button}`),
+    send: (event) =>
+      page.evaluate((one) => (window as unknown as { bench: BenchPage }).bench.send(one), event),
     open: (languages, items, pauses) =>
       page.evaluate(
         ([one, two, three]) => {
@@ -103,7 +107,8 @@ export async function sitDown(
       }));
     },
     shown: () => page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.shown),
-    status,
+    view: () => page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.view()),
+    toElement: (what) => page.locator("audio").evaluate(what),
     async sees(wanted, within_ms = 15_000) {
       await page.waitForFunction(
         (is) => (window as unknown as { bench: BenchPage }).bench.view().status === is,

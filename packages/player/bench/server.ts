@@ -113,7 +113,9 @@ export async function openBench({
       "Access-Control-Allow-Origin": "*",
       "Accept-Ranges": "bytes",
       "Cache-Control": fault ? "no-store" : "public, max-age=31536000, immutable",
-      ...(range && { "Content-Range": `bytes ${start}-${start + piece.length - 1}/${file.length}` }),
+      ...(range && {
+        "Content-Range": `bytes ${start}-${start + piece.length - 1}/${file.length}`,
+      }),
     };
     const status = range ? 206 : 200;
     if (bench.line) {
@@ -132,8 +134,10 @@ export async function openBench({
     return name ? sound(request, url, name) : new Response("", { status: 404 });
   }
 
+  // A line that breaks is what a test asked for.
+  const error = (): Response => new Response("", { status: 500 });
   const bucket = isApart
-    ? Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 120, fetch: other })
+    ? Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 120, fetch: other, error })
     : null;
   const server = Bun.serve({
     port,
@@ -141,7 +145,8 @@ export async function openBench({
     idleTimeout: 120,
     routes: {
       "/": () => new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }),
-      "/away": () => new Response("<title>away</title>", { headers: { "Content-Type": "text/html" } }),
+      "/away": () =>
+        new Response("<title>away</title>", { headers: { "Content-Type": "text/html" } }),
       "/page.js": async () =>
         new Response(await script(), { headers: { "Content-Type": "text/javascript" } }),
       "/icon.png": () => new Response(Bun.file(join(icons, "apple-180.png"))),
@@ -153,6 +158,7 @@ export async function openBench({
       },
     },
     fetch: other,
+    error,
   });
   const bench: Bench = {
     origin: `http://127.0.0.1:${server.port}`,
@@ -194,7 +200,13 @@ function trickle(bytes: Uint8Array, { kind, bytes_per_s = 0 }: Fault): ReadableS
 }
 
 if (import.meta.main) {
-  const { origin } = await openBench({ tones: await makeTones(), port: 8790, hostname: "0.0.0.0", file_ms: 4_000, isApart: false });
+  const { origin } = await openBench({
+    tones: await makeTones(),
+    port: 8790,
+    hostname: "0.0.0.0",
+    file_ms: 4_000,
+    isApart: false,
+  });
   const { port } = new URL(origin);
   console.log(`On this machine: ${origin}`);
   for (const addresses of Object.values(networkInterfaces()))

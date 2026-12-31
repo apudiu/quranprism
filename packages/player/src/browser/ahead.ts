@@ -26,7 +26,7 @@ export class Ahead {
   start(): void {
     const wanted = this.#wanted;
     if (!wanted || this.#fetching || wanted.tries >= TRIES) return;
-    if (this.#has(wanted.url) || performance.now() < wanted.not_before) return;
+    if (this.has(wanted.url) || performance.now() < wanted.not_before) return;
     wanted.tries += 1;
     void this.#fetch(wanted);
   }
@@ -50,7 +50,8 @@ export class Ahead {
     if (this.#ready?.url === url) this.#ready = drop(this.#ready);
   }
 
-  #has(url: string): boolean {
+  /** It is in memory. */
+  has(url: string): boolean {
     return this.#used?.url === url || this.#ready?.url === url;
   }
 

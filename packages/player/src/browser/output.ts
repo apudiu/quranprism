@@ -21,8 +21,9 @@ interface Held {
   /** Null for a silence. */
   url: string | null;
   length_ms: number;
-  /** Where it begins, or was last heard. */
+  /** Where it begins or was last heard, and when that was. */
   at_ms: number;
+  when: number;
   /** What was said of it last. After that there is nothing more to say. */
   over: "ended" | "failed" | null;
   /** It comes over the network while it is played. */
@@ -66,9 +67,13 @@ export class BrowserOutput implements AudioOutput {
       this.#tell();
       this.#fetchAhead();
     });
-    on("waiting", () => this.#wait());
+    on("waiting", () => {
+      if (audio.readyState < audio.HAVE_FUTURE_DATA) this.#standsStill();
+    });
     on("ended", () => this.#end());
-    on("error", () => this.#fail());
+    on("error", () => {
+      if (audio.error) this.#fail();
+    });
     on("progress", () => {
       this.#still.ms = 0;
       this.#fetchAhead();
@@ -124,11 +129,13 @@ export class BrowserOutput implements AudioOutput {
   #load({ n, url, offset_ms, duration_ms, gain }: Extract<OutputCommand, { type: "load" }>): void {
     const audio = this.#audio;
     const old = this.#held;
-    const isInPlace = old?.url === url && old.over !== "failed" && !audio.error;
+    // A file that came over the network is asked for again when it repeats, unless it is in memory.
+    const isBetterThere = old?.is_streamed === true && this.#ahead.has(url);
+    const isInPlace = old?.url === url && old.over !== "failed" && !audio.error && !isBetterThere;
     this.#rest();
     // Before the first sound of this file, and after the last of the one before.
     if (gain !== null) audio.volume = gain;
-    const held = { n, url, length_ms: duration_ms, at_ms: offset_ms, over: null };
+    const held = { n, url, length_ms: duration_ms, at_ms: offset_ms, when: 0, over: null };
     if (isInPlace) this.#held = { ...held, is_streamed: old.is_streamed };
     else {
       const src = this.#ahead.take(url);
@@ -139,7 +146,10 @@ export class BrowserOutput implements AudioOutput {
 
   /** Without a number it goes on until something else comes. */
   #beSilent(n: number | null, ms: number): Held {
-    const held = { n, url: null, length_ms: ms, at_ms: 0, over: null, is_streamed: false };
+    const held: Held = {
+      ...{ n, url: null, length_ms: ms, at_ms: 0, when: 0 },
+      ...{ over: null, is_streamed: false },
+    };
     const src = URL.createObjectURL(silenceOf(ms));
     this.#hold(held, src);
     this.#silence = src;
@@ -158,18 +168,22 @@ export class BrowserOutput implements AudioOutput {
     this.#wants = false;
     clearInterval(this.#clock);
     this.#clock = undefined;
-    if (!this.#audio.paused) this.#audio.pause();
+    if (this.#audio.paused) return;
+    this.#audio.pause();
+    this.#note();
   }
 
   #play(): void {
     const audio = this.#audio;
     // With nothing in place this is the tap that allows a sound later, or a wait for answers.
-    const { n, at_ms } = this.#held ?? this.#beSilent(null, AWAKE_MS);
+    const { n, at_ms, length_ms } = this.#held ?? this.#beSilent(null, AWAKE_MS);
     this.#wants = true;
+    if (this.#held) this.#held = { ...this.#held, when: performance.now() };
     this.#still = { ms: 0, at: -1, looked: performance.now() };
     this.#clock ??= setInterval(() => this.#watch(), LOOK_EVERY_MS);
     // To play from the end would mean to begin again.
     if (audio.ended) return this.#end();
+    if (at_ms >= length_ms) return this.#over();
     if (audio.error) {
       // It failed while nobody wanted to hear it: that was another moment.
       audio.load();
@@ -226,22 +240,35 @@ export class BrowserOutput implements AudioOutput {
     const { paused, ended, seeking, readyState, HAVE_FUTURE_DATA, currentTime } = this.#audio;
     const held = this.#current();
     if (!held?.url || paused || ended || seeking || readyState < HAVE_FUTURE_DATA) return;
-    const offset_ms = currentTime * 1_000;
-    this.#held = { ...held, at_ms: offset_ms };
-    this.#report({ type: "time", n: held.n, offset_ms });
+    this.#note();
+    this.#report({ type: "time", n: held.n, offset_ms: currentTime * 1_000 });
   }
 
-  #wait(): void {
+  /** Remembers how far it is. At the end the element says nothing about that any more. */
+  #note(): void {
+    const { ended, readyState, HAVE_METADATA, currentTime } = this.#audio;
+    if (!this.#held || ended || readyState < HAVE_METADATA) return;
+    this.#held = { ...this.#held, at_ms: currentTime * 1_000, when: performance.now() };
+  }
+
+  #standsStill(): void {
     const held = this.#current();
-    if (held?.url && this.#audio.readyState < this.#audio.HAVE_FUTURE_DATA)
-      this.#report({ type: "waiting", n: held.n });
+    if (held?.url) this.#report({ type: "waiting", n: held.n });
   }
 
   #end(): void {
     const held = this.#current();
     if (!held || !this.#audio.ended) return;
-    if (held.url !== null && this.#audio.currentTime * 1_000 < held.length_ms - CUT_OFF_MS)
-      return this.#fail();
+    // Of a file that lacks its end, a browser says that it was played to the length in its header.
+    const at_most = held.at_ms + performance.now() - held.when;
+    const at_ms = Math.min(at_most, this.#audio.currentTime * 1_000);
+    if (held.url !== null && at_ms < held.length_ms - CUT_OFF_MS) this.#fail();
+    else this.#over();
+  }
+
+  #over(): void {
+    const held = this.#current();
+    if (!held) return;
     this.#held = { ...held, over: "ended" };
     this.#report({ type: "ended", n: held.n });
   }
@@ -254,7 +281,7 @@ export class BrowserOutput implements AudioOutput {
     this.#report({ type: "failed", n: held.n });
   }
 
-  /** The one thing that no event tells: that nothing happens any more. */
+  /** What no event tells for certain: that nothing happens any more. */
   #watch(): void {
     this.#look();
     if (!this.#current()) return;
@@ -263,6 +290,8 @@ export class BrowserOutput implements AudioOutput {
     const { ms, at, looked } = this.#still;
     const passed = Math.min(now - looked, 2 * LOOK_EVERY_MS);
     this.#still = { ms: currentTime === at ? ms + passed : 0, at: currentTime, looked: now };
+    // WebKit says that it has data while it waits for them.
+    if (currentTime === at) this.#standsStill();
     if (this.#still.ms >= STALLED_MS) this.#fail();
   }
 }
