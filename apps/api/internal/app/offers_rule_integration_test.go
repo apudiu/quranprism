@@ -330,6 +330,9 @@ func aWorld(r *rand.Rand, demo bool, voices int) *world {
 					p.until = inDays(r.IntN(3))
 				case 1:
 					p.countries = [][]string{{"DE"}, {"DE", "FR"}, {"GB"}}[r.IntN(3)]
+					if p.onlyLatest = false; r.IntN(2) == 0 { // everywhere else only with the newest text
+						w.records = append(w.records, record{id: uuid.New(), source: source, uses: []string{use}, from: inDays(-1), onlyLatest: true})
+					}
 				case 2:
 					if p.named = true; use == "text_display" || use == "recording" || v.edition != uuid.Nil && r.IntN(2) == 0 && source == w.editions[v.edition].source {
 						p.editions = []uuid.UUID{v.edition}
@@ -374,10 +377,17 @@ func aWorld(r *rand.Rand, demo bool, voices int) *world {
 				if rarely() {
 					l.files = "others"
 				}
+				if rarely() {
+					l.text = texts[0]
+				}
 				w.listened = append(w.listened, l)
 			}
 		}
-		for _, b := range []block{{source: v.source}, {edition: v.edition}, {reciter: v.id}} {
+		blocks := []block{{source: v.source}, {edition: v.edition}, {reciter: v.id}}
+		if v.edition != uuid.Nil && w.editions[v.edition].source != v.source {
+			blocks = append(blocks, block{source: w.editions[v.edition].source})
+		}
+		for _, b := range blocks {
 			if b != (block{}) && r.IntN(12) == 0 {
 				b.country = []string{"DE", "FR", "GB"}[r.IntN(3)]
 				w.blocks = append(w.blocks, b)
@@ -455,6 +465,9 @@ func TestWhatIsOfferedAgainstTheContract(t *testing.T) {
 			t.Fatal("this proves nothing")
 		}
 
+		if a.Count(`SELECT COUNT(*) WHERE blocked_in(gen_random_uuid(), 'DE')`) != 1 {
+			t.Error("a Reciter that there is not is blocked nowhere")
+		}
 		for _, v := range w.voices {
 			blocked := []string{}
 			for _, country := range []string{"DE", "FR", "GB", "US", "XX", "de", ""} {
@@ -602,6 +615,8 @@ func TestEachPointAloneEndsAnOffer(t *testing.T) {
 		{"the listening has ended", [2]string{`UPDATE listening_checks SET ended_at = NOW() WHERE reciter_id = $1`, `UPDATE listening_checks SET ended_at = NULL WHERE reciter_id = $1`}, "commissioned"},
 		{"the listening was to other files", [2]string{`UPDATE listening_checks SET files_sha256 = 'x' WHERE reciter_id = $1`, `UPDATE listening_checks SET files_sha256 = 'files' WHERE reciter_id = $1`}, "commissioned"},
 		{"the listening was to another Surah", [2]string{`UPDATE listening_checks SET surah_id = 111 WHERE reciter_id = $1`, `UPDATE listening_checks SET surah_id = 112 WHERE reciter_id = $1`}, "commissioned"},
+		{"the listening was to another text", [2]string{`UPDATE listening_checks SET text_version_id = NULL WHERE reciter_id = $1`,
+			`UPDATE listening_checks l SET text_version_id = rs.text_version_id FROM reciter_surahs rs WHERE rs.reciter_id = l.reciter_id AND l.reciter_id = $1`}, "commissioned"},
 		{"the Surah is a draft", surah(`state = 'draft'`, `state = 'published'`), all},
 		{"the Surah is withdrawn", surah(`state = 'withdrawn', reason = 'r'`, `state = 'published', reason = ''`), all},
 		{"the Language is disabled", [2]string{`UPDATE languages SET is_disabled = TRUE WHERE id = (SELECT language_id FROM reciters WHERE id = $1) AND tag <> 'ar'`, `UPDATE languages SET is_disabled = FALSE WHERE $1::UUID IS NOT NULL`}, ""},
@@ -760,6 +775,9 @@ func TestEveryColumnOfTheRuleWasThoughtAbout(t *testing.T) {
 		if _, known := askedByTheRule[table]; !known && table != "offered_recitation" && slices.Contains(words, table) {
 			t.Errorf("the rule reads %s, which is not in askedByTheRule", table)
 		}
+	}
+	if jit := a.Rows(`SHOW jit`)[0][0]; jit != "off" {
+		t.Errorf("jit is %s: the 114 Surahs of a Reciter would take two seconds and not a tenth of one", jit)
 	}
 	if len(words) < 500 {
 		t.Errorf("only %d words of the rule were found", len(words))

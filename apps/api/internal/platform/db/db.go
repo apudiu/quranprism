@@ -28,6 +28,9 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config, log *slog.Logger) (*pgxpool.Po
 	if err != nil {
 		return nil, fmt.Errorf("db: parse config: %w", err)
 	}
+	// Compiling a query costs PostgreSQL up to two seconds, and pays off only for reports that
+	// run much longer than anything here. Version 19 has it off by default.
+	poolCfg.ConnConfig.RuntimeParams["jit"] = "off"
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
 	if err != nil {

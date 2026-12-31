@@ -161,7 +161,9 @@ CREATE INDEX idx_reciter_surahs_check ON reciter_surahs (audio_check_id);
 CREATE VIEW offered_recitation AS
 SELECT rs.reciter_id, rs.surah_id, rs.text_version_id, a.selectable, a.is_demo
 FROM reciters r
-CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, catalog_today()) a (missing, only_latest, selectable, is_demo) -- 1 to 4, for all of its Surahs
+-- 1 to 4, for all of its Surahs. OFFSET 0 changes no row: without it PostgreSQL would take
+-- the function apart and look for the permissions again for every single Surah.
+CROSS JOIN LATERAL (SELECT * FROM offer_of_reciter(r.id, r.state, catalog_today()) x (missing, only_latest, selectable, is_demo) OFFSET 0) a
 JOIN reciter_surahs rs ON rs.reciter_id = r.id
 CROSS JOIN LATERAL offer_of_surah(r.id, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b (missing) -- and for this one
 WHERE a.missing = '{}' AND b.missing = '{}'
@@ -200,25 +202,26 @@ CREATE FUNCTION blocked_in(p_reciter UUID, p_country TEXT) RETURNS BOOLEAN LANGU
     SELECT blocked_in_on(p_reciter, p_country, catalog_today())
 $$;
 
--- All countries in which it is blocked. Those that no block and no record names have the same
--- answer, so one of them speaks for all.
+-- All countries in which it is blocked. Those that the same blocks and the same records name
+-- have the same answer, so one of them speaks for all.
 CREATE FUNCTION blocked_countries(p_reciter UUID, p_day DATE) RETURNS TEXT[] LANGUAGE sql STABLE PARALLEL SAFE AS $$
-    WITH named AS MATERIALIZED (
-        SELECT DISTINCT c.country
-        FROM reciters r
-        LEFT JOIN editions e ON e.id = r.edition_id
-        CROSS JOIN LATERAL (
-            SELECT b.country FROM country_blocks b WHERE b.reciter_id = r.id OR b.edition_id = r.edition_id OR b.source_id IN (r.source_id, e.source_id)
-            UNION ALL SELECT unnest(p.countries) FROM permission_records p WHERE p.source_id IN (r.source_id, e.source_id)
-        ) c
-        WHERE r.id = p_reciter
-    ), others AS MATERIALIZED (
-        SELECT c FROM unnest(country_codes()) c WHERE c NOT IN (SELECT country FROM named)
+    WITH alike AS MATERIALIZED (
+        SELECT array_agg(n.country) AS countries, MIN(n.country) AS one
+        FROM (
+            SELECT c.country, ARRAY (
+                SELECT b.id FROM country_blocks b
+                WHERE b.country = c.country AND (b.reciter_id = r.id OR b.edition_id = r.edition_id OR b.source_id IN (r.source_id, e.source_id))
+                UNION ALL SELECT p.id FROM permission_records p WHERE p.source_id IN (r.source_id, e.source_id) AND c.country = ANY (p.countries)
+                ORDER BY 1) AS named_by
+            FROM reciters r
+            LEFT JOIN editions e ON e.id = r.edition_id
+            CROSS JOIN unnest(country_codes()) c (country)
+            WHERE r.id = p_reciter
+        ) n
+        GROUP BY n.named_by
     )
     SELECT ARRAY (
-        SELECT country FROM named WHERE blocked_in_on(p_reciter, country, p_day)
-        UNION ALL SELECT c FROM others WHERE (SELECT blocked_in_on(p_reciter, MIN(c), p_day) FROM others)
-        ORDER BY 1
+        SELECT c FROM (SELECT countries FROM alike WHERE blocked_in_on(p_reciter, one, p_day)) b CROSS JOIN unnest(b.countries) c ORDER BY 1
     )
 $$;
 

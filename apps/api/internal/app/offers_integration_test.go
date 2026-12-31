@@ -11,6 +11,7 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/apptest"
 	"github.com/apudiu/quranprism/api/internal/modules/recitation"
 	"github.com/apudiu/quranprism/api/internal/platform/media/mediatest"
 )
@@ -178,6 +179,8 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 	heard := fields{"surah": 112, "text_version_id": v1, "files_sha256": files, "listened_by": "Yusuf Example", "is_not_the_narrator": true, "listened_to_all": true}
 	s.Send(201, "POST", at+"/listening-checks", heard)
 	s.Refused(409, "findings_open", "POST", at+"/audio-checks", check)
+	s.fails("an audio check with an open finding", `INSERT INTO audio_checks (reciter_id, surah_id, text_version_id, files_sha256, listening_check_id, bismillah)
+		SELECT reciter_id, surah_id, text_version_id, files_sha256, id, 'separate' FROM listening_checks WHERE reciter_id = $1`, fr)
 	s.Refused(409, "not_opened", "POST", file+"/clear", fields{"finding": "clipping", "reason": "It is a drum."})
 	s.Send(200, "GET", file+"/address", nil)
 	s.Refused(409, "no_such_finding", "POST", file+"/clear", fields{"finding": "cover", "reason": "r"})
@@ -279,6 +282,39 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 		t.Errorf("%v", one)
 	}
 	s.Refused(409, "wrong_state", "POST", at+"/offers/withdraw", fields{"surah": 112, "reason": "r"})
+	// The text, its Edition or the Source goes while somebody publishes. Whoever locks nothing in
+	// common may both succeed, and then the view still knows it.
+	for _, change := range [][3]string{
+		{`UPDATE text_versions SET state = 'withdrawn', reason = 'r', decided_at = NOW() WHERE id = $1`, `UPDATE text_versions SET state = 'published' WHERE id = $1`, v1},
+		{`UPDATE editions SET state = 'disabled' WHERE id = $1`, `UPDATE editions SET state = 'published' WHERE id = $1`, s.edition},
+	} {
+		tx, err := s.a.Pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), change[0], change[2]); err != nil {
+			t.Fatal(err)
+		}
+		s.publishes(fr, v1, 112)
+		if !s.isOffered(fr, 112) {
+			t.Error("the change is not there yet")
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if s.isOffered(fr, 112) {
+			t.Errorf("offered after %s", change[0])
+		}
+		withoutTriggers(t, s.a, change[1], change[2])
+		s.Send(200, "POST", at+"/offers/withdraw", fields{"surah": 112, "reason": "r"})
+	}
+	status, p := s.meanwhile(`UPDATE sources SET state = 'withdrawn' WHERE id = $1`, s.source, func(b *apptest.Browser) (int, fields) {
+		return b.Do("POST", at+"/offers", fields{"surah": 112, "text_version_id": v1})
+	})
+	if status != 422 || !slices.Contains(places422(p), "source.approval") {
+		t.Errorf("%d %v", status, p)
+	}
+	withoutTriggers(t, s.a, `UPDATE sources SET state = 'approved' WHERE id = $1`, s.source)
 	s.publishes(fr, v1, 112)
 	s.Send(200, "POST", at+"/withdraw", fields{"reason": "They asked for it."})
 	if s.isOffered(fr, 112) || s.Send(200, "GET", at, nil)["state"] != "draft" {
