@@ -35,3 +35,30 @@ Slice `git diff work/v1...2d4c186`. Tried with the built program (one API, two w
 In `reciter_passages`, before the migration is merged. For a Reciter who `reads_notes`, where the words are read and the segment has notes, the fingerprint is `sha256(<fingerprint of the words> || 0x00 || notes_raw)`; everything else keeps the bare one. `is_read` stays about the words (S88) and has to be created before the function. All else (trigger, overview, twins, `surah_files_sha256`, uploads) goes through that function and needs no change. The part about notes in `ListTextsForRecording` can go, which also closes a hole: today a changed note of 1:1 is not seen for the Bismillah of 112. Do it together with finding 4, it is the same function.
 
 Tried in a copy: `TestARecitationFrom…`, `TestReciters`, `TestWhichTextWasRead` pass unchanged; a file of version 1 no longer counts for version 2 whose note is another. Do not take `raw_sha256` for it: then a file is lost when only the mark of the note stands elsewhere. Wanted besides: a test for it, the lines in `memory/recitation-rules.md` and in the contracts, and C5c has to look at notes for such Reciters when it says what a new text changes.
+
+## Faults
+
+56 put into a copy, one at a time, against the unit tests of the module and the integration tests of the slice: 45 noticed. Not noticed, the first six want a test:
+
+1. `surah_files_sha256` takes files that were read from other words (what a listening check stands for).
+2. `keep_audio_file` puts a hosted file to any upload, whatever its place, Reciter or text (`IF TRUE OR …`).
+3. `keep_audio_file` takes a streamed file for any words.
+4. `sameSince`: joined passages do not count; two versions with the same words but joined otherwise. The code is right.
+5. `sameSince`: the day begins at midnight UTC and not where the day begins first.
+6. The cleaner lets files go without holding the Sources (a race with the same file uploaded again).
+7. A Reciter who is disabled between the first look and the lock.
+8. Data behind the end of a zip (the check of the end record alone).
+9. In `take`, the comparison of the opened file with its row; the bit rate in the job (looked at before too); the audio file in `ListFilesToLetGo` (its accepted upload protects it already). Second nets, no test needed.
+
+## Seen to be right
+
+- Killing the API and two workers with SIGKILL at random moments, 40 rounds; two uploads for one place; the cleaner while the very same files come again: one current file at each place, always the newest, no zip in halves, no file lost and none unknown.
+- Uploads, changes of the policy, disabling and enabling, listening checks and raw takes at once for 12 s, then the Source withdrawn and purged in the middle: no invariant broken; nothing left of the Reciters of the Source or of a Reciter of another Source who read its Edition; the letter of the Source stays, as the catalog has it. A second purge is refused.
+- The store stopped, paused and back: 503 `files_unavailable` (60 s for a file, 120 s for a zip while it hangs), a job waits and goes on, a rename waits up to a minute behind the upload.
+- 22 operations with each of the rights alone: only the right one opens them; nobody 401, unconfirmed and disabled 403. Signed addresses: 15 minutes for a file, 5 for evidence; not for another file, another method, a longer time or the list of the bucket.
+- 45 or so broken or hostile zips and 40 kinds of MP3: refused, but for those of finding 3; what is accepted is stored byte for byte. Six zips of Surah 2 with 262 MB at once: four taken in 17 to 25 s, two told to wait, 173 MB of memory at most, other requests 2 ms in the middle and 201 ms at worst (load 30 to 45).
+- The move to `modules/staff`: the catalog differs only by names and the new Reciter fields.
+
+## Not checked
+
+The pages (there are none yet), restores from a backup, the real S3 of AWS, more than one API process at once, River's own rescue of a job whose worker is gone for an hour, ffmpeg with files made to attack it.
