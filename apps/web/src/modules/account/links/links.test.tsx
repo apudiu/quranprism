@@ -223,10 +223,9 @@ it("saves a new password once, and ends the session that is open here (ACC-3)", 
 
 it("asks about the open session after a new password, whose access lasts some minutes more", async () => {
   signedInAs("ann");
-  const ann = api.person("ann");
   answers(RESET, () => {
-    api.revoked.add("ann");
-    api.routes["GET /v1/me"] = () => Response.json(ann);
+    // Only the next access is refused. The one that is here still reads who that is.
+    api.routes["POST /v1/auth/refresh"] = refuses(401, "not_authenticated");
     return ok();
   });
   await openLink("/reset-password");

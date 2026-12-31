@@ -39,8 +39,10 @@ the API. Each operation is one function with the name of its `operationId`: `lis
   the same (`messages.test.ts`), and new ones go into `docs/i18n-review.md`.
 - **Who is signed in**: `useSession`, and `useMe` for the person. Only a device with the mark `qp.web.signed-in` asks for a session, so a guest causes no request to the API, and all tabs share
   one refresh (`src/lib/tabs.ts`). What a guest may save needs `isForGuests` in `useApiMutation`; what does no harm when it is sent twice has `isRepeatable`.
-- **Pages of an account** are listed in `src/lib/account-pages.ts`: private, `noindex`, and nobody is led back to one. A link of a mail goes through `mailLinkPage` of the server, which takes the
-  token out of the address before the app is there; read it with `useLink`, and change nothing until something is pressed. A new kind of link goes into both.
+- **What kind of page an address is** `addressOf` in `src/lib/addresses.ts` says, for the server, its headers, the service worker, the small scripts and the app. Never compare an address by
+  yourself: a capital letter gets past it. Every new page goes into its list, and one that is missing is `private, no-store`.
+- **A link of a mail** goes through `mailLinkPage` of the server, which takes the token out of the address before the app is there. Leave with `location.replace` alone: after `history.replaceState`
+  Chrome shows the token in its history. It belongs to one opening of the link (`guardToken` in `src/lib/mail-token.ts`); read it with `useLink`, and change nothing until something is pressed.
 - To send somebody to sign in and back: `comesBack("/sign-in", location)`. What waits for a confirmed address shows `NeedsConfirmed` (`src/components/account`).
 - Nothing dynamic inside `<noscript>`, and nothing between the parts of `<head>`: Solid would not find the page of the server again. The console of the development server says so.
 - **Its weight is tested in real browsers**: what `/en` loads before anybody touches it stays under 120 kB, without fonts. Menus come with the first sign of use (`useBox`, `whenUsed`), as does the service worker.

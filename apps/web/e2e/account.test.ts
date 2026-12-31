@@ -196,6 +196,16 @@ for (const { name, open, is } of BROWSERS) {
         await page.goto(`${web.base}/en/verify-email`);
         await heading(page, "Look in your email");
       }
+      // Also one that no page of the app has read: the link before it was opened without a connection.
+      await page.evaluate(() =>
+        sessionStorage.setItem(
+          "qp.web.link",
+          JSON.stringify({ path: "/verify-email", token: "SECRET", isNew: true }),
+        ),
+      );
+      await page.goto(`${web.base}/verify-email`, { waitUntil: "commit" });
+      await heading(page, "Look in your email");
+      await isGone("a link without a token");
       await close();
     });
 
