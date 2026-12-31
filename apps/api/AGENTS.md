@@ -44,11 +44,11 @@ Every error body is a problem with a stable `code`; `detail` may change. Return 
 
 ## Personal data
 
-Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
+Store as little as `PRV-15` allows, never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A new table about a user has `ON DELETE CASCADE` and has to be part of export and deletion (`PRV-2`, `PRV-5`).
 
 ## Jobs and messages
 
-**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`). Something for each day is `queue.Daily`. A job ends after 9 minutes unless its worker has a `Timeout()`; after a kill it runs again after 10. **NATS is for telling others now**: what is lost there must be found again by reading. `mailer.Outbox` may lose a mail: only for what people can ask for again, never where the answer must not tell whether an address is known.
+**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content. A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`). Something for each day is `queue.Daily`. A job ends after 9 minutes unless its worker has a `Timeout()`; after a kill it runs again after 10. **NATS is for telling others now**: what is lost there must be found again by reading. `mailer.Outbox` may lose a mail: only for what people can ask for again, never where the answer must hide whether an address is known.
 
 ## Files and audio
 
