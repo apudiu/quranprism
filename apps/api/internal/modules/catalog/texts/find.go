@@ -41,27 +41,27 @@ type Finding struct {
 	// Pattern is the same for findings that are alike, so that one answer can cover them.
 	Pattern         string
 	Surah, From, To int16
-	Details         Details
+	Details         FindingDetails
 }
 
-// Details say what there is to see. Which of them are there depends on the kind.
-type Details struct {
-	Answers  []string `json:"answers" doc:"What can be answered. None of them is suggested."`
-	Texts    []Text   `json:"texts,omitempty" doc:"The Ayahs that this is about, as received."`
-	Why      []string `json:"why,omitempty" doc:"joined: same_words, same_beginning, printed_range, sign. language: script, words, named."`
-	Places   []Place  `json:"places,omitempty" doc:"reading: what can be read in more than one way."`
-	Signs    []string `json:"signs,omitempty" doc:"markup, characters: what was found."`
-	Count    int      `json:"count,omitempty" doc:"How many Ayahs this covers."`
-	About    *About   `json:"about,omitempty" doc:"identity, version, language: what the file says of itself."`
-	Expected string   `json:"expected,omitempty" doc:"language: that of the Edition."`
-	Offset   int      `json:"offset,omitempty" doc:"shifted: how many Ayahs the text seems to be ahead of its place."`
-	Earlier  string   `json:"earlier,omitempty" doc:"round_brackets: what was answered for the version before."`
-	Others   []string `json:"others,omitempty" doc:"identity, version: what else has this name or number."`
-	Same     bool     `json:"same,omitempty" doc:"joined: the texts are the same to the last byte."`
+// FindingDetails say what there is to see. Which of them are there depends on the kind.
+type FindingDetails struct {
+	Answers  []string       `json:"answers" doc:"What can be answered. None of them is suggested."`
+	Texts    []ReceivedText `json:"texts,omitempty" doc:"The Ayahs that this is about, as received."`
+	Why      []string       `json:"why,omitempty" doc:"joined: same_words, same_beginning, printed_range, sign. language: script, words, named."`
+	Places   []UnclearPlace `json:"places,omitempty" doc:"reading: what can be read in more than one way."`
+	Signs    []string       `json:"signs,omitempty" doc:"markup, characters: what was found."`
+	Count    int            `json:"count,omitempty" doc:"How many Ayahs this covers."`
+	About    *AboutFile     `json:"about,omitempty" doc:"identity, version, language: what the file says of itself."`
+	Expected string         `json:"expected,omitempty" doc:"language: that of the Edition."`
+	Offset   int            `json:"offset,omitempty" doc:"shifted: how many Ayahs the text seems to be ahead of its place."`
+	Earlier  string         `json:"earlier,omitempty" doc:"round_brackets: what was answered for the version before."`
+	Others   []string       `json:"others,omitempty" doc:"identity, version: what else has this name or number."`
+	Same     bool           `json:"same,omitempty" doc:"joined: the texts are the same to the last byte."`
 }
 
-// Text is an Ayah as received.
-type Text struct {
+// ReceivedText is an Ayah as received.
+type ReceivedText struct {
 	Surah int16  `json:"surah"`
 	Ayah  int16  `json:"ayah"`
 	To    int16  `json:"ayah_to"`
@@ -69,7 +69,7 @@ type Text struct {
 	Notes string `json:"notes_raw"`
 }
 
-func textOf(r Row) Text { return Text{r.Surah, r.Ayah, r.To, r.Text, r.Notes} }
+func textOf(r Row) ReceivedText { return ReceivedText{r.Surah, r.Ayah, r.To, r.Text, r.Notes} }
 
 // sampleCount is how many Ayahs stand for a question about the whole file.
 const sampleCount = 10
@@ -81,13 +81,13 @@ func isJoinedSign(r Row) bool { return strings.TrimSpace(r.Text) == joinedSign }
 
 // Find says all that has to be answered about matched rows. What the texts themselves
 // cannot tell (identity, version) is added by whoever knows the other versions.
-func Find(rows []Row, about About, language Language, earlierRound string, q *Quran) []Finding {
+func Find(rows []Row, about AboutFile, language Language, earlierRound string, q *Quran) []Finding {
 	var out []Finding
 	if f := findLanguage(rows, about, language); f != nil {
 		out = append(out, *f)
 	}
 	words := make([]string, len(rows))
-	var rounds []Text
+	var rounds []ReceivedText
 	count := 0
 	var each []Finding
 	for i, r := range rows {
@@ -102,17 +102,17 @@ func Find(rows []Row, about About, language Language, earlierRound string, q *Qu
 			}
 		}
 		if len(rd.places) > 0 {
-			each = append(each, about1(FindReading, patternOf(rd.places), r, Details{Answers: []string{AnswerRead}, Places: rd.places}))
+			each = append(each, about1(FindReading, patternOf(rd.places), r, FindingDetails{Answers: []string{AnswerRead}, Places: rd.places}))
 		}
 		if signs := markupIn(r.Text, r.Notes); len(signs) > 0 {
-			each = append(each, about1(FindMarkup, strings.Join(signs, " "), r, Details{Answers: []string{AnswerAccept}, Signs: signs}))
+			each = append(each, about1(FindMarkup, strings.Join(signs, " "), r, FindingDetails{Answers: []string{AnswerAccept}, Signs: signs}))
 		}
 		if signs := oddIn(r.Text, r.Notes); len(signs) > 0 {
-			each = append(each, about1(FindCharacters, strings.Join(signs, " "), r, Details{Answers: []string{AnswerAccept}, Signs: signs}))
+			each = append(each, about1(FindCharacters, strings.Join(signs, " "), r, FindingDetails{Answers: []string{AnswerAccept}, Signs: signs}))
 		}
 	}
 	if count > 0 {
-		out = append(out, Finding{Kind: FindRound, Details: Details{
+		out = append(out, Finding{Kind: FindRound, Details: FindingDetails{
 			Answers: []string{AnswerAdded, AnswerText}, Texts: rounds, Count: count, Earlier: earlierRound,
 		}})
 	}
@@ -124,13 +124,13 @@ func Find(rows []Row, about About, language Language, earlierRound string, q *Qu
 	return out
 }
 
-func about1(kind, pattern string, r Row, d Details) Finding {
-	d.Texts = []Text{textOf(r)}
+func about1(kind, pattern string, r Row, d FindingDetails) Finding {
+	d.Texts = []ReceivedText{textOf(r)}
 	return Finding{Kind: kind, Pattern: pattern, Surah: r.Surah, From: r.Ayah, To: r.To, Details: d}
 }
 
 // patternOf names the reasons, each once.
-func patternOf(places []Place) string {
+func patternOf(places []UnclearPlace) string {
 	var why []string
 	for _, p := range places {
 		if !slices.Contains(why, p.Why) {
@@ -231,7 +231,7 @@ func findJoined(rows []Row, words []string) []Finding {
 
 func joinedFinding(rows []Row, why []string) Finding {
 	slices.Sort(why)
-	d := Details{Answers: []string{AnswerJoined, AnswerSeparate}, Why: slices.Compact(why), Same: true}
+	d := FindingDetails{Answers: []string{AnswerJoined, AnswerSeparate}, Why: slices.Compact(why), Same: true}
 	for _, r := range rows {
 		d.Texts = append(d.Texts, textOf(r))
 		d.Same = d.Same && r.Text == rows[0].Text && r.Notes == rows[0].Notes
@@ -257,7 +257,7 @@ func findCopies(rows []Row, words []string, q *Quran) []Finding {
 			continue
 		}
 		if o := rows[n]; n != i-1 && alike(q.arabic[o.Key], q.arabic[r.Key]) < 0.25 {
-			f := about1(FindCopy, "", r, Details{Answers: []string{AnswerAccept}})
+			f := about1(FindCopy, "", r, FindingDetails{Answers: []string{AnswerAccept}})
 			f.Details.Texts = append(f.Details.Texts, textOf(o))
 			out = append(out, f)
 		}
@@ -329,7 +329,7 @@ func findLengths(rows []Row, q *Quran) []Finding {
 	for i, r := range rows {
 		long := letters(r.Text) >= lengthOver || math.Exp(ours[i]+usual) >= lengthOver
 		if long && !isJoinedSign(r) && math.Abs(ratios[i]-usual) > math.Log(lengthOff) {
-			out = append(out, about1(FindLength, "", r, Details{Answers: []string{AnswerAccept}}))
+			out = append(out, about1(FindLength, "", r, FindingDetails{Answers: []string{AnswerAccept}}))
 		}
 	}
 	return append(out, findShifts(rows, theirs, ours, usual)...)
@@ -357,7 +357,7 @@ func findShifts(rows []Row, theirs, ours []float64, usual float64) []Finding {
 				out[last].To = rows[i+window-1].To
 			} else {
 				out = append(out, Finding{Kind: FindShifted, Surah: rows[i].Surah, From: rows[i].Ayah, To: rows[i+window-1].To,
-					Details: Details{Answers: []string{AnswerAccept}, Offset: by, Texts: []Text{textOf(rows[i]), textOf(rows[i+1])}}})
+					Details: FindingDetails{Answers: []string{AnswerAccept}, Offset: by, Texts: []ReceivedText{textOf(rows[i]), textOf(rows[i+1])}}})
 			}
 			break
 		}

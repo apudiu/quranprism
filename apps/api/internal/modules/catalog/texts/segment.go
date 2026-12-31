@@ -33,14 +33,14 @@ const (
 	KindLabel = "label" // a printed number of an Ayah
 )
 
-// Run is a piece of a text. The pieces of a text in a row are exactly that text.
-type Run struct {
+// TextRun is a piece of a text. The pieces of a text in a row are exactly that text.
+type TextRun struct {
 	Kind string `json:"k" enum:"text,added,note,label"`
 	Text string `json:"s"`
 }
 
-// Note is one of the notes, taken out of the block that the publisher prints.
-type Note struct {
+// TextNote is one of the notes, taken out of the block that the publisher prints.
+type TextNote struct {
 	Marker string `json:"marker" doc:"The number as it is printed, without its brackets. Empty when it has none."`
 	Text   string `json:"text"`
 }
@@ -51,8 +51,8 @@ type Segment struct {
 
 	Raw      string // as received
 	NotesRaw string // as received
-	Runs     []Run
-	Notes    []Note
+	Runs     []TextRun
+	Notes    []TextNote
 
 	Spoken             string // what a narrator reads
 	RawSHA             string // over Raw and NotesRaw
@@ -61,7 +61,7 @@ type Segment struct {
 }
 
 // NewSegment computes what follows from the text and its pieces. This is the only place.
-func NewSegment(k Key, to int16, raw, notesRaw string, runs []Run, notes []Note) (Segment, error) {
+func NewSegment(k Key, to int16, raw, notesRaw string, runs []TextRun, notes []TextNote) (Segment, error) {
 	s := Segment{Surah: k.Surah, From: k.Ayah, To: to, Raw: raw, NotesRaw: notesRaw, Runs: runs, Notes: notes}
 	if err := checkRuns(raw, runs); err != nil {
 		return s, fmt.Errorf("%s: %w", k, err)
@@ -79,7 +79,7 @@ var (
 	errNotTheText    = errors.New("the pieces in a row are not the text")
 )
 
-func checkRuns(raw string, runs []Run) error {
+func checkRuns(raw string, runs []TextRun) error {
 	rest := raw
 	for _, r := range runs {
 		switch r.Kind {
@@ -101,7 +101,7 @@ func checkRuns(raw string, runs []Run) error {
 // Spoken is the text without the signs of notes, printed numbers and the brackets around
 // added words, with every run of white space as one blank and none at the ends. A bracket
 // that is part of the translation itself stays.
-func Spoken(runs []Run, withAdded bool) string {
+func Spoken(runs []TextRun, withAdded bool) string {
 	var b strings.Builder
 	for _, r := range runs {
 		switch {

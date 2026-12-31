@@ -34,8 +34,8 @@ type Row struct {
 	Line  int
 }
 
-// About is what a file says of itself. Nobody has checked it.
-type About struct {
+// AboutFile is what a file says of itself. Nobody has checked it.
+type AboutFile struct {
 	ID       string `json:"id,omitempty" doc:"What the publisher calls the text."`
 	Title    string `json:"title,omitempty"`
 	Language string `json:"language,omitempty" doc:"A tag, or an English name."`
@@ -47,13 +47,13 @@ type About struct {
 // File is what was read.
 type File struct {
 	Format   string
-	About    About
+	About    AboutFile
 	Released time.Time // zero when the file does not say it
 	Rows     []Row
 }
 
-// Problem says why a file is refused, and where.
-type Problem struct {
+// FileProblem says why a file is refused, and where.
+type FileProblem struct {
 	Code    string `json:"code"`
 	Line    int    `json:"line,omitempty"`
 	Ayah    string `json:"ayah,omitempty" example:"2:255"`
@@ -62,7 +62,7 @@ type Problem struct {
 
 // Refusal is a file that cannot be taken. It names the places, or the first of them.
 type Refusal struct {
-	Problems []Problem
+	Problems []FileProblem
 	Count    int
 }
 
@@ -70,7 +70,7 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("texts: the file is refused, %d problems, the first: %s", r.Count, r.Problems[0].Message)
 }
 
-func (r *Refusal) add(p Problem) {
+func (r *Refusal) add(p FileProblem) {
 	if r.Count++; len(r.Problems) < maxProblems {
 		r.Problems = append(r.Problems, p)
 	}
@@ -84,7 +84,7 @@ func (r *Refusal) orNil() error {
 }
 
 func refuse(code string, line int, format string, args ...any) *Refusal {
-	return &Refusal{Problems: []Problem{{Code: code, Line: line, Message: fmt.Sprintf(format, args...)}}, Count: 1}
+	return &Refusal{Problems: []FileProblem{{Code: code, Line: line, Message: fmt.Sprintf(format, args...)}}, Count: 1}
 }
 
 const byteOrderMark = "\uFEFF"
@@ -124,7 +124,7 @@ func Read(raw []byte) (*File, error) {
 	var long Refusal
 	for _, r := range f.Rows {
 		if len(r.Text) > maxText || len(r.Notes) > maxText {
-			long.add(Problem{"text_too_long", r.Line, r.String(), fmt.Sprintf("%s is longer than %d bytes", r.Key, maxText)})
+			long.add(FileProblem{"text_too_long", r.Line, r.String(), fmt.Sprintf("%s is longer than %d bytes", r.Key, maxText)})
 		}
 	}
 	return f, long.orNil()
@@ -189,17 +189,17 @@ func Match(rows []Row, q *Quran) ([]Row, error) {
 			if r.To != r.Ayah {
 				name = fmt.Sprintf("%s-%d", name, r.To)
 			}
-			bad.add(Problem{"unknown_ayah", r.Line, name, "there is no Ayah " + name})
+			bad.add(FileProblem{"unknown_ayah", r.Line, name, "there is no Ayah " + name})
 			continue
 		}
 		if !visible(r.Text) {
-			bad.add(Problem{"blank", r.Line, r.String(), r.String() + " has no text"})
+			bad.add(FileProblem{"blank", r.Line, r.String(), r.String() + " has no text"})
 		}
 		first[r.Key] = i
 		for a := r.Ayah; a <= r.To; a++ {
 			k := Key{r.Surah, a}
 			if before, twice := at[k]; twice {
-				bad.add(Problem{"twice", r.Line, k.String(), fmt.Sprintf("%s is there twice, first in line %d", k, rows[before].Line)})
+				bad.add(FileProblem{"twice", r.Line, k.String(), fmt.Sprintf("%s is there twice, first in line %d", k, rows[before].Line)})
 				continue
 			}
 			at[k] = i
@@ -208,7 +208,7 @@ func Match(rows []Row, q *Quran) ([]Row, error) {
 	out := make([]Row, 0, len(rows))
 	for _, k := range q.keys {
 		if _, ok := at[k]; !ok {
-			bad.add(Problem{"missing", 0, k.String(), k.String() + " is missing"})
+			bad.add(FileProblem{"missing", 0, k.String(), k.String() + " is missing"})
 		}
 		if i, ok := first[k]; ok {
 			out = append(out, rows[i])

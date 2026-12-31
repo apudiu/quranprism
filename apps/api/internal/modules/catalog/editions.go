@@ -190,7 +190,7 @@ func (s *Service) PublishEdition(ctx context.Context, who audit.Actor, id uuid.U
 		if e.State != draft && e.State != demo {
 			return stateConflict("an Edition", e.State)
 		}
-		if err := missingFor(ctx, tx, id); err != nil {
+		if err := mayPublishEdition(ctx, tx, id); err != nil {
 			return err
 		}
 		e.State = published
@@ -198,22 +198,30 @@ func (s *Service) PublishEdition(ctx context.Context, who audit.Actor, id uuid.U
 	})
 }
 
-func missingFor(ctx context.Context, tx db.Tx, id uuid.UUID) error {
+func mayPublishEdition(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	has, err := tx.GetEditionStanding(ctx, id)
 	if err != nil {
 		return err
 	}
-	var missing []httperr.FieldProblem
-	for _, need := range []struct {
-		met        bool
-		what, says string
-	}{
+	return missingFor([]need{
 		{has.SourceApproved, "source.approval", "its Source is not approved"},
 		{has.TextDisplayCovered, "permission.text_display", "no permission in force allows its text to be shown"},
 		{has.TranslatorEnabled, "translator.enabled", "its Translator is disabled"},
-	} {
-		if !need.met {
-			missing = append(missing, httperr.FieldProblem{Location: need.what, Message: need.says})
+	})
+}
+
+// need is something without which nothing is published.
+type need struct {
+	met        bool
+	what, says string
+}
+
+// missingFor names all that is missing at once.
+func missingFor(needs []need) error {
+	var missing []httperr.FieldProblem
+	for _, n := range needs {
+		if !n.met {
+			missing = append(missing, httperr.FieldProblem{Location: n.what, Message: n.says})
 		}
 	}
 	if len(missing) == 0 {

@@ -28,9 +28,9 @@ func bracketOf(r rune) rune {
 
 func opens(r rune) bool { return r == '[' || r == '［' || r == '(' || r == '（' }
 
-// Place is something in a text or its notes that can be read in more than one way. Whoever
+// UnclearPlace is something in a text or its notes that can be read in more than one way. Whoever
 // answers takes one of the choices.
-type Place struct {
+type UnclearPlace struct {
 	In      string   `json:"in" enum:"text,notes"`
 	At      int      `json:"at" doc:"How many characters (Unicode code points) stand before it."`
 	Sign    string   `json:"sign" doc:"What stands there."`
@@ -59,7 +59,7 @@ type reading struct {
 	spans         []span // certain
 	rounds        []span // words in round brackets, for which one answer covers the whole file
 	starts        []noteStart
-	places        []Place // those of the notes first
+	places        []UnclearPlace // those of the notes first
 }
 
 // noteStart is where a note begins in the block of notes.
@@ -166,7 +166,7 @@ func read(k Key, to int16, raw, notesRaw string) reading {
 			numbers[i] = true
 		}
 		if why != "" {
-			r.place(Place{In: "text", Why: why, Choices: choices, from: m[0], to: m[1], number: digits})
+			r.place(UnclearPlace{In: "text", Why: why, Choices: choices, from: m[0], to: m[1], number: digits})
 		}
 	}
 	for _, m := range superscript.FindAllStringIndex(raw, -1) {
@@ -174,18 +174,18 @@ func read(k Key, to int16, raw, notesRaw string) reading {
 		if number(raw[m[0]:m[1]]) >= 0 {
 			why = "bare_number"
 		}
-		r.place(Place{In: "text", Why: why, Choices: []string{KindNote, KindText}, from: m[0], to: m[1]})
+		r.place(UnclearPlace{In: "text", Why: why, Choices: []string{KindNote, KindText}, from: m[0], to: m[1]})
 	}
 	r.readBrackets(taken, numbers)
 	r.finish()
 	return r
 }
 
-func (r *reading) place(p Place) { r.places = append(r.places, p) }
+func (r *reading) place(p UnclearPlace) { r.places = append(r.places, p) }
 
 // finish puts the places in order and says where they are for somebody who counts characters.
 func (r *reading) finish() {
-	slices.SortStableFunc(r.places, func(a, b Place) int {
+	slices.SortStableFunc(r.places, func(a, b UnclearPlace) int {
 		if a.In != b.In {
 			return strings.Compare(a.In, b.In) // notes before text
 		}
@@ -244,7 +244,7 @@ func (r *reading) readBrackets(from int, numbers []bool) {
 		}
 	}
 	for _, s := range strays {
-		p := Place{In: "text", Why: "open_bracket", Choices: []string{KindAdded, KindText}, from: s.at, to: s.at + s.len, until: len(r.raw)}
+		p := UnclearPlace{In: "text", Why: "open_bracket", Choices: []string{KindAdded, KindText}, from: s.at, to: s.at + s.len, until: len(r.raw)}
 		at, _ := slices.BinarySearch(signs, s.at)
 		if s.opens {
 			if at+1 < len(signs) {
@@ -276,7 +276,7 @@ func (r *reading) readLabel(k Key, to int16, notes []shaped) (end int) {
 	if slices.ContainsFunc(notes, func(n shaped) bool { return n.number == from }) {
 		choices = append(choices, KindNote)
 	}
-	r.place(Place{In: "text", Why: "printed_number", Choices: choices, from: begin, to: end})
+	r.place(UnclearPlace{In: "text", Why: "printed_number", Choices: choices, from: begin, to: end})
 	return end
 }
 
@@ -324,15 +324,15 @@ func (r *reading) readNotes() (sure, maybe []shaped) {
 				r.starts = append(r.starts, start)
 				sure = append(sure, s)
 			case s.shape == shape:
-				r.place(Place{In: "notes", Why: "note_twice", Choices: []string{KindNote, KindText}, from: start.at, to: start.text, number: digits})
+				r.place(UnclearPlace{In: "notes", Why: "note_twice", Choices: []string{KindNote, KindText}, from: start.at, to: start.text, number: digits})
 				maybe = append(maybe, s)
 			}
 		} else if m := bareStart.FindStringSubmatchIndex(rest); m != nil && shape == 0 {
 			digits := rest[max(m[2], m[4]):max(m[3], m[5])]
-			r.place(Place{In: "notes", Why: "note_bare_number", Choices: []string{KindNote, KindText}, from: begin, to: begin + m[1], number: digits})
+			r.place(UnclearPlace{In: "notes", Why: "note_bare_number", Choices: []string{KindNote, KindText}, from: begin, to: begin + m[1], number: digits})
 			maybe = append(maybe, shaped{number(digits), square}, shaped{number(digits), round})
 		} else if !begun && visible(line) {
-			r.place(Place{In: "notes", Why: "notes_without_number", Choices: []string{ChoiceKeep}, from: begin, to: begin})
+			r.place(UnclearPlace{In: "notes", Why: "notes_without_number", Choices: []string{ChoiceKeep}, from: begin, to: begin})
 		}
 		begun = begun || visible(line)
 		// The next number in the middle of a line may be the next note, or speak of it.
@@ -342,7 +342,7 @@ func (r *reading) readNotes() (sure, maybe []shaped) {
 				continue
 			}
 			from := begin + inside + m[0]
-			r.place(Place{In: "notes", Why: "note_inside_line", Choices: []string{KindNote, KindText}, from: from, to: from + m[1] - m[0], number: digits})
+			r.place(UnclearPlace{In: "notes", Why: "note_inside_line", Choices: []string{KindNote, KindText}, from: from, to: from + m[1] - m[0], number: digits})
 			maybe = append(maybe, s)
 			last = s.number
 		}
@@ -359,7 +359,7 @@ func shapedAt(in string, m []int) (shaped, string) {
 }
 
 // result makes the pieces and the notes from what is certain and one choice for each place.
-func (r *reading) result(choices []string, roundIsAdded bool) ([]Run, []Note) {
+func (r *reading) result(choices []string, roundIsAdded bool) ([]TextRun, []TextNote) {
 	spans := slices.Clone(r.spans)
 	if roundIsAdded {
 		spans = append(spans, r.rounds...)
@@ -383,7 +383,7 @@ func (r *reading) result(choices []string, roundIsAdded bool) ([]Run, []Note) {
 
 // cut makes the pieces. A sign of a note inside added words cuts them in two. Of brackets
 // inside brackets the outer ones count.
-func cut(raw string, spans []span) []Run {
+func cut(raw string, spans []span) []TextRun {
 	kinds, owner := make([]string, len(raw)), make([]int, len(raw))
 	paint := func(want func(string) bool) {
 		for n, s := range spans {
@@ -407,7 +407,7 @@ func cut(raw string, spans []span) []Run {
 	})
 	paint(func(k string) bool { return k == KindAdded })
 	paint(func(k string) bool { return k != KindAdded })
-	var runs []Run
+	var runs []TextRun
 	for from := 0; from < len(raw); {
 		to := from + 1
 		for to < len(raw) && kinds[to] == kinds[from] && owner[to] == owner[from] {
@@ -417,14 +417,14 @@ func cut(raw string, spans []span) []Run {
 		if kind == "" {
 			kind = KindText
 		}
-		runs = append(runs, Run{kind, raw[from:to]})
+		runs = append(runs, TextRun{kind, raw[from:to]})
 		from = to
 	}
 	return runs
 }
 
-func notesOf(raw string, starts []noteStart) []Note {
-	notes := []Note{}
+func notesOf(raw string, starts []noteStart) []TextNote {
+	notes := []TextNote{}
 	if !visible(raw) {
 		return notes
 	}
@@ -437,7 +437,7 @@ func notesOf(raw string, starts []noteStart) []Note {
 		if i+1 < len(starts) {
 			end = starts[i+1].at
 		}
-		notes = append(notes, Note{s.marker, strings.TrimFunc(raw[s.text:end], unicode.IsSpace)})
+		notes = append(notes, TextNote{s.marker, strings.TrimFunc(raw[s.text:end], unicode.IsSpace)})
 	}
 	return notes
 }

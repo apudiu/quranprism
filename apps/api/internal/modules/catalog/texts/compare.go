@@ -75,7 +75,7 @@ func (c *Change) look() bool {
 	return c.Kind != ""
 }
 
-func withoutNotes(runs []Run) string {
+func withoutNotes(runs []TextRun) string {
 	var b strings.Builder
 	for _, r := range runs {
 		if r.Kind != KindNote {
@@ -85,9 +85,9 @@ func withoutNotes(runs []Run) string {
 	return b.String()
 }
 
-// Piece is a part of two texts laid over each other. Those that are same or removed are the
+// TextPiece is a part of two texts laid over each other. Those that are same or removed are the
 // old text in a row, those that are same or added the new one.
-type Piece struct {
+type TextPiece struct {
 	Op   string `json:"op" enum:"same,removed,added"`
 	Text string `json:"text"`
 }
@@ -96,7 +96,7 @@ type Piece struct {
 const maxCells = 4_000_000
 
 // Differences compares two texts word by word.
-func Differences(before, after string) []Piece {
+func Differences(before, after string) []TextPiece {
 	a, b := wordsOf(before), wordsOf(after)
 	head := 0
 	for head < len(a) && head < len(b) && a[head] == b[head] {
@@ -106,7 +106,7 @@ func Differences(before, after string) []Piece {
 	for tail < len(a)-head && tail < len(b)-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
 		tail++
 	}
-	var out []Piece
+	var out []TextPiece
 	add := func(op, text string) {
 		if text == "" {
 			return
@@ -115,7 +115,7 @@ func Differences(before, after string) []Piece {
 			out[n-1].Text += text
 			return
 		}
-		out = append(out, Piece{op, text})
+		out = append(out, TextPiece{op, text})
 	}
 	add("same", strings.Join(a[:head], ""))
 	x, y := a[head:len(a)-tail], b[head:len(b)-tail]

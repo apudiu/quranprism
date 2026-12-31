@@ -31,7 +31,7 @@ var quran = func() *Quran {
 
 var french = Language{Tag: "fr", English: "French"}
 
-func short(runs []Run) string {
+func short(runs []TextRun) string {
 	var b strings.Builder
 	for _, r := range runs {
 		fmt.Fprintf(&b, "%s<%s>", map[string]string{KindText: "", KindAdded: "a", KindNote: "n", KindLabel: "l"}[r.Kind], r.Text)
@@ -111,9 +111,9 @@ func TestReading(t *testing.T) {
 	}
 }
 
-func answered(kind string, r Row, a Answer) *Answered {
+func answered(kind string, r Row, a FindingAnswer) *Answered {
 	rd := read(r.Key, r.To, r.Text, r.Notes)
-	return &Answered{about1(kind, "", r, Details{Answers: []string{AnswerRead}, Places: rd.places}), a}
+	return &Answered{about1(kind, "", r, FindingDetails{Answers: []string{AnswerRead}, Places: rd.places}), a}
 }
 
 func TestAnswers(t *testing.T) {
@@ -141,7 +141,7 @@ func TestAnswers(t *testing.T) {
 		{"notes without number", "Balo", " one\n", []string{ChoiceKeep}, false, "<Balo>", "Balo", "Balo", []string{"=one"}},
 	} {
 		row := Row{Key: Key{2, 255}, To: 255, Text: c.raw, Notes: c.notes}
-		s, err := segmentOf(row, 255, 255, answered(FindReading, row, Answer{Answer: AnswerRead, Choices: c.choices}), c.round)
+		s, err := segmentOf(row, 255, 255, answered(FindReading, row, FindingAnswer{Answer: AnswerRead, Choices: c.choices}), c.round)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -161,25 +161,25 @@ func TestAnswers(t *testing.T) {
 
 func TestAnswersThatDoNotFit(t *testing.T) {
 	row := Row{Key: Key{2, 255}, To: 255, Text: "Balo [2] zumi", Notes: "[1] one [2] two"}
-	f := answered(FindReading, row, Answer{}).Finding // two places
-	for name, a := range map[string]Answer{
+	f := answered(FindReading, row, FindingAnswer{}).Finding // two places
+	for name, a := range map[string]FindingAnswer{
 		"another answer":      {Answer: AnswerAccept},
 		"too few choices":     {Answer: AnswerRead, Choices: []string{KindNote}},
 		"no such choice":      {Answer: AnswerRead, Choices: []string{KindNote, KindLabel}},
-		"a letter is lost":    {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Bal [2] zumi"}}},
-		"a letter is changed": {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Bala "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
-		"something is added":  {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Balo [2] zumi!"}}},
-		"an empty piece":      {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindText, "Balo [2] zumi"}, {KindNote, ""}}},
-		"no such kind":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{"b", "Balo [2] zumi"}}},
-		"nothing left":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []Run{{KindLabel, "Balo [2] zumi"}}},
-		"passages":            {Answer: AnswerRead, Choices: []string{KindNote, KindNote}, Passages: []Passage{{From: 1, To: 2}}},
+		"a letter is lost":    {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Bal [2] zumi"}}},
+		"a letter is changed": {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Bala "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
+		"something is added":  {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi!"}}},
+		"an empty piece":      {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi"}, {KindNote, ""}}},
+		"no such kind":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{"b", "Balo [2] zumi"}}},
+		"nothing left":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindLabel, "Balo [2] zumi"}}},
+		"passages":            {Answer: AnswerRead, Choices: []string{KindNote, KindNote}, Passages: []JoinedPassage{{From: 1, To: 2}}},
 	} {
 		var no *ErrAnswer
 		if err := Check(f, a); !errors.As(err, &no) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	good := Answer{Answer: AnswerRead, Choices: []string{KindText}, Runs: []Run{{KindText, "Balo "}, {KindAdded, "[2] zumi"}}}
+	good := FindingAnswer{Answer: AnswerRead, Choices: []string{KindText}, Runs: []TextRun{{KindText, "Balo "}, {KindAdded, "[2] zumi"}}}
 	if err := Check(f, good); err != nil {
 		t.Error("own pieces:", err)
 	}
@@ -481,7 +481,7 @@ func kinds(found []Finding) string {
 const long = "Balo zumi fenako tarilo gosume pidara belu konari"
 
 func TestFindings(t *testing.T) {
-	if got := kinds(Find(rowsOf(textstest.Whole(3)), About{Language: "French"}, french, "", quran)); got != "" {
+	if got := kinds(Find(rowsOf(textstest.Whole(3)), AboutFile{Language: "French"}, french, "", quran)); got != "" {
 		t.Fatalf("a clean file: %s", got)
 	}
 	set := func(k Key, text, notes string) func([]Row) {
@@ -520,7 +520,7 @@ func TestFindings(t *testing.T) {
 	} {
 		rows := rowsOf(textstest.Whole(3))
 		c.change(rows)
-		got := kinds(Find(rows, About{Language: "French"}, french, "", quran))
+		got := kinds(Find(rows, AboutFile{Language: "French"}, french, "", quran))
 		if name == "round brackets" {
 			got, c.want = strings.Split(got, ";")[0], "round_brackets 0:0-0"
 		}
@@ -538,7 +538,7 @@ func TestAStretchThatIsOneOff(t *testing.T) {
 			rows[i].Text, rows[i].Notes = was[i+by].Text, was[i+by].Notes
 		}
 		var hit bool
-		for _, f := range Find(rows, About{}, french, "", quran) {
+		for _, f := range Find(rows, AboutFile{}, french, "", quran) {
 			hit = hit || f.Kind == FindShifted && f.Details.Offset == by && f.Surah == rows[420].Surah && f.From >= rows[395].Ayah && f.To <= rows[445].Ayah
 		}
 		if !hit {
@@ -558,18 +558,18 @@ func TestTheLanguage(t *testing.T) {
 	persian, english := Language{"fa", "Persian"}, Language{"en", "English"}
 	for name, c := range map[string]struct {
 		rows  []Row
-		about About
+		about AboutFile
 		as    Language
 		want  string
 	}{
-		"as it should be":        {say("le balo et la zumi de fe"), About{Language: "French"}, french, ""},
-		"a tag":                  {say("le balo et la zumi de fe"), About{Language: "fr"}, french, ""},
-		"it says another":        {say("balo zumi"), About{Language: "English"}, french, "named"},
-		"English words":          {say("the balo and the zumi of the fe"), About{}, french, "words"},
-		"French words":           {say("le balo et la zumi de fe"), About{}, english, "words"},
-		"other letters":          {say("the balo and the zumi of the fe"), About{Language: "Persian"}, persian, "script,words"},
-		"Arabic words in fa":     {say("بالو من في على ما لا"), About{Language: "Persian"}, persian, "words"},
-		"a language of no words": {say("balo zumi"), About{}, Language{"sw", "Swahili"}, ""},
+		"as it should be":        {say("le balo et la zumi de fe"), AboutFile{Language: "French"}, french, ""},
+		"a tag":                  {say("le balo et la zumi de fe"), AboutFile{Language: "fr"}, french, ""},
+		"it says another":        {say("balo zumi"), AboutFile{Language: "English"}, french, "named"},
+		"English words":          {say("the balo and the zumi of the fe"), AboutFile{}, french, "words"},
+		"French words":           {say("le balo et la zumi de fe"), AboutFile{}, english, "words"},
+		"other letters":          {say("the balo and the zumi of the fe"), AboutFile{Language: "Persian"}, persian, "script,words"},
+		"Arabic words in fa":     {say("بالو من في على ما لا"), AboutFile{Language: "Persian"}, persian, "words"},
+		"a language of no words": {say("balo zumi"), AboutFile{}, Language{"sw", "Swahili"}, ""},
 	} {
 		f := findLanguage(c.rows, c.about, c.as)
 		got := ""
@@ -586,14 +586,14 @@ func TestTheLanguage(t *testing.T) {
 func answerAll(found []Finding) []Answered {
 	out := make([]Answered, len(found))
 	for i, f := range found {
-		a := Answer{Answer: f.Details.Answers[0]}
+		a := FindingAnswer{Answer: f.Details.Answers[0]}
 		switch f.Kind {
 		case FindReading:
 			for _, p := range f.Details.Places {
 				a.Choices = append(a.Choices, p.Choices[0])
 			}
 		case FindJoined:
-			a.Passages = []Passage{{From: f.From, To: f.To, TextOf: f.From}}
+			a.Passages = []JoinedPassage{{From: f.From, To: f.To, TextOf: f.From}}
 		}
 		out[i] = Answered{f, a}
 	}
@@ -618,13 +618,13 @@ func TestBuilding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answers := answerAll(Find(rows, About{}, french, "", quran))
+	answers := answerAll(Find(rows, AboutFile{}, french, "", quran))
 	for i := range answers {
 		switch a := &answers[i]; {
 		case a.Kind == FindJoined && a.Surah == 2:
-			a.Answer.Passages = []Passage{{From: 27, To: 28}} // of three that look alike, two are one
+			a.Answer.Passages = []JoinedPassage{{From: 27, To: 28}} // of three that look alike, two are one
 		case a.Kind == FindJoined && a.Surah == 94:
-			a.Answer = Answer{Answer: AnswerSeparate}
+			a.Answer = FindingAnswer{Answer: AnswerSeparate}
 		}
 	}
 	segments, err := Build(rows, answers, quran)
@@ -681,34 +681,34 @@ func TestBuilding(t *testing.T) {
 }
 
 func TestPassagesThatAreRefused(t *testing.T) {
-	text := func(a int16, raw string) Text { return Text{2, a, a, raw, ""} }
-	f := Finding{Kind: FindJoined, Surah: 2, From: 5, To: 8, Details: Details{
-		Answers: []string{AnswerJoined}, Texts: []Text{text(5, "balo"), text(6, "balo"), text(7, "Balo"), text(8, "*")},
+	text := func(a int16, raw string) ReceivedText { return ReceivedText{2, a, a, raw, ""} }
+	f := Finding{Kind: FindJoined, Surah: 2, From: 5, To: 8, Details: FindingDetails{
+		Answers: []string{AnswerJoined}, Texts: []ReceivedText{text(5, "balo"), text(6, "balo"), text(7, "Balo"), text(8, "*")},
 	}}
 	for name, c := range map[string]struct {
-		is []Passage
+		is []JoinedPassage
 		ok bool
 	}{
-		"all":               {[]Passage{{5, 8, 7}}, true},
-		"two passages":      {[]Passage{{5, 6, 0}, {7, 8, 7}}, true},
+		"all":               {[]JoinedPassage{{5, 8, 7}}, true},
+		"two passages":      {[]JoinedPassage{{5, 6, 0}, {7, 8, 7}}, true},
 		"none":              {nil, false},
-		"without the sign":  {[]Passage{{5, 7, 5}}, false},
-		"one alone":         {[]Passage{{5, 5, 5}, {7, 8, 7}}, false},
-		"twice":             {[]Passage{{5, 7, 5}, {7, 8, 7}}, false},
-		"not said which":    {[]Passage{{5, 8, 0}}, false},
-		"the sign as text":  {[]Passage{{5, 8, 8}}, false},
-		"text of elsewhere": {[]Passage{{5, 6, 0}, {7, 8, 5}}, false},
-		"beyond":            {[]Passage{{5, 9, 5}}, false},
-		"backwards":         {[]Passage{{8, 5, 5}}, false},
+		"without the sign":  {[]JoinedPassage{{5, 7, 5}}, false},
+		"one alone":         {[]JoinedPassage{{5, 5, 5}, {7, 8, 7}}, false},
+		"twice":             {[]JoinedPassage{{5, 7, 5}, {7, 8, 7}}, false},
+		"not said which":    {[]JoinedPassage{{5, 8, 0}}, false},
+		"the sign as text":  {[]JoinedPassage{{5, 8, 8}}, false},
+		"text of elsewhere": {[]JoinedPassage{{5, 6, 0}, {7, 8, 5}}, false},
+		"beyond":            {[]JoinedPassage{{5, 9, 5}}, false},
+		"backwards":         {[]JoinedPassage{{8, 5, 5}}, false},
 	} {
-		if err := Check(f, Answer{Answer: AnswerJoined, Passages: c.is}); (err == nil) != c.ok {
+		if err := Check(f, FindingAnswer{Answer: AnswerJoined, Passages: c.is}); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
 func TestVerifyNoticesEveryChange(t *testing.T) {
-	good, err := NewSegment(Key{2, 5}, 5, "Balo [zumi][1] fe", "[1] tar", []Run{{KindText, "Balo "}, {KindAdded, "[zumi]"}, {KindNote, "[1]"}, {KindText, " fe"}}, []Note{{"1", "tar"}})
+	good, err := NewSegment(Key{2, 5}, 5, "Balo [zumi][1] fe", "[1] tar", []TextRun{{KindText, "Balo "}, {KindAdded, "[zumi]"}, {KindNote, "[1]"}, {KindText, " fe"}}, []TextNote{{"1", "tar"}})
 	if err != nil || len(Verify(good)) != 0 {
 		t.Fatal(err, Verify(good))
 	}
@@ -727,7 +727,7 @@ func TestVerifyNoticesEveryChange(t *testing.T) {
 			s.RawSHA = rawFingerprint(s.Raw, s.NotesRaw)
 		},
 		"the sum without the added": func(s *Segment) { s.SpokenWithoutAdded = s.SpokenSHA },
-		"a note":                    func(s *Segment) { s.Notes = []Note{{"1", "tor"}} },
+		"a note":                    func(s *Segment) { s.Notes = []TextNote{{"1", "tor"}} },
 	} {
 		s := good
 		s.Runs = slices.Clone(good.Runs)
@@ -736,7 +736,7 @@ func TestVerifyNoticesEveryChange(t *testing.T) {
 		}
 	}
 	// What changes a segment as a whole, sums and all, changes the sum over the version.
-	if other, _ := NewSegment(Key{2, 5}, 5, "Balo", "", []Run{{KindText, "Balo"}}, nil); Whole([]Segment{good}) == Whole([]Segment{other}) || Whole([]Segment{good}) == Whole(nil) {
+	if other, _ := NewSegment(Key{2, 5}, 5, "Balo", "", []TextRun{{KindText, "Balo"}}, nil); Whole([]Segment{good}) == Whole([]Segment{other}) || Whole([]Segment{good}) == Whole(nil) {
 		t.Error("an exchanged segment is not seen")
 	}
 }
@@ -779,7 +779,7 @@ func TestComparing(t *testing.T) {
 }
 
 func TestDifferencesAreBothTexts(t *testing.T) {
-	if got := Differences("Balo zumi fe, tar.", "Balo zuma fe tar."); !reflect.DeepEqual(got, []Piece{
+	if got := Differences("Balo zumi fe, tar.", "Balo zuma fe tar."); !reflect.DeepEqual(got, []TextPiece{
 		{"same", "Balo "}, {"removed", "zumi"}, {"added", "zuma"}, {"same", " fe"}, {"removed", ","}, {"same", " tar."},
 	}) {
 		t.Errorf("%+v", got)

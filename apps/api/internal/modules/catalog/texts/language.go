@@ -53,7 +53,7 @@ const lookAt = 400 // Ayahs that are enough to know a language
 
 // findLanguage compares what the file says, its letters and its small words with the
 // language of the Edition.
-func findLanguage(rows []Row, about About, l Language) *Finding {
+func findLanguage(rows []Row, about AboutFile, l Language) *Finding {
 	var why []string
 	tag, err := language.Parse(l.Tag)
 	if err != nil {
@@ -100,7 +100,7 @@ func findLanguage(rows []Row, about About, l Language) *Finding {
 	if len(why) == 0 {
 		return nil
 	}
-	return &Finding{Kind: FindLanguage, Details: Details{
+	return &Finding{Kind: FindLanguage, Details: FindingDetails{
 		Answers: []string{AnswerAccept}, Why: why, About: &about, Expected: fmt.Sprintf("%s (%s)", l.English, l.Tag),
 	}}
 }

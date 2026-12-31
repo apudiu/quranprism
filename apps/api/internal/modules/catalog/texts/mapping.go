@@ -57,7 +57,7 @@ func ReadMapping(raw []byte, q *Quran) (Mapping, error) {
 			return nil, err
 		}
 		if _, twice := m[theirs]; twice {
-			bad.add(Problem{"twice", line, theirs.String(), fmt.Sprintf("the publisher's %s is there twice", theirs)})
+			bad.add(FileProblem{"twice", line, theirs.String(), fmt.Sprintf("the publisher's %s is there twice", theirs)})
 		}
 		m[theirs] = Row{Key: k, To: to, Text: "-", Line: line}
 		ours = append(ours, m[theirs])
@@ -79,10 +79,10 @@ func (m Mapping) Renumber(rows []Row) ([]Row, error) {
 		to, ok := m[r.Key]
 		switch {
 		case !ok:
-			bad.add(Problem{"not_mapped", r.Line, r.String(), fmt.Sprintf("the mapping does not say what the publisher's %s is", r.Key)})
+			bad.add(FileProblem{"not_mapped", r.Line, r.String(), fmt.Sprintf("the mapping does not say what the publisher's %s is", r.Key)})
 			continue
 		case r.To != r.Ayah:
-			bad.add(Problem{"not_mapped", r.Line, r.String(), fmt.Sprintf("%s-%d covers several Ayahs, which cannot be mapped", r.Key, r.To)})
+			bad.add(FileProblem{"not_mapped", r.Line, r.String(), fmt.Sprintf("%s-%d covers several Ayahs, which cannot be mapped", r.Key, r.To)})
 			continue
 		}
 		seen[r.Key] = true
@@ -91,7 +91,7 @@ func (m Mapping) Renumber(rows []Row) ([]Row, error) {
 	}
 	for _, k := range slices.SortedFunc(maps.Keys(m), Key.compare) {
 		if !seen[k] {
-			bad.add(Problem{"missing", 0, k.String(), fmt.Sprintf("the publisher's %s is in the mapping and not in the file", k)})
+			bad.add(FileProblem{"missing", 0, k.String(), fmt.Sprintf("the publisher's %s is in the mapping and not in the file", k)})
 		}
 	}
 	return out, bad.orNil()

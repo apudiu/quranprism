@@ -6,16 +6,16 @@ import (
 	"slices"
 )
 
-// Answer is what a person says to a finding.
-type Answer struct {
-	Answer   string    `json:"answer" enum:"accept,added,text,joined,separate,read"`
-	Choices  []string  `json:"choices,omitempty" doc:"read: one for each place, in their order. With runs only for the places in the notes."`
-	Runs     []Run     `json:"runs,omitempty" doc:"read: the pieces of the text, when no choice says it right. In a row they have to be the text as received, to the last byte."`
-	Passages []Passage `json:"passages,omitempty" doc:"joined: which Ayahs belong together. What is not named stands by itself."`
+// FindingAnswer is what a person says to a finding.
+type FindingAnswer struct {
+	Answer   string          `json:"answer" enum:"accept,added,text,joined,separate,read"`
+	Choices  []string        `json:"choices,omitempty" doc:"read: one for each place, in their order. With runs only for the places in the notes."`
+	Runs     []TextRun       `json:"runs,omitempty" doc:"read: the pieces of the text, when no choice says it right. In a row they have to be the text as received, to the last byte."`
+	Passages []JoinedPassage `json:"passages,omitempty" doc:"joined: which Ayahs belong together. What is not named stands by itself."`
 }
 
-// Passage is a run of Ayahs that the translator joined.
-type Passage struct {
+// JoinedPassage is a run of Ayahs that the translator joined.
+type JoinedPassage struct {
 	From   int16 `json:"ayah_from"`
 	To     int16 `json:"ayah_to"`
 	TextOf int16 `json:"text_of,omitempty" doc:"The Ayah whose text is taken, where the texts are not the same to the last byte."`
@@ -24,7 +24,7 @@ type Passage struct {
 // Answered is a finding with its answer.
 type Answered struct {
 	Finding
-	Answer Answer
+	Answer FindingAnswer
 }
 
 // ErrAnswer is an answer that does not fit its finding. Its text is for whoever answered.
@@ -39,7 +39,7 @@ func wrong(format string, args ...any) error { return &ErrAnswer{fmt.Sprintf(for
 var ErrOtherRules = errors.New("texts: the file is read in another way than when its findings were written")
 
 // Check refuses an answer that would not work.
-func Check(f Finding, a Answer) error {
+func Check(f Finding, a FindingAnswer) error {
 	if !slices.Contains(f.Details.Answers, a.Answer) {
 		return wrong("this can be answered with %q", f.Details.Answers)
 	}
@@ -61,18 +61,18 @@ func Check(f Finding, a Answer) error {
 	return nil
 }
 
-func checkPassages(f Finding, passages []Passage) error {
+func checkPassages(f Finding, passages []JoinedPassage) error {
 	if len(passages) == 0 {
 		return wrong("say which Ayahs belong together")
 	}
 	covered := map[int16]bool{}
 	for _, p := range passages {
-		from := slices.IndexFunc(f.Details.Texts, func(t Text) bool { return t.Ayah == p.From })
-		to := slices.IndexFunc(f.Details.Texts, func(t Text) bool { return t.To == p.To })
+		from := slices.IndexFunc(f.Details.Texts, func(t ReceivedText) bool { return t.Ayah == p.From })
+		to := slices.IndexFunc(f.Details.Texts, func(t ReceivedText) bool { return t.To == p.To })
 		if from < 0 || to <= from {
 			return wrong("%d to %d is no passage of several texts out of %d to %d", p.From, p.To, f.From, f.To)
 		}
-		of := slices.IndexFunc(f.Details.Texts, func(t Text) bool { return t.Ayah == p.TextOf })
+		of := slices.IndexFunc(f.Details.Texts, func(t ReceivedText) bool { return t.Ayah == p.TextOf })
 		same := true
 		for _, t := range f.Details.Texts[from : to+1] {
 			if covered[t.Ayah] {
@@ -102,12 +102,12 @@ func checkPassages(f Finding, passages []Passage) error {
 // segmentOf reads one row with the answer to what is unclear about it.
 func segmentOf(r Row, from, to int16, a *Answered, roundIsAdded bool) (Segment, error) {
 	rd := read(r.Key, r.To, r.Text, r.Notes)
-	var places []Place
-	var answer Answer
+	var places []UnclearPlace
+	var answer FindingAnswer
 	if a != nil {
 		places, answer = a.Details.Places, a.Answer
 	}
-	if !slices.EqualFunc(rd.places, places, func(a, b Place) bool {
+	if !slices.EqualFunc(rd.places, places, func(a, b UnclearPlace) bool {
 		return a.In == b.In && a.At == b.At && a.Sign == b.Sign && a.Why == b.Why && slices.Equal(a.Choices, b.Choices)
 	}) {
 		return Segment{}, ErrOtherRules
@@ -159,7 +159,7 @@ func Build(rows []Row, answers []Answered, q *Quran) ([]Segment, error) {
 			round = a.Answer.Answer
 		}
 	}
-	passages := map[Key]Passage{}
+	passages := map[Key]JoinedPassage{}
 	if err := passagesOf(rows, joined, passages); err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func Build(rows []Row, answers []Answered, q *Quran) ([]Segment, error) {
 	return out, Complete(out, q)
 }
 
-func passagesOf(rows []Row, joined map[Key]*Answered, into map[Key]Passage) error {
+func passagesOf(rows []Row, joined map[Key]*Answered, into map[Key]JoinedPassage) error {
 	words := make([]string, len(rows))
 	for i, r := range rows {
 		words[i] = folded(r.Text)
