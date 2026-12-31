@@ -329,7 +329,8 @@ it("a few choices need no search, and are a list like the others", async () => {
   button.focus();
   press(button, "ArrowDown");
   await until(() => expect(offered()).toEqual(["Choose one", "Albanian", "Chinese", "Dutch"]));
-  await until(() => expect(document.activeElement?.closest("[role=listbox]")).toBeTruthy());
+  // On an entry, not only in the list: a key before that goes to the first one.
+  await until(() => expect(document.activeElement?.getAttribute("role")).toBe("option"));
   press(document.activeElement!, "ArrowDown");
   await settle();
   press(document.activeElement!, "Enter");
