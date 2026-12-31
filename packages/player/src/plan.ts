@@ -12,6 +12,7 @@ export interface Part {
 /** A language that can be heard in this Surah. */
 export interface Voice {
   language: string;
+  reciter: string;
   /** Each file at the Ayah it begins with, the Bismillah at 0. */
   files: (Track | undefined)[];
 }
@@ -19,12 +20,13 @@ export interface Voice {
 export function voiceOf(language: string, answer: SurahAnswer): Voice {
   const files: Voice["files"] = [answer.bismillah ?? undefined];
   for (const track of answer.tracks) files[track.ayah_from] = track;
-  return { language, files };
+  return { language, reciter: answer.reciter.slug, files };
 }
 
 /** One file in its place. The Bismillah before a Surah is Ayah 0. */
 export interface Sound {
   language: string;
+  reciter: string;
   from: number;
   to: number;
   track: Track;
@@ -39,12 +41,14 @@ export interface Passage {
   length_ms: number;
 }
 
+type Pauses = Pick<Setup, "pause_language_ms" | "pause_passage_ms">;
+
 export interface Plan {
   passages: Passage[];
   length_ms: number;
+  /** The pauses that are counted in it. */
+  pauses: Pauses;
 }
-
-type Pauses = Pick<Setup, "pause_language_ms" | "pause_passage_ms">;
 
 export function partsOf(setup: Setup): Part[] {
   const parts: Part[] = [];
@@ -71,10 +75,11 @@ export const pauseBetween = (before: Sound | undefined, after: Sound, pauses: Pa
  */
 export function soundsIn(voices: Voice[], from: number, to: number): Sound[] {
   const sounds: Sound[] = [];
-  for (const { language, files } of voices) {
+  for (const { language, reciter, files } of voices) {
     for (let ayah = from; ayah <= to; ayah++) {
       const track = files[ayah];
-      if (track) sounds.push({ language, from: ayah, to: ayah === 0 ? 0 : track.ayah_to, track });
+      if (track)
+        sounds.push({ language, reciter, from: ayah, to: ayah === 0 ? 0 : track.ayah_to, track });
     }
   }
   return sounds;
@@ -127,5 +132,10 @@ export function planOf(voices: Voice[], part: Part, pauses: Pauses): Plan {
     passages.push({ ...run, sounds, start_ms, length_ms });
     start_ms += length_ms + pauses.pause_passage_ms;
   }
-  return { passages, length_ms: Math.max(0, start_ms - pauses.pause_passage_ms) };
+  const { pause_language_ms, pause_passage_ms } = pauses;
+  return {
+    passages,
+    length_ms: Math.max(0, start_ms - pause_passage_ms),
+    pauses: { pause_language_ms, pause_passage_ms },
+  };
 }

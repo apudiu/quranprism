@@ -72,6 +72,8 @@ export interface Position {
   surah: number;
   ayah: number;
   language: string;
+  /** Whose file the offset belongs to. Null if nobody knows: then the passage starts anew. */
+  reciter: string | null;
   offset_ms: number;
   updated_at: string;
 }

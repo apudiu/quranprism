@@ -218,10 +218,15 @@ describe("what comes in", () => {
       surah: 2,
       ayah: 255,
       language: "ar",
+      reciter: "ar-1",
       offset_ms: 1_200,
       updated_at: "2026-12-31T00:00:00.000Z",
     };
     expect(readPosition({ ...position, more: 1 })).toEqual(position);
+    expect(readPosition({ ...position, reciter: undefined })).toEqual({
+      ...position,
+      reciter: null,
+    });
     expect(readPosition({ ...position, ayah: 287 })).toBeNull();
     expect(readPosition({ ...position, offset_ms: -1 })).toBeNull();
     expect(readPosition("2:255")).toBeNull();

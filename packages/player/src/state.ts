@@ -1,3 +1,4 @@
+import { readVolume } from "./check";
 import type { Position, Setup, SurahAnswer } from "./contracts";
 import type { Part, Plan, Sound, Voice } from "./plan";
 
@@ -5,11 +6,8 @@ import type { Part, Plan, Sound, Voice } from "./plan";
 export type Event = PageEvent | AnswerEvent | Report;
 
 export type PageEvent =
-  /**
-   * Something else is played from now on. It is loaded, and starts with `play`. `reciter` is
-   * the one that was written with the position.
-   */
-  | { type: "open"; setup: Setup; position?: Position | null; reciter?: string | null }
+  /** Something else is played from now on. It is loaded, and starts with `play`. */
+  | { type: "open"; setup: Setup; position?: Position | null }
   /** The same setup, changed: languages, order, Reciters, mix, pauses, items. */
   | { type: "setup"; setup: Setup }
   | { type: "volume"; volume: number }
@@ -87,8 +85,6 @@ export interface AskCommand {
 export interface WriteCommand {
   type: "write";
   position: Position;
-  /** Whose file it was. A position has no place for it, and `PB-12` needs it. */
-  reciter: string | null;
 }
 
 export type Command = OutputCommand | AskCommand | WriteCommand;
@@ -118,7 +114,8 @@ export type Slot =
   | { state: "asked"; n: number }
   | { state: "unanswered" }
   | { state: "ready"; answer: SurahAnswer; voice: Voice }
-  | { state: "missing"; why: Missing };
+  /** With a number, a language that was `skipped` is asked for again while the others go on. */
+  | { state: "missing"; why: Missing; n?: number };
 
 /** The answers for a Surah, kept until the player leaves it. The key is language and slug. */
 export interface Surah {
@@ -153,9 +150,13 @@ export type Doing =
 /** Where to begin as soon as the answers are there. */
 export interface Target {
   ayah: number | "first" | "last";
+  /** The file that the offset is good for (`PB-12`). Null: the passage from its start. */
   language: string | null;
+  reciter: string | null;
   offset_ms: number;
   pause_ms: number;
+  /** Whoever begins with Ayah 1 hears the Bismillah before it (`PB-21`). */
+  head: boolean;
 }
 
 /** How often something was tried since a sound last came along. */
@@ -180,10 +181,10 @@ export interface State {
   queue: Sound[];
   at: number;
   /**
-   * The last Ayah that each language was heard to, so that nothing is heard twice when the
-   * languages change, or a new one joins this passage to the one before.
+   * The Ayahs that really sounded in each language since the last jump, so that nothing is heard
+   * twice or left out when the languages change. 0 is the Bismillah.
    */
-  heard: Record<string, number>;
+  heard: Record<string, { from: number; to: number }[]>;
   offset_ms: number;
   target: Target | null;
   doing: Doing;
@@ -222,7 +223,8 @@ export const initial = (device: { volume: number; can_set_volume: boolean }): St
   effort: EFFORT,
   repeat: { mode: "off", left: null },
   sleep: null,
-  ...device,
+  can_set_volume: device.can_set_volume,
+  volume: readVolume(device.volume),
   n: 0,
   prepared: null,
   written_ms: 0,

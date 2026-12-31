@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "./contracts";
+import type { AskCommand } from "./state";
+import { fakeAnswer } from "./testing";
 import { Room, setupOf } from "./testing-room";
 
 const setup = setupOf(
@@ -14,13 +16,14 @@ const place = (more: Partial<Position> = {}): Position => ({
   surah: 113,
   ayah: 3,
   language: "en",
+  reciter: "en-1",
   offset_ms: 400,
   updated_at: "2026-12-31T00:00:00.000Z",
   ...more,
 });
-const opened = (position: Position, reciter: string | null = "en-1", with_ = setup) => {
+const opened = (position: Position, with_ = setup) => {
   const room = new Room();
-  room.send({ type: "open", setup: with_, position, reciter });
+  room.send({ type: "open", setup: with_, position });
   return room.view;
 };
 
@@ -36,10 +39,13 @@ describe("the position", () => {
     room.output.advance(300);
     room.send({ type: "pause" });
     expect(room.written).toHaveLength(times.length + 1);
-    // Who does not play writes nothing (`PB-16`).
-    room.send({ type: "next" });
+    // Who does not play writes nothing by the clock (`PB-16`), but a jump at once.
     room.output.advance(60_000);
     expect(room.written).toHaveLength(times.length + 1);
+    room.send({ type: "go", item: 1, surah: 113, ayah: 4 });
+    room.output.advance(60_000);
+    expect(room.written).toHaveLength(times.length + 2);
+    expect(room.written.at(-1)?.position).toMatchObject({ surah: 113, ayah: 4, offset_ms: 0 });
   });
 
   it("leads back to the same place (PB-11)", () => {
@@ -49,10 +55,16 @@ describe("the position", () => {
     room.send({ type: "pause" });
     const written = room.written.at(-1);
     expect(written).toMatchObject({
-      position: { item_index: 1, surah: 113, ayah: 3, language: "en", offset_ms: 400 },
-      reciter: "en-1",
+      position: {
+        item_index: 1,
+        surah: 113,
+        ayah: 3,
+        language: "en",
+        reciter: "en-1",
+        offset_ms: 400,
+      },
     });
-    const view = opened(written!.position, written!.reciter);
+    const view = opened(written!.position);
     expect(view).toMatchObject({
       status: "paused",
       item: 1,
@@ -69,21 +81,73 @@ describe("the position", () => {
       reading: { reciter: { language: "ar" } },
       file_ms: { at: 0 },
     };
-    expect(opened(place(), "en-2")).toMatchObject(start);
-    expect(opened(place(), null)).toMatchObject(start);
-    expect(opened(place({ language: "fr" }), "fr-1")).toMatchObject(start);
+    expect(opened(place({ reciter: "en-2" }))).toMatchObject(start);
+    expect(opened(place({ reciter: null }))).toMatchObject(start);
+    expect(opened(place({ language: "fr", reciter: "fr-1" }))).toMatchObject(start);
     expect(opened(place({ offset_ms: 999_999 }))).toMatchObject(start);
   });
 
   it("counts what stands before it as heard", () => {
     const room = new Room();
-    room.send({ type: "open", setup, position: place(), reciter: "en-1" });
+    room.send({ type: "open", setup, position: place() });
     room.send({ type: "play" });
     const { "113": cells } = setup.reciters;
     const reciters = { ...setup.reciters, "113": { ...cells, en: "en-2" } };
     room.send({ type: "setup", setup: { ...setup, reciters } });
     room.output.advance(1_503);
     expect(room.files).toEqual(["en-2/113/3-3"]);
+  });
+
+  it("goes on inside a file of the first language too", () => {
+    const view = opened(place({ language: "ar", reciter: "ar-1", offset_ms: 700 }));
+    expect(view).toMatchObject({ reading: { reciter: { language: "ar" } }, file_ms: { at: 700 } });
+  });
+
+  it("leads back to an Ayah that only joined Ayahs brought in", () => {
+    const api = (command: AskCommand) =>
+      fakeAnswer({
+        surah: command.surah,
+        language: command.language,
+        slug: command.reciter,
+        joined: command.surah === 2 && command.language === "en" ? [{ from: 26, to: 27 }] : [],
+      });
+    const two = setupOf(
+      ["ar", "en"],
+      [
+        [1, 1, 1, 7],
+        [2, 27, 2, 30],
+      ],
+    );
+    const room = new Room(api);
+    room.send({ type: "open", setup: two });
+    room.send({ type: "go", item: 1, surah: 2, ayah: 27 });
+    room.send({ type: "play" });
+    room.output.advance(300);
+    room.send({ type: "pause" });
+    const { position } = room.written.at(-1)!;
+    expect(position).toMatchObject({ item_index: 1, surah: 2, ayah: 26, offset_ms: 300 });
+    const later = new Room(api);
+    later.send({ type: "open", setup: two, position });
+    expect(later.view).toMatchObject({
+      item: 1,
+      surah: 2,
+      passage: { from: 26, to: 27 },
+      file_ms: { at: 300 },
+    });
+    // Nothing joins them any more: the nearest Ayah of the item.
+    const alone = new Room(api);
+    alone.send({ type: "open", setup: { ...two, layers: two.layers.slice(0, 1) }, position });
+    expect(alone.view).toMatchObject({ item: 1, surah: 2, passage: { from: 27, to: 27 } });
+  });
+
+  it("names the Reciter whose file it is, also while another one is awaited", () => {
+    const room = new Room().start(setup);
+    room.output.advance(1_001 + 500 + 300);
+    room.slow = true;
+    const reciters = { ...setup.reciters, "1": { ar: "ar-1", en: "en-2" } };
+    room.send({ type: "setup", setup: { ...setup, reciters } });
+    room.send({ type: "pause" });
+    expect(room.written.at(-1)?.position).toMatchObject({ reciter: "en-1", offset_ms: 300 });
   });
 
   it("finds its Ayah in another item, or begins at the start", () => {
@@ -106,7 +170,7 @@ describe("the position", () => {
     room.send({ type: "pause" });
     const { position } = room.written.at(-1)!;
     expect(position).toMatchObject({ ayah: 1, language: "ar", offset_ms: 0 });
-    expect(opened(position, "ar-1").passage).toEqual({ from: 0, to: 0 });
+    expect(opened(position).passage).toEqual({ from: 0, to: 0 });
   });
 
   it("is the beginning again after the end", () => {

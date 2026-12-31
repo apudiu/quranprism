@@ -11,6 +11,10 @@ const AYAHS = [
   8, 19, 5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
 ];
 
+/** The volume of the listener. What is no number is the volume that nobody touched. */
+export const readVolume = (volume: number): number =>
+  Number.isFinite(volume) ? Math.min(100, Math.max(0, volume)) : 100;
+
 /** 0 for a Surah that does not exist. */
 export const ayahsOf = (surah: number): number => AYAHS[surah - 1] ?? 0;
 
@@ -23,7 +27,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isWhole = (value: unknown, from: number, to: number): value is number =>
   Number.isInteger(value) && (value as number) >= from && (value as number) <= to;
 
-const isAyah = (surah: unknown, ayah: unknown): boolean =>
+export const isAyah = (surah: unknown, ayah: unknown): boolean =>
   isWhole(surah, 1, AYAHS.length) && isWhole(ayah, 1, ayahsOf(surah));
 
 const isItem = (value: unknown): value is Item =>
@@ -68,7 +72,7 @@ export function readSetup(value: unknown): Setup | null {
 /** A position from the device or the API. Whether it fits the setup is seen when it is used. */
 export function readPosition(value: unknown): Position | null {
   if (!isObject(value)) return null;
-  const { item_index, surah, ayah, language, offset_ms, updated_at } = value;
+  const { item_index, surah, ayah, language, reciter, offset_ms, updated_at } = value;
   if (!isWhole(item_index, 0, Number.MAX_SAFE_INTEGER) || !isAyah(surah, ayah)) return null;
   if (typeof language !== "string" || typeof updated_at !== "string") return null;
   if (!isWhole(offset_ms, 0, Number.MAX_SAFE_INTEGER)) return null;
@@ -77,18 +81,23 @@ export function readPosition(value: unknown): Position | null {
     surah: surah as number,
     ayah: ayah as number,
     language,
+    reciter: typeof reciter === "string" ? reciter : null,
     offset_ms,
     updated_at,
   };
 }
 
-const isTrack = (track: Track | undefined): track is Track =>
-  track !== undefined &&
+const isTrack = (track: unknown): track is Track =>
+  isObject(track) &&
+  typeof track.duration_ms === "number" &&
   Number.isFinite(track.duration_ms) &&
   track.duration_ms > 0 &&
   Number.isFinite(track.loudness_lufs) &&
   typeof track.url === "string" &&
   track.url !== "";
+
+const hasWords = ({ text }: Track): boolean =>
+  isObject(text) && Array.isArray(text.runs) && Array.isArray(text.notes);
 
 /**
  * What is wrong with an answer, or null. It is refused as a whole and never repaired: a hole
@@ -114,7 +123,7 @@ export function faultIn(
   // Nobody hears a translation whose words cannot be shown (`REC-15`).
   if (asked.language !== ARABIC) {
     if (answer.text_version === null) return "text";
-    if (tracks.some((track) => !track.text) || (bismillah && !bismillah.text)) return "text";
+    if (![...tracks, ...(bismillah ? [bismillah] : [])].every(hasWords)) return "text";
   }
   return null;
 }

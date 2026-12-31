@@ -40,6 +40,10 @@ export class FakeOutput implements AudioOutput {
     return this.#playing && this.#held?.kind === "file" ? this.#held.url : null;
   }
 
+  readonly foretold: { url: string; was_prepared: boolean }[] = [];
+  /** The address that is to be fetched ahead, until the next file is loaded. */
+  prepared: string | null = null;
+
   /** The number of what plays at this moment, a file or a silence. */
   get busy_with(): number | null {
     return this.#playing && this.#held ? this.#held.n : null;
@@ -53,6 +57,9 @@ export class FakeOutput implements AudioOutput {
         this.#held = { kind: "file", n, url, at_ms, length_ms };
         this.#gain = gain;
         this.#playing = false;
+        // How well it was foretold, for whoever wants to know.
+        this.foretold.push({ url, was_prepared: this.prepared === url });
+        this.prepared = null;
         return;
       }
       case "silence":
@@ -66,6 +73,7 @@ export class FakeOutput implements AudioOutput {
         this.#playing = false;
         return;
       case "stop":
+        this.prepared = null;
         this.#held = null;
         this.#playing = false;
         return;
@@ -73,6 +81,7 @@ export class FakeOutput implements AudioOutput {
         this.#gain = command.gain;
         return;
       case "prepare":
+        this.prepared = command.url;
         return;
     }
   }

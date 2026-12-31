@@ -89,15 +89,15 @@ function statusOf({ doing, trouble, playing }: State): View["status"] {
 }
 
 /** The place on the long bar. */
-function elapsed({ setup, plan, queue, at, offset_ms, doing }: State): number {
+function elapsed({ plan, queue, at, offset_ms, doing }: State): number {
   const current = queue[at];
   if (doing.kind === "finished") return plan?.length_ms ?? 0;
   const passage = plan?.passages.findLast(({ from }) => current && from <= current.from);
-  if (!setup || !passage || !current) return 0;
+  if (!plan || !passage || !current) return 0;
   let ms = passage.start_ms;
   let before: string | null = null;
   for (const sound of passage.sounds) {
-    if (before !== null && before !== sound.language) ms += setup.pause_language_ms;
+    if (before !== null && before !== sound.language) ms += plan.pauses.pause_language_ms;
     if (sound.language === current.language && sound.from === current.from) return ms + offset_ms;
     ms += sound.track.duration_ms;
     before = sound.language;

@@ -8,7 +8,10 @@ import type { View } from "./view";
 
 export interface Around {
   output: AudioOutput;
-  /** Asks the API for a Reciter's Surah. What it throws counts as no network. */
+  /**
+   * Asks the API for a Reciter's Surah. What it throws counts as no network. It has to give up
+   * by itself after some 20 seconds: the player has no clock and waits for as long as it takes.
+   */
   ask: (command: AskCommand) => Promise<SurahAnswer | NoAnswer>;
   /** Keeps a position. */
   write: (command: WriteCommand) => void;
@@ -16,6 +19,8 @@ export interface Around {
   now: () => number;
   /** After every change. */
   changed: (view: View) => void;
+  /** What one of the others threw. The player goes on. */
+  report: (error: unknown) => void;
   /** The volume of the listener on this device, 0 to 100 (`PB-17`). */
   volume: number;
 }
@@ -34,6 +39,15 @@ export function createPlayer(around: Around): {
     if (command.type === "write") around.write(command);
     else if (command.type === "ask") void ask(command);
     else output.do(command);
+  }
+
+  /** A storage that is full, or a page with a fault, must not stop a recitation. */
+  function safely(run: () => void): void {
+    try {
+      run();
+    } catch (error) {
+      around.report(error);
+    }
   }
 
   async function ask(command: AskCommand): Promise<void> {
@@ -61,12 +75,12 @@ export function createPlayer(around: Around): {
       for (let next = waiting.shift(); next; next = waiting.shift()) {
         const result = step(state, next, around.now());
         ({ state } = result);
-        result.commands.forEach(run);
+        for (const command of result.commands) safely(() => run(command));
       }
     } finally {
       isRunning = false;
     }
-    if (state !== before) around.changed(look(state));
+    if (state !== before) safely(() => around.changed(look(state)));
   }
 
   output.listen(receive);
