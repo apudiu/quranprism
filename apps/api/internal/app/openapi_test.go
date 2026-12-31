@@ -69,6 +69,21 @@ func TestPermissionsOfTheAdminOperations(t *testing.T) {
 		"list-users": "user:view", "get-user": "user:view",
 		"disable-user": "user:disable", "enable-user": "user:disable",
 		"list-audit-log": "audit_log:view",
+
+		"list-languages": "language:view", "create-language": "language:create", "update-language": "language:update",
+		"disable-language": "language:disable", "enable-language": "language:disable",
+		"list-sources": "source:view", "get-source": "source:view", "create-source": "source:create", "update-source": "source:update",
+		"approve-source": "source:update", "refuse-source": "source:update", "withdraw-source": "source:update",
+		"show-source-purge": "source:purge", "purge-source": "source:purge",
+		"list-permission-records": "source:view", "get-permission-record": "source:view",
+		"create-permission-record": "source:update", "withdraw-permission-record": "source:update",
+		"upload-permission-document": "source:update", "get-permission-document": "source:update",
+		"list-country-blocks": "source:view", "create-country-block": "source:update", "delete-country-block": "source:update",
+		"list-translators": "translator:view", "get-translator": "translator:view", "create-translator": "translator:create",
+		"update-translator": "translator:update", "disable-translator": "translator:disable", "enable-translator": "translator:disable",
+		"list-editions": "translator:view", "get-edition": "translator:view", "create-edition": "translator:create",
+		"update-edition": "translator:update", "disable-edition": "translator:disable", "enable-edition": "translator:disable",
+		"publish-edition": "edition:publish", "show-edition-in-demo": "edition:publish",
 	}
 	seen := 0
 	for path, methods := range operations(t) {

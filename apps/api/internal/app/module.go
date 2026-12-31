@@ -6,6 +6,7 @@ import (
 	aclmod "github.com/apudiu/quranprism/api/internal/modules/acl"
 	auditmod "github.com/apudiu/quranprism/api/internal/modules/audit"
 	authmod "github.com/apudiu/quranprism/api/internal/modules/auth"
+	catalogmod "github.com/apudiu/quranprism/api/internal/modules/catalog"
 	contentmod "github.com/apudiu/quranprism/api/internal/modules/content"
 	usermod "github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/cache"
@@ -40,6 +41,7 @@ var Platform = fx.Options(
 // Domains is the registry of business modules currently in the api.
 // Adding a new module = one line here; nothing else.
 var Domains = fx.Options(
+	catalogmod.Module, // first: at the start it refuses a database of another CATALOG_MODE, before anybody writes
 	aclmod.Module,
 	auditmod.Module,
 	usermod.Module,
@@ -68,6 +70,12 @@ var Jobs = fx.Options(
 	storage.Module(storage.Jobs),
 	Domains,
 )
+
+// Tool builds what a command needs out of the parts of the API, so that both get the same, but
+// starts nothing. It ends with the command.
+func Tool(options ...fx.Option) error {
+	return fx.New(Platform, storage.Module(storage.Requests), Domains, fx.Options(options...), fx.NopLogger).Err()
+}
 
 // WorkerApp is the graph behind `qp serve:worker`, which does the jobs of the queue.
 var WorkerApp = fx.Options(

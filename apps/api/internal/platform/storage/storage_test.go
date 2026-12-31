@@ -97,11 +97,11 @@ func TestSignedForHowLong(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range []time.Duration{-time.Second, 0, time.Millisecond, MaxSignedFor + time.Second} {
-		if at, err := s.SignedURL(t.Context(), "k", d); err == nil {
+		if at, err := s.SignedURL(t.Context(), "k", d, ""); err == nil {
 			t.Errorf("%s: %s", d, at)
 		}
 	}
-	at, err := s.SignedURL(t.Context(), "k", 6*time.Hour)
+	at, err := s.SignedURL(t.Context(), "k", 6*time.Hour, "")
 	if err != nil || !strings.HasPrefix(at, "http://outside:2/a/k?") || !strings.Contains(at, "X-Amz-Expires=21600&") {
 		t.Error(at, err)
 	}

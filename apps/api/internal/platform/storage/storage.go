@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -308,15 +309,20 @@ func (s *Store) Delete(ctx context.Context, b Bucket, key string) error {
 
 // SignedURL is an address in Private that works without a key until it ends. Whoever has
 // it can read the file, so it belongs into no log. It is made without asking the store,
-// also for a file that is not there.
-func (s *Store) SignedURL(ctx context.Context, key string, valid time.Duration) (string, error) {
+// also for a file that is not there. With a name in download, a browser saves the file under
+// it and never shows it as a page.
+func (s *Store) SignedURL(ctx context.Context, key string, valid time.Duration, download string) (string, error) {
 	if err := checkKey(key); err != nil {
 		return "", err
 	}
 	if valid < time.Second || valid > MaxSignedFor {
 		return "", fmt.Errorf("storage: a signed address cannot be valid for %s", valid)
 	}
-	req, err := s.signer.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: &s.buckets[Private], Key: &key}, s3.WithPresignExpires(valid))
+	get := &s3.GetObjectInput{Bucket: &s.buckets[Private], Key: &key}
+	if download != "" {
+		get.ResponseContentDisposition = aws.String(mime.FormatMediaType("attachment", map[string]string{"filename": download}))
+	}
+	req, err := s.signer.PresignGetObject(ctx, get, s3.WithPresignExpires(valid))
 	if err != nil {
 		return "", fmt.Errorf("storage: sign %s: %w", key, err)
 	}

@@ -269,7 +269,7 @@ func TestSignedAddressEnds(t *testing.T) {
 	if err := s.Put(t.Context(), storage.Private, key, received(t, "hello"), mp3); err != nil {
 		t.Fatal(err)
 	}
-	at, err := s.SignedURL(t.Context(), key, 2*time.Second)
+	at, err := s.SignedURL(t.Context(), key, 2*time.Second, "")
 	if err != nil {
 		t.Fatal(err)
 	}
