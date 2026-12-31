@@ -14,7 +14,8 @@ import (
 )
 
 // ChangeEmail sends a link to the old and one to the new address (ACC-10). Until both were
-// opened the old one stays.
+// opened the old one stays. An old address that was never confirmed is not asked: it may be
+// mistyped, and proves nothing.
 func (s *Service) ChangeEmail(ctx context.Context, id uuid.UUID, password, newEmail string) error {
 	newEmail = normaliseEmail(newEmail)
 	if err := checkEmail("new_email", newEmail); err != nil {
@@ -36,13 +37,28 @@ func (s *Service) ChangeEmail(ctx context.Context, id uuid.UUID, password, newEm
 	}
 	oldToken, oldHash := newToken()
 	freshToken, freshHash := newToken()
-	if err := s.q.StartEmailChange(ctx, sqlcdb.StartEmailChangeParams{
-		UserID: id, NewEmail: newEmail, OldTokenHash: oldHash, NewTokenHash: freshHash,
-		ExpiresAt: time.Now().Add(emailChangeTTL),
-	}); err != nil {
-		return fmt.Errorf("auth: start email change: %w", err)
+	var now sqlcdb.User
+	err = db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+		if now, err = lockWithPassword(ctx, q, account); err != nil {
+			return err
+		}
+		p := sqlcdb.StartEmailChangeParams{
+			UserID: id, NewEmail: newEmail, NewTokenHash: freshHash, ExpiresAt: time.Now().Add(emailChangeTTL),
+		}
+		if now.EmailVerifiedAt.Valid {
+			p.OldTokenHash = &oldHash
+		}
+		if err := q.StartEmailChange(ctx, p); err != nil {
+			return fmt.Errorf("auth: start email change: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	s.mail.Send(ctx, s.oldAddressMail(account.Email, newEmail, oldToken))
+	if now.EmailVerifiedAt.Valid {
+		s.mail.Send(ctx, s.oldAddressMail(now.Email, newEmail, oldToken))
+	}
 	s.mail.Send(ctx, s.newAddressMail(newEmail, freshToken))
 	return nil
 }

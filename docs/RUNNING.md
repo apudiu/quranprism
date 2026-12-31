@@ -5,7 +5,7 @@ Every command is typed at the root of the repository. `make` alone lists them.
 ## Two ways, one at a time
 
 - **`make up`**: everything in Docker, with live reload: `air` rebuilds the API, vite the web apps. `make logs` follows them, `make down` stops them and keeps the data.
-- **`make dev`**: PostgreSQL, Redis, NATS and Mailpit in Docker, the API on this machine. Beside it, each in a terminal of its own: `make web`, `make admin`, `make worker`, `make cron`.
+- **`make dev`**: PostgreSQL, Redis, NATS and Mailpit in Docker, the API on this machine. Beside it, each in a terminal of its own: `make web`, `make admin`, `make worker`, `make cron`. Without the worker no link for a new password goes out.
 
 Both use the same ports, so end one before you start the other. `make infra` starts only what the programs need.
 

@@ -19,6 +19,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
 WHERE p.name = $1
   AND gu.group_id <> $2
 `
@@ -44,6 +45,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
 WHERE p.name = $1
   AND NOT (gu.user_id = $2 AND gu.group_id = $3)
 `
@@ -69,6 +71,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+                         AND u.email_verified_at IS NOT NULL
 WHERE p.name = $1
   AND gu.user_id <> $2
 `
@@ -545,7 +548,8 @@ const lockLastAdminCheck = `-- name: LockLastAdminCheck :exec
 SELECT pg_advisory_xact_lock(hashtextextended('last_admin', 0))
 `
 
-// Two changes at once would each count the other's admin as the one who remains.
+// Two changes at once would each count the other's admin as the one who remains. The counts
+// below take only accounts that can use the permission: confirmed and not disabled.
 func (q *Queries) LockLastAdminCheck(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockLastAdminCheck)
 	return err

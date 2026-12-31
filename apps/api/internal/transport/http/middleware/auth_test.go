@@ -12,11 +12,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
-type accounts struct{ err error }
-
-func (a accounts) CheckAccount(context.Context, uuid.UUID) error { return a.err }
-
-func TestVerifiedRequired(t *testing.T) {
+func TestAccountRequired(t *testing.T) {
 	id := uuid.NewString()
 	for name, tc := range map[string]struct {
 		id   string
@@ -29,7 +25,7 @@ func TestVerifiedRequired(t *testing.T) {
 		"an id that is none":   {"x", nil, 401},
 	} {
 		w := httptest.NewRecorder()
-		VerifiedRequired(accounts{tc.err}, nopLogger())(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		accountRequired(func(context.Context, uuid.UUID) error { return tc.err }, nopLogger())(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(200)
 		})).ServeHTTP(w, withIdentity(httptest.NewRequest("GET", "/", nil), tc.id))
 		if w.Code != tc.want {

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
 )
@@ -39,7 +41,15 @@ func TestAccountFromSignUpToSignOut(t *testing.T) {
 	if me := phone.Send(200, "GET", "/v1/me", nil); me["email"] != email || me["email_verified_at"] != nil || me["ui_language"] != "fa" {
 		t.Errorf("me before the address is confirmed: %v", me)
 	}
-	phone.Refused(403, "email_not_verified", "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": "c@d.test"})
+	if me := phone.Send(200, "PATCH", "/v1/me", fields{"ui_language": "bn"}); me["ui_language"] != "bn" {
+		t.Errorf("the language of an unconfirmed account: %v", me)
+	}
+	for _, body := range []fields{{"name": "X"}, {"avatar_url": ""}, {"ui_language": "en", "name": "X"}} {
+		phone.Refused(403, "email_not_verified", "PATCH", "/v1/me", body)
+	}
+	if me := phone.Send(200, "GET", "/v1/me", nil); me["ui_language"] != "bn" || me["name"] != "Amina" {
+		t.Errorf("a refused change was made in part: %v", me)
+	}
 
 	token := app.Mail.Token(t, email)
 	phone.Send(204, "POST", "/v1/auth/verify-email", fields{"token": token})
@@ -57,8 +67,9 @@ func TestAccountFromSignUpToSignOut(t *testing.T) {
 	phone.Send(204, "POST", "/v1/auth/change-password", fields{"current_password": password, "new_password": "the second password"})
 	phone.Send(200, "POST", "/v1/auth/refresh", nil)
 	laptop.Send(401, "POST", "/v1/auth/refresh", nil)
-	if n := len(laptop.Cookies()); n != 0 {
-		t.Errorf("a refused session leaves %d cookies", n)
+	// A late refusal would delete the cookie of a sign-in that came after it.
+	if len(laptop.Cookies()) != 1 || laptop.Header.Get("Set-Cookie") != "" {
+		t.Errorf("a refused refresh touches the cookie: %q", laptop.Header.Get("Set-Cookie"))
 	}
 
 	// Two links; using one of them ends the other.
@@ -99,18 +110,76 @@ func TestNoAnswerTellsWhetherAnAddressIsKnown(t *testing.T) {
 	app := apptest.Start(t)
 	b := app.SignUp(email, password)
 	for _, path := range []string{"/v1/auth/forgot-password", "/v1/auth/resend-verification"} {
-		for _, address := range []string{"nobody@b.test", "no address", "nul\x00@b.test"} {
+		for _, address := range []string{"nobody@b.test", "no address"} {
 			b.Send(202, "POST", path, fields{"email": address})
 		}
 		app.Mail.None(t, "nobody@b.test")
 	}
 	b.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", fields{"email": "nobody@b.test", "password": password})
-	b.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", fields{"email": "nul\x00@b.test", "password": password})
+
+	// Nor from the time: an unknown address is compared with a hash as well, which takes long.
+	took := func(address string) time.Duration {
+		start := time.Now()
+		b.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", fields{"email": address, "password": "wrong password"})
+		return time.Since(start)
+	}
+	known, unknown := min(took(email), took(email), took(email)), min(took("n@b.test"), took("n@b.test"), took("n@b.test"))
+	if unknown < known/2 {
+		t.Errorf("an unknown address is answered in %v, a known one in %v", unknown, known)
+	}
 
 	app = apptest.Start(t)
 	app.Mail.Fails = errors.New("the mail server is away")
 	app.Browser().Send(202, "POST", "/v1/auth/signup", apptest.SignUpBody(email, password))
 	app.Browser().Send(202, "POST", "/v1/auth/forgot-password", fields{"email": email})
+	noJobLeft(t, app)
+}
+
+// The jobs that send links hold an address, so they go once they are done or given up.
+func noJobLeft(t *testing.T, app *apptest.App) {
+	t.Helper()
+	left := 0
+	for range 200 {
+		if left = app.Count(`SELECT COUNT(*) FROM river_job`); left == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Errorf("%d jobs are left", left)
+}
+
+// The request does the same for every address: it queues one job, and nothing else. What is
+// different happens in the worker, which stands still here.
+func TestAskingForALinkDoesTheSameForEveryAddress(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(email, password)
+	other := app.Browser()
+	other.Send(202, "POST", "/v1/auth/signup", apptest.SignUpBody("new@b.test", password))
+	app.Mail.Token(t, "new@b.test")
+	app.StopWorker()
+	tokens := app.Count(`SELECT (SELECT COUNT(*) FROM password_reset_tokens) + (SELECT COUNT(*) FROM email_verification_tokens)`)
+	jobs := 0
+	for _, path := range []string{"/v1/auth/forgot-password", "/v1/auth/resend-verification"} {
+		for _, address := range []string{email, "new@b.test", "nobody@b.test"} {
+			b.Send(202, "POST", path, fields{"email": address})
+			jobs++
+			if n := app.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'auth.send_link'`); n != jobs {
+				t.Errorf("%s for %s: %d jobs, want %d", path, address, n, jobs)
+			}
+		}
+	}
+	if n := app.Count(`SELECT (SELECT COUNT(*) FROM password_reset_tokens) + (SELECT COUNT(*) FROM email_verification_tokens)`); n != tokens {
+		t.Error("the request itself made a token")
+	}
+
+	app.StartWorker()
+	app.Mail.Next(t, email) // a new password; nothing to confirm
+	app.Mail.Next(t, "new@b.test")
+	app.Mail.Next(t, "new@b.test")
+	noJobLeft(t, app)
+	for _, address := range []string{email, "new@b.test", "nobody@b.test"} {
+		app.Mail.None(t, address)
+	}
 }
 
 // PRV-18 and S13: which texts were accepted, and when.
@@ -238,7 +307,12 @@ func TestRefreshRotation(t *testing.T) {
 	again.Send(200, "POST", "/v1/auth/refresh", nil)
 	phone.Send(200, "POST", "/v1/auth/refresh", nil)
 
-	app.Exec(`UPDATE refresh_sessions SET rotated_at = rotated_at - INTERVAL '31 seconds'`)
+	// Asking again does not make the time longer.
+	for range 2 {
+		app.Exec(`UPDATE refresh_sessions SET rotated_at = rotated_at - INTERVAL '14 seconds'`)
+		stolen.Clone().Send(200, "POST", "/v1/auth/refresh", nil)
+	}
+	app.Exec(`UPDATE refresh_sessions SET rotated_at = rotated_at - INTERVAL '3 seconds'`)
 	stolen.Send(401, "POST", "/v1/auth/refresh", nil)
 	phone.Send(401, "POST", "/v1/auth/refresh", nil)
 	again.Send(401, "POST", "/v1/auth/refresh", nil)
@@ -402,6 +476,11 @@ func TestEmailChange(t *testing.T) {
 	b.Send(204, "POST", "/v1/auth/change-password", fields{"current_password": password, "new_password": password})
 	dead(old4, new4)
 
+	old5, new5 := ask()
+	app.Exec(`UPDATE users SET is_disabled = TRUE WHERE email = $1`, email)
+	dead(old5, new5)
+	app.Exec(`UPDATE users SET is_disabled = FALSE`)
+
 	// One side alone changes nothing, in whatever order, and not by asking twice.
 	oldLink, newLink := ask()
 	if me := b.Send(200, "GET", "/v1/me", nil); me["pending_email"] != newEmail {
@@ -431,14 +510,172 @@ func TestEmailChange(t *testing.T) {
 	address(newEmail)
 }
 
+// Five an hour for a mailbox, whether or not it has an account, and thirty for a network.
 func TestEveryLimitSaysWhenToComeBack(t *testing.T) {
 	app := apptest.Start(t)
 	b := app.Browser()
-	for range 5 {
-		b.Send(202, "POST", "/v1/auth/forgot-password", fields{"email": email})
+	for _, path := range []string{"/v1/auth/forgot-password", "/v1/auth/resend-verification"} {
+		refused := func(address string) {
+			t.Helper()
+			b.Refused(429, "rate_limited", "POST", path, fields{"email": address})
+			if wait, _ := strconv.Atoi(b.Header.Get("Retry-After")); wait < 3590 || wait > 3600 {
+				t.Errorf("Retry-After: %q", b.Header.Get("Retry-After"))
+			}
+		}
+		for range 5 {
+			b.Send(202, "POST", path, fields{"email": email})
+		}
+		refused(email)
+		refused(" Amina@B.TEST")
+		for i := range 23 { // seven were asked for already
+			b.Send(202, "POST", path, fields{"email": strconv.Itoa(i) + "@b.test"})
+		}
+		refused("another@b.test")
 	}
-	b.Refused(429, "rate_limited", "POST", "/v1/auth/forgot-password", fields{"email": email})
-	if wait, _ := strconv.Atoi(b.Header.Get("Retry-After")); wait < 3590 || wait > 3600 {
-		t.Errorf("Retry-After: %q", b.Header.Get("Retry-After"))
+}
+
+// accounts.md: HttpOnly, Secure, SameSite=Lax.
+func TestTheRefreshCookie(t *testing.T) {
+	t.Setenv("APP_ENV", "staging")
+	app := apptest.Start(t)
+	b := app.SignUp(email, password)
+	cookie, err := http.ParseSetCookie(b.Header.Get("Set-Cookie"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/v1/auth" || cookie.Domain != "" {
+		t.Errorf("the cookie: %v", cookie)
+	}
+	if days := time.Duration(cookie.MaxAge) * time.Second; days < 29*24*time.Hour || days > 30*24*time.Hour {
+		t.Errorf("it lasts %v", days)
+	}
+}
+
+// The cookie of somebody else keeps nothing alive, and nothing happens to them.
+func TestChangePasswordWithTheCookieOfSomebodyElse(t *testing.T) {
+	app := apptest.Start(t)
+	b, other := app.SignUp(email, password), app.SignUp("other@b.test", password)
+	laptop := app.Browser()
+	laptop.SignIn(email, password)
+	mixed := other.Clone()
+	mixed.ActAs(b)
+	mixed.Send(204, "POST", "/v1/auth/change-password", fields{"current_password": password, "new_password": "the second password"})
+	b.Send(401, "POST", "/v1/auth/refresh", nil)
+	laptop.Send(401, "POST", "/v1/auth/refresh", nil)
+	other.Send(200, "POST", "/v1/auth/refresh", nil)
+}
+
+// PRV-4: signing in within the 30 days keeps the account.
+func TestSignInCancelsADeletion(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(email, password)
+	asked := func() int { return app.Count(`SELECT COUNT(*) FROM users WHERE deletion_requested_at IS NOT NULL`) }
+	b.Send(202, "DELETE", "/v1/me", nil)
+	if asked() != 1 {
+		t.Fatal("the deletion is not asked for")
+	}
+	b.Send(401, "POST", "/v1/auth/login", login("wrong password"))
+	if asked() != 1 {
+		t.Error("a wrong password cancels the deletion")
+	}
+	b.SignIn(email, password)
+	if asked() != 0 {
+		t.Error("signing in does not cancel the deletion")
+	}
+}
+
+// Whoever mistyped the address at sign-up can put it right: the old one proves nothing, so
+// only the new one has to confirm. The links to the old one end.
+func TestAnUnconfirmedAddressIsPutRight(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.Browser()
+	b.Send(202, "POST", "/v1/auth/signup", apptest.SignUpBody("amnia@b.test", password))
+	wrong := app.Mail.Token(t, "amnia@b.test")
+	b.SignIn("amnia@b.test", password)
+	b.Send(202, "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": email})
+	app.Mail.None(t, "amnia@b.test")
+	b.Send(200, "POST", "/v1/auth/confirm-email-change", fields{"token": app.Mail.Token(t, email)})
+	if me := b.Send(200, "GET", "/v1/me", nil); me["email"] != email || me["email_verified_at"] == nil {
+		t.Errorf("me: %v", me)
+	}
+	b.Refused(400, "invalid_token", "POST", "/v1/auth/verify-email", fields{"token": wrong})
+}
+
+// meanwhile runs request until it waits for the row of the user, changes the user, and lets
+// it go on: what the request saw before is out of date.
+func meanwhile(t *testing.T, app *apptest.App, change string, request func()) {
+	t.Helper()
+	tx, err := app.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM users WHERE email = $1 FOR UPDATE`, email); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); request() }()
+	for app.Count(`SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`) == 0 {
+		select {
+		case <-done:
+			t.Error("the request did not wait for the lock on the user")
+			return
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if _, err := tx.Exec(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}
+
+// S28: the password is new by the time the old one has been checked.
+func TestAnOldPasswordIsTooLate(t *testing.T) {
+	const newPassword = `UPDATE users SET password_hash = '$2a$12$mFCeS38D/ebUa0Vobqm4seCdspq6UVncOt2mwZNxrhS.d0cYw9ANW'`
+	for name, tc := range map[string]struct {
+		change, path string
+		body         fields
+		status       int
+		code         string
+	}{
+		"change of address":           {newPassword, "/v1/auth/change-email", fields{"current_password": password, "new_email": "c@d.test"}, 422, "password_mismatch"},
+		"change of password":          {newPassword, "/v1/auth/change-password", fields{"current_password": password, "new_password": "the second password"}, 422, "password_mismatch"},
+		"sign-in":                     {newPassword, "/v1/auth/login", login(password), 401, "invalid_credentials"},
+		"change of address, disabled": {`UPDATE users SET is_disabled = TRUE`, "/v1/auth/change-email", fields{"current_password": password, "new_email": "c@d.test"}, 403, "account_disabled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := apptest.Start(t)
+			b := app.SignUp(email, password)
+			meanwhile(t, app, tc.change, func() {
+				if status, p := b.Do("POST", tc.path, tc.body); status != tc.status || p["code"] != tc.code {
+					t.Errorf("%d %v, want %d %s", status, p, tc.status, tc.code)
+				}
+			})
+			if n := app.Count(`SELECT COUNT(*) FROM email_changes`); n != 0 {
+				t.Error("a change of the address is under way")
+			}
+			app.Mail.None(t, "c@d.test")
+		})
+	}
+}
+
+func TestNulIsRefusedEverywhere(t *testing.T) {
+	app := apptest.Start(t)
+	b := app.SignUp(email, password)
+	app.Grant(email, "Admin", "group:create", "user:view", "audit_log:view")
+	const nul = "a\x00b"
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/v1/admin/users?email=a%00", nil}, {"GET", "/v1/admin/audit-log?action=%00", nil},
+		{"POST", "/v1/admin/groups", fields{"name": nul}}, {"POST", "/v1/admin/groups", fields{"name": "x", "description": nul}},
+		{"PATCH", "/v1/me", fields{"name": nul}}, {"POST", "/v1/auth/login", login(nul)},
+		{"POST", "/v1/auth/forgot-password", fields{"email": nul}}, {"GET", "/v1/%00", nil},
+	} {
+		b.Refused(422, "invalid_text", r.method, r.path, r.body)
 	}
 }
