@@ -2,12 +2,11 @@
 // Playwright tells each of its pages that it is in front, so this one goes without it.
 // WebKit for Linux cannot be brought to the back: there only a real iPhone can tell (OQ-20).
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ayahsOf } from "../src/index";
 import { openEars, until, type Ears } from "./ears";
+import { openFolder, type Guarded } from "./guard";
 import { CHROME, KINDS } from "./listener";
 import { openBench, pitchOf, type Bench } from "./server";
 import { makeTones, type Tones } from "./tones";
@@ -15,16 +14,14 @@ import { makeTones, type Tones } from "./tones";
 const LONG_MS = Number(process.env.MINUTES ?? 1 / 3) * 60_000;
 const LANGUAGES = ["ar", "en", "fr"];
 
-let around: { ears: Ears; tones: Tones; folder: string };
+let around: { ears: Ears; tones: Tones };
 beforeAll(async () => {
   if (!KINDS.includes("Chrome")) return;
-  const folder = await mkdtemp(join(tmpdir(), "qp-chrome-"));
-  around = { ears: await openEars(), tones: await makeTones(), folder };
+  around = { ears: await openEars(), tones: await makeTones() };
 }, 30_000);
 afterAll(async () => {
   await around?.ears.close();
   await around?.tones.close();
-  await rm(around?.folder ?? "", { recursive: true, force: true });
 });
 
 interface Tab {
@@ -37,15 +34,16 @@ async function openChrome(): Promise<{
   run: (tab: Tab, script: string) => Promise<unknown>;
   close: () => Promise<void>;
 }> {
-  const chrome = Bun.spawn(
+  const { folder, start, close }: Guarded = await openFolder("chrome");
+  start(
     [
       ...[CHROME, "--headless=new", "--remote-debugging-port=0", "--no-first-run"],
-      ...[`--user-data-dir=${around.folder}`, "--autoplay-policy=user-gesture-required"],
+      ...[`--user-data-dir=${folder}`, "--autoplay-policy=user-gesture-required"],
       "about:blank",
     ],
-    { env: around.ears.env, stdout: "ignore", stderr: "ignore" },
+    around.ears.env,
   );
-  const says = Bun.file(join(around.folder, "DevToolsActivePort"));
+  const says = Bun.file(join(folder, "DevToolsActivePort"));
   await until(() => says.exists(), "Chrome");
   const base = `http://127.0.0.1:${(await says.text()).split("\n")[0]}`;
   return {
@@ -68,10 +66,7 @@ async function openChrome(): Promise<{
           line.close();
         };
       }),
-    async close() {
-      chrome.kill();
-      await chrome.exited;
-    },
+    close,
   };
 }
 

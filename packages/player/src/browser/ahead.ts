@@ -1,6 +1,11 @@
 /** After so long a file that did not come is asked for again, and only so many times. */
 const AGAIN_MS = 5_000;
 const TRIES = 3;
+/**
+ * A bigger file is played from its address (S85): WebKit begins files of more than 2 MB that lie in
+ * memory with a piece from their middle or their end, and a wrong beginning is worse than a gap.
+ */
+const BIG_BYTES = 1_000_000;
 
 type Kept = { url: string; src: string };
 
@@ -60,14 +65,20 @@ export class Ahead {
     this.#fetching = null;
   }
 
-  async #fetch(wanted: { url: string; not_before: number }): Promise<void> {
+  async #fetch(wanted: { url: string; tries: number; not_before: number }): Promise<void> {
     const mine = new AbortController();
     this.#fetching = mine;
     try {
       const answer = await fetch(wanted.url, { signal: mine.signal, credentials: "omit" });
       if (!answer.ok) throw new Error(`${answer.status}`);
-      const file = await answer.blob();
+      const isBig = Number(answer.headers.get("Content-Length")) > BIG_BYTES;
+      const file = isBig ? null : await answer.blob();
       if (this.#fetching !== mine) return;
+      if (!file || file.size > BIG_BYTES) {
+        mine.abort();
+        wanted.tries = TRIES;
+        return;
+      }
       this.#ready = { url: wanted.url, src: URL.createObjectURL(file) };
     } catch {
       // Nothing is lost: the element asks for it itself when its turn comes, and says what is wrong.

@@ -4,6 +4,9 @@ import type { View } from "../view";
 /** The place on the lock screen goes on by itself. It is set again once it is off by so much. */
 const OFF_BY_MS = 1_000;
 
+/** When nothing has been heard for so long, the place is taken away: the system would let it run. */
+const SILENT_MS = 1_000;
+
 /** What the page says of a view in its language (`PB-27`): Surah and Ayah, language, voices. */
 export interface Words {
   title: string;
@@ -60,6 +63,8 @@ export function createLockScreen({
 
   let shown = "";
   let place = { of: "", at: 0, when: 0 };
+  let silent: ReturnType<typeof setTimeout> | undefined;
+  let isTakenAway = false;
 
   function showWords(view: View): void {
     const says = view.status === "empty" ? null : words(view);
@@ -69,10 +74,21 @@ export function createLockScreen({
     session.metadata = says && new MediaMetadata({ ...says, artwork: icons });
   }
 
-  function showPlace({ file_ms, reading, status }: View): void {
-    const of = file_ms && reading ? `${reading.track.url} ${status}` : "";
+  function showPlace({ file_ms, reading, status, playing, heard: isMoving }: View): void {
+    const isSilent = playing && !isMoving;
+    if (!isSilent) {
+      clearTimeout(silent);
+      silent = undefined;
+      isTakenAway = false;
+    } else
+      silent ??= setTimeout(() => {
+        place = { of: "", at: 0, when: 0 };
+        isTakenAway = true;
+        session.setPositionState();
+      }, SILENT_MS);
+    if (isTakenAway) return;
+    const of = file_ms && reading ? `${reading.track.url} ${status} ${isMoving}` : "";
     const now = performance.now();
-    const isMoving = status === "playing";
     const expected = place.at + (isMoving ? now - place.when : 0);
     const off_by = Math.abs((file_ms?.at ?? 0) - expected);
     if (of === place.of && off_by <= (isMoving ? OFF_BY_MS : 0)) return;

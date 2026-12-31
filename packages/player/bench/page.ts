@@ -47,6 +47,7 @@ const SETUPS: Record<string, Setup> = {
     [10_000, 10_000],
   ),
   "One language, no pauses": setupOf(["ar"], [105, 1, 114, 6], [0, 0]),
+  "Two long tones of three minutes": setupOf(["ar"], [103, 1, 103, 3], [0, 0]),
 };
 
 function line(text: string): void {

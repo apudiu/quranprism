@@ -4,7 +4,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 
 import { fakeAnswer } from "../src/testing";
-import { makeTones, PITCHES, type Tones } from "./tones";
+import { makeTones, PITCHES, type Sound, type Tones } from "./tones";
 
 /** What is wrong with a file, and how many times. */
 export interface Fault {
@@ -53,6 +53,8 @@ export async function openBench({
   port = 0,
   hostname = "127.0.0.1",
   file_ms = 700,
+  /** Files that are not as long as the others, by their name. */
+  special = {},
   /** The tones come from an origin of their own, as they will from the bucket. */
   isApart = true,
 }: {
@@ -60,6 +62,7 @@ export async function openBench({
   port?: number;
   hostname?: string;
   file_ms?: number;
+  special?: Record<string, Sound>;
   isApart?: boolean;
 }): Promise<Bench> {
   const html = Bun.file(join(import.meta.dir, "page.html"));
@@ -79,7 +82,8 @@ export async function openBench({
       joined: JOINED[`${language}/${surah}`] ?? [],
       // The second language is louder than it should be, and has to be turned down by half.
       loudness_lufs: language === "en" ? -20 + 20 * Math.log10(2) : -20,
-      duration_ms: (from, to) => length * (to - from + 1),
+      duration_ms: (from, to) =>
+        special[`${language}/${surah}/${from}-${to}`]?.ms ?? length * (to - from + 1),
     });
     const host = bucket ? `http://127.0.0.1:${bucket.port}` : url.origin;
     const at = <T extends { ayah_from: number; ayah_to: number }>(track: T): T => ({
@@ -100,7 +104,7 @@ export async function openBench({
     const [, , ayahs = ""] = name.split("/");
     const [from = 0, to = 0] = ayahs.split("-").map(Number);
     const length = Number(url.searchParams.get("ms") ?? file_ms) * (to - from + 1);
-    let file = await tones.tone(pitchOf(name), length);
+    let file = await tones.tone(pitchOf(name), special[name] ?? { ms: length });
 
     const fault = faults.get(name);
     if (fault?.times !== undefined && --fault.times <= 0) faults.delete(name);
@@ -204,12 +208,18 @@ function trickle(bytes: Uint8Array, { kind, bytes_per_s = 0 }: Fault): ReadableS
 }
 
 if (import.meta.main) {
-  process.once("SIGINT", () => process.exit()).once("SIGTERM", () => process.exit());
   const { origin } = await openBench({
     tones: await makeTones(),
     port: 8790,
     hostname: "0.0.0.0",
     file_ms: 4_000,
+    // Three minutes are some 3 MB. It rises so much that an ear knows its beginning from its end.
+    special: Object.fromEntries(
+      ["1-1", "2-2"].map((ayah) => [
+        `ar/103/${ayah}`,
+        { ms: 180_000, kbps: 128, rise_hz: 400 } satisfies Sound,
+      ]),
+    ),
     isApart: false,
   });
   const { port } = new URL(origin);

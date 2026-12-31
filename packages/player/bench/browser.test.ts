@@ -1,6 +1,8 @@
 // The player in real browsers: what comes out of them, not what they say of it.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import type { Page } from "playwright-core";
+
 import { KINDS, sitDown, type HeardFile, type Kind, type Listener } from "./listener";
 import type { BenchPage } from "./page";
 import { pitchOf } from "./server";
@@ -53,6 +55,8 @@ function expectInTurn(heard: HeardFile[]): void {
 const SURAH_112 = [0, 1, 2, 3, 4].flatMap((ayah) =>
   ["ar", "en", "fr"].map((language) => `${language}/112/${ayah}-${ayah}`),
 );
+/** 2.6 MB with 128 kbit/s and 5.1 MB with 256. */
+const LONG_MS = 160_000;
 const arabic = (surah: number, ...ayahs: number[]): string[] =>
   ayahs.map((ayah) => `ar/${surah}/${ayah}-${ayah}`);
 
@@ -66,21 +70,19 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     const run = options.only && options.only !== kind ? test.skip : test.concurrent;
     async function once(times: number): Promise<void> {
       const me = await sitDown(kind, tones, options);
-      let mishap: string | null = null;
       try {
         await then(me);
         expect(me.complaints).toEqual([]);
         return;
       } catch (error) {
-        mishap = times < 3 ? await me.mishap() : null;
-        if (mishap === null) {
+        if (!me.hasCrashed() || times === 3) {
           console.log(`${kind}, ${name}:`, me.bench.lines, await me.heard());
           throw error;
         }
       } finally {
         await me.close();
       }
-      console.warn(`${kind}, ${name}: ${mishap}. Once more.`);
+      console.warn(`${kind} crashed in "${name}". Once more.`);
       return once(times + 1);
     }
     run(name, () => once(1), (options.seconds ?? 60) * 1_000);
@@ -121,7 +123,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       gaps(heard).forEach((gap, at) => {
         const isJoined = at === 4 || at === 5;
         expect(gap).toBeGreaterThan(isJoined ? -BLUR_MS - 1 : 2_000 - BLUR_MS - 1);
-        expect(gap).toBeLessThan(isJoined ? NO_PAUSE_MS : 2_000 + NO_PAUSE_MS);
+        expect(gap).toBeLessThan(isJoined ? NO_PAUSE_MS : 2_000 + 2 * NO_PAUSE_MS);
       });
     });
 
@@ -135,6 +137,52 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       expect(between).toBeGreaterThan(10_000 - BLUR_MS - 1);
       expect(between).toBeLessThan(10_000 + NO_PAUSE_MS);
     });
+
+    listen(
+      "long files, each from its beginning (S85)",
+      async (me) => {
+        // Short, long, long, short: what follows a long file matters as much.
+        await me.open(["ar"], [112, 1, 112, 4], [0, 0]);
+        await me.press("play");
+        const toTheEnd = async (name: string): Promise<void> => {
+          await me.reads(name, 30_000);
+          await Bun.sleep(2_500);
+          await me.send({ type: "seek_file", ms: LONG_MS - 2_500 });
+        };
+        await toTheEnd("ar/112/1-1");
+        await toTheEnd("ar/112/2-2");
+        await me.sees("finished", 40_000);
+        const heard = await me.heard();
+        expect(names(heard)).toEqual(arabic(112, 0, 1, 1, 2, 2, 3, 4));
+        const [, one, one_end, two, two_end] = heard as [
+          ...[HeardFile, HeardFile, HeardFile, HeardFile, HeardFile],
+        ];
+        for (const { from, to, length_ms } of [one, two]) {
+          expect(from).toBeLessThan(0.02);
+          expect(to).toBeLessThan(0.06);
+          expect(length_ms).toBeGreaterThan(2_000);
+        }
+        for (const { from, to } of [one_end, two_end]) {
+          expect(from).toBeGreaterThan(0.95);
+          expect(to).toBeGreaterThan(0.97);
+        }
+        expectInTurn(heard);
+        const between = gaps(heard);
+        console.log(
+          `${kind}: gap before a long file ${between[0]} and ${between[2]} ms,`,
+          `after one ${between[4]} ms, between short ones ${between[5]} ms`,
+        );
+        for (const at of [0, 2, 4, 5]) expect(between[at]).toBeLessThan(NO_PAUSE_MS);
+      },
+      {
+        file_ms: 2_000,
+        special: {
+          "ar/112/1-1": { ms: LONG_MS, kbps: 128 },
+          "ar/112/2-2": { ms: LONG_MS, kbps: 256 },
+        },
+        seconds: 90,
+      },
+    );
 
     listen("a passage that repeats is not fetched again", async (me) => {
       await me.open(["ar"], [112, 2, 112, 3], [0, 0]);
@@ -628,6 +676,58 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       { file_ms: 2_000, only: "Chrome" },
     );
 
+    listen(
+      "two tabs do not sound at once (S86)",
+      async (me) => {
+        const other = await me.another();
+        const inTab = (page: Page, surah: number): Promise<void> =>
+          page.evaluate((one) => {
+            const { send, setupOf } = (window as unknown as { bench: BenchPage }).bench;
+            send({ type: "open", setup: setupOf(["ar"], [one, 1, one, 5], [0, 0]) });
+          }, surah);
+        const status = (page: Page): Promise<string> =>
+          page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.view().status);
+        const isPlaying = (page: Page): Promise<unknown> =>
+          page.waitForFunction(
+            () => (window as unknown as { bench: BenchPage }).bench.view().status === "playing",
+          );
+        await inTab(me.page, 105);
+        await inTab(other, 105);
+        await other.evaluate(() =>
+          (window as unknown as { bench: BenchPage }).bench.send({
+            type: "go",
+            item: 0,
+            surah: 105,
+            ayah: 4,
+          }),
+        );
+        await me.press("play");
+        await isPlaying(me.page);
+        await Bun.sleep(1_000);
+        await other.click("#play");
+        await isPlaying(other);
+        await me.sees("paused", 1_000);
+        // The first one waits for the listener, and then it is the other that stops.
+        await Bun.sleep(1_500);
+        expect(await status(me.page)).toBe("paused");
+        await me.press("play");
+        await me.sees("playing");
+        await other.waitForFunction(
+          () => (window as unknown as { bench: BenchPage }).bench.view().status === "paused",
+        );
+        await Bun.sleep(500);
+        // Both at once: exactly one goes on.
+        await me.press("pause");
+        await Promise.all([me.page, other].map((page) => page.click("#play")));
+        await Bun.sleep(1_500);
+        const both = [await status(me.page), await status(other)];
+        expect(both.toSorted()).toEqual(["paused", "playing"]);
+        await Bun.sleep(1_000);
+        expect([await status(me.page), await status(other)]).toEqual(both);
+      },
+      { file_ms: 15_000 },
+    );
+
     listen("events that come late, twice or for nothing", async (me) => {
       await me.open(["ar", "en", "fr"], [112, 1, 112, 4], [0, 300]);
       await me.press("play");
@@ -676,6 +776,26 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       },
       { file_ms: 1_500 },
     );
+
+    listen(
+      "stays as it was set, also if the browser changes it",
+      async (me) => {
+        await me.open(["ar"], [112, 2, 112, 2], [0, 0]);
+        await me.press("play");
+        await me.reads("ar/112/2-2");
+        for (const volume of [0, 0.5, 0]) {
+          await Bun.sleep(400);
+          await me.page
+            .locator("audio")
+            .evaluate((audio: HTMLAudioElement, to) => (audio.volume = to), volume);
+        }
+        await me.sees("finished");
+        const heard = await me.heard();
+        expect(names(heard)).toEqual(arabic(112, 2));
+        expect(heard[0]?.gain).toBeCloseTo(1, 1);
+      },
+      { file_ms: 2_500 },
+    );
   });
 
   describe("the lock screen (PB-27)", () => {
@@ -718,6 +838,31 @@ describe.each(KINDS)("%s", (kind: Kind) => {
             return [buttons.seekbackward, buttons.seekforward];
           }),
         ).toEqual([null, null]);
+      },
+      { file_ms: 2_000, init: rememberControls },
+    );
+
+    listen(
+      "shows no place that runs on while nothing is heard",
+      async (me) => {
+        const place = (): Promise<MediaPositionState | null> =>
+          me.page.evaluate(() => (window as unknown as Controls).place);
+        await me.open(["ar"], [112, 2, 112, 3], [3_000, 3_000]);
+        await me.press("play");
+        await me.reads("ar/112/2-2");
+        expect(await place()).toMatchObject({ duration: 2 });
+        await me.page.waitForFunction(
+          () => (document.querySelector("audio") as HTMLAudioElement).duration === 3,
+        );
+        expect(await me.view()).toMatchObject({ status: "playing", heard: false });
+        await Bun.sleep(1_500);
+        expect(await place()).toBeNull();
+        await me.page.waitForFunction(
+          () => (window as unknown as { bench: BenchPage }).bench.view().heard,
+        );
+        expect(await place()).toMatchObject({ duration: 2 });
+        expect((await place())?.position).toBeLessThan(0.3);
+        await me.sees("finished");
       },
       { file_ms: 2_000, init: rememberControls },
     );

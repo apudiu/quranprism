@@ -1,10 +1,10 @@
 // What a browser really plays, written down by a sound server of our own that has no loudspeaker.
 // It is apart from the one of this machine: nothing is heard, and nobody else's sound is recorded.
-import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { openFolder } from "./guard";
 import { tonesIn, type HeardTone } from "./tones";
 
 const RATE = 16_000;
@@ -27,8 +27,7 @@ export interface Ears {
 }
 
 export async function openEars(): Promise<Ears> {
-  // Short, because the path of a socket may only have some hundred letters.
-  const folder = await mkdtemp(join(tmpdir(), "qp-ears-"));
+  const { folder, start: run, close } = await openFolder("ears");
   await mkdir(join(folder, "pulse"));
   // Or a new browser would begin as loud as the one before it had been set to.
   await Bun.write(
@@ -42,6 +41,7 @@ export async function openEars(): Promise<Ears> {
   );
   const env = {
     ...(process.env as Record<string, string>),
+    TMPDIR: folder,
     XDG_RUNTIME_DIR: folder,
     PIPEWIRE_RUNTIME_DIR: folder,
     PULSE_RUNTIME_PATH: join(folder, "pulse"),
@@ -51,21 +51,7 @@ export async function openEars(): Promise<Ears> {
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent",
     DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent",
   };
-  const running = new Set<Bun.Subprocess>();
-  function start(...command: string[]): Bun.Subprocess {
-    const one = Bun.spawn(command, { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-    running.add(one);
-    void one.exited.then(() => running.delete(one));
-    return one;
-  }
-  // Nothing stays behind when a run is broken off.
-  const leave = (): void => {
-    running.forEach((one) => one.kill());
-    rmSync(folder, { recursive: true, force: true });
-  };
-  process.once("exit", leave);
-  const breakOff = (): never => process.exit(1);
-  process.once("SIGINT", breakOff).once("SIGTERM", breakOff);
+  const start = (...command: string[]): Bun.Subprocess => run(command, env);
   start("pipewire");
   const socket = join(folder, "pipewire-0");
   await until(() => existsSync(socket), "pipewire");
@@ -82,10 +68,12 @@ export async function openEars(): Promise<Ears> {
   await until(async () => (await known("Node")).includes(`"${SINK}"`), "the sound output");
 
   const path = join(folder, "heard.raw");
-  start(
+  // Not straight into the file: a disk that is busy for a moment would leave a hole.
+  const record = [
     ...["pw-record", "--raw", "--target", SINK, "-P", "stream.capture.sink=true"],
-    ...["--rate", `${RATE}`, "--channels", "1", "--format", "f32", path],
-  );
+    ...["--rate", `${RATE}`, "--channels", "1", "--format", "f32", "-"],
+  ];
+  start("sh", "-c", `${record.join(" ")} | cat > heard.raw`);
   await until(async () => (await known("Link")).includes("id "), "the recorder");
   await until(() => Bun.file(path).size > 0, "the recording");
 
@@ -95,13 +83,7 @@ export async function openEars(): Promise<Ears> {
       const bytes = await Bun.file(path).arrayBuffer();
       return tonesIn(new Float32Array(bytes.slice(0, bytes.byteLength & ~3)), RATE);
     },
-    async close() {
-      process.off("exit", leave).off("SIGINT", breakOff).off("SIGTERM", breakOff);
-      const all = [...running];
-      for (const one of all) one.kill();
-      await Promise.all(all.map((one) => one.exited));
-      await rm(folder, { recursive: true, force: true });
-    },
+    close,
   };
 }
 

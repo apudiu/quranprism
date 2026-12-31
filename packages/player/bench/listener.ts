@@ -9,7 +9,7 @@ import { missingPrograms, openEars } from "./ears";
 import type { PageEvent, View } from "../src/index";
 import type { BenchPage } from "./page";
 import { openBench, pitchOf, type Bench } from "./server";
-import type { HeardTone, Tones } from "./tones";
+import type { HeardTone, Sound, Tones } from "./tones";
 
 export type Kind = "Chrome" | "WebKit";
 
@@ -56,32 +56,42 @@ export interface Listener {
   view: () => Promise<View>;
   /** Does something to the page's audio element behind the back of the player. */
   toElement: (what: (audio: HTMLAudioElement) => void) => Promise<void>;
+  /** The same site in one more tab, heard with the same ears. */
+  another: () => Promise<Page>;
   /** Waits until the page shows this. */
   sees: (status: string, within_ms?: number) => Promise<void>;
   reads: (file: string, within_ms?: number) => Promise<void>;
   complaints: string[];
   /**
-   * What the machine did to the test, if anything. WebKit for Linux plays through GStreamer and
-   * PulseAudio, which no phone has. Now and then that breaks down after many quick changes
-   * ("Assertion 'm' failed at pulse/thread-mainloop.c"), and on a busy machine a few files in a
-   * thousand come out silent, with a bare audio element too. A rare silence of our own making
-   * would look the same, so each repeat is printed.
+   * The browser is gone. WebKit for Linux plays through GStreamer and PulseAudio, which no phone
+   * has, and after many quick changes that breaks down now and then ("Assertion 'm' failed at
+   * pulse/thread-mainloop.c").
    */
-  mishap: () => Promise<string | null>;
+  hasCrashed: () => boolean;
   close: () => Promise<void>;
 }
 type Items = [surah_from: number, ayah_from: number, surah_to: number, ayah_to: number];
 export type HeardFile = HeardTone & { name: string };
 
+export interface Options {
+  file_ms?: number;
+  special?: Record<string, Sound>;
+  /** Runs in the page before anything else. */
+  init?: () => void;
+}
+
 export async function sitDown(
   kind: Kind,
   tones: Tones,
-  { file_ms = 700, init }: { file_ms?: number; init?: () => void } = {},
+  { file_ms = 700, special = {}, init }: Options = {},
 ): Promise<Listener> {
-  const bench = await openBench({ tones, file_ms });
+  const bench = await openBench({ tones, file_ms, special });
   const ears = await openEars();
+  // Playwright leaves its folders behind when a run is broken off.
+  process.env.TMPDIR = tones.folder;
   const browser = await launch(kind, ears.env);
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const complaints: string[] = [];
   let hasCrashed = false;
@@ -98,23 +108,7 @@ export async function sitDown(
     page,
     bench,
     complaints,
-    async mishap() {
-      if (hasCrashed) return "it crashed";
-      if (kind !== "WebKit") return null;
-      const files = await page.evaluate(
-        () => (window as unknown as { bench: BenchPage }).bench.shown,
-      );
-      const heard = (await ears.heard()).map(({ pitch }) => pitch);
-      // Each time that a file was played has to be there, so what was found is used up.
-      const silent = files.find(({ status, of, at }, i) => {
-        const until = files[i + 1]?.at ?? at;
-        if (status !== "playing" || !of || until - at < 400) return false;
-        const found = heard.indexOf(pitchOf(of));
-        if (found >= 0) heard.splice(found, 1);
-        return found < 0;
-      });
-      return silent ? `${silent.of} was played, and nothing came out` : null;
-    },
+    hasCrashed: () => hasCrashed,
     press: (button) => page.click(`#${button}`),
     send: (event) =>
       page.evaluate((one) => (window as unknown as { bench: BenchPage }).bench.send(one), event),
@@ -135,6 +129,12 @@ export async function sitDown(
     },
     shown: () => page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.shown),
     view: () => page.evaluate(() => (window as unknown as { bench: BenchPage }).bench.view()),
+    async another() {
+      const tab = await context.newPage();
+      await tab.goto(`${bench.origin}/?empty`);
+      await tab.waitForFunction(() => "bench" in window);
+      return tab;
+    },
     toElement: (what) => page.locator("audio").evaluate(what),
     async sees(wanted, within_ms = 15_000) {
       await page.waitForFunction(

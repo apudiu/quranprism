@@ -1,8 +1,7 @@
 // Test sounds: tones made by ffmpeg when they are needed, never speech, and none is kept.
-import { rmSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { openFolder } from "./guard";
 
 /** Each file has a pitch of its own, which rises by this much from its start to its end. */
 export const RISE_HZ = 50;
@@ -13,25 +12,35 @@ const LOUD = 0.25;
 
 export const pitchHz = (pitch: number): number => LOWEST_HZ + STEP_HZ * pitch;
 
+export interface Sound {
+  ms: number;
+  kbps?: number;
+  /** Further than usual, for an ear and not for `tonesIn`. */
+  rise_hz?: number;
+}
+
 export interface Tones {
   /** An MP3 of this length. The same one comes from memory. */
-  tone: (pitch: number, ms: number) => Promise<Uint8Array>;
+  tone: (pitch: number, sound: Sound) => Promise<Uint8Array>;
+  /** Is there as long as the run. */
+  folder: string;
   close: () => Promise<void>;
 }
 
 export async function makeTones(): Promise<Tones> {
-  const folder = await mkdtemp(join(tmpdir(), "qp-tones-"));
-  const leave = (): void => rmSync(folder, { recursive: true, force: true });
-  process.once("exit", leave);
+  const { folder, close } = await openFolder("tones");
   const made = new Map<string, Promise<Uint8Array>>();
 
-  async function make(pitch: number, ms: number): Promise<Uint8Array> {
+  async function make(
+    pitch: number,
+    { ms, kbps = 64, rise_hz = RISE_HZ }: Sound,
+  ): Promise<Uint8Array> {
     const seconds = ms / 1_000;
-    const wave = `${LOUD}*sin(2*PI*(${pitchHz(pitch)}*t+${RISE_HZ / 2 / seconds}*t*t))`;
-    const path = join(folder, `${pitch}-${ms}.mp3`);
+    const wave = `${LOUD}*sin(2*PI*(${pitchHz(pitch)}*t+${rise_hz / 2 / seconds}*t*t))`;
+    const path = join(folder, `${pitch}-${ms}-${kbps}-${rise_hz}.mp3`);
     const run = Bun.spawn(
       ["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"].concat(
-        ["-i", `aevalsrc='${wave}':s=44100:d=${seconds}`, "-c:a", "libmp3lame", "-b:a", "64k"],
+        ["-i", `aevalsrc='${wave}':s=44100:d=${seconds}`, "-c:a", "libmp3lame", "-b:a", `${kbps}k`],
         path,
       ),
       { stderr: "pipe" },
@@ -40,16 +49,14 @@ export async function makeTones(): Promise<Tones> {
     return Bun.file(path).bytes();
   }
   return {
-    tone(pitch, ms) {
-      const key = `${pitch}-${ms}`;
-      const tone = made.get(key) ?? make(pitch, ms);
+    folder,
+    tone(pitch, sound) {
+      const key = `${pitch} ${JSON.stringify(sound)}`;
+      const tone = made.get(key) ?? make(pitch, sound);
       made.set(key, tone);
       return tone;
     },
-    async close() {
-      process.off("exit", leave);
-      await rm(folder, { recursive: true, force: true });
-    },
+    close,
   };
 }
 

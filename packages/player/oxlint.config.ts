@@ -13,7 +13,7 @@ export default defineConfig({
     {
       // The time comes in with each event, or the same events would not give the same state.
       files: ["src/**/*.ts"],
-      excludeFiles: ["src/**/*.test.ts"],
+      excludeFiles: ["src/**/*.test.ts", "src/browser/tabs.ts"],
       rules: {
         "no-restricted-properties": [
           "error",
