@@ -156,6 +156,8 @@ export const words = {
   missing: {
     source: "Its Source is not approved.",
     permission: "No permission in force allows its text to be shown.",
+    newest:
+      "The permission for its text counts only for the newest text of the Edition, and there is a newer one with other words.",
     translator: "Its Translator is disabled.",
     purge:
       "Its Source is being deleted, or was. That is final: this Edition can never be published.",
@@ -163,6 +165,17 @@ export const words = {
     disabled: "Its Edition is disabled.",
     numbering: "Its Edition counts the Ayahs in another way than this text was imported with.",
     comparison: "Not every Surah was compared with the publisher’s own page or book.",
+  },
+  // A permission that counts only for the newest text (S15).
+  newest: {
+    unknown:
+      "The permission counts only for the newest text of the Edition. Whether this one still has the words of the newest could not be found out.",
+    partly:
+      "One of its permissions counts only for the newest text of the Edition, and there is a newer one with other words. Where no other permission counts, listeners do not get this text.",
+    edition:
+      "The permission counts only for the newest text of the Edition, and what is published has other words. Listeners do not get it.",
+    editionUnknown:
+      "The permission counts only for the newest text of the Edition. Whether what is published still has the words of the newest could not be found out.",
   },
   goSource: "To the Source",
   goPermission: "Add a permission",

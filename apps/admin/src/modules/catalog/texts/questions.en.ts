@@ -46,12 +46,12 @@ export const words = {
   end: "End the questions",
   endTitle: "End the questions?",
   endText:
-    "The program makes the text out of the file and your answers. After that no answer can be changed any more, by anybody. Were one wrong, the text would have to be refused and all questions answered anew.",
+    "The program makes the text out of the file and your answers. After that no answer can be changed any more, by anybody. If one is wrong, the text has to be refused, and all questions have to be answered again.",
   ended: "The questions are over",
   findingsOpen: "Somebody opened a question again, or one is left. Look at the list.",
   wrongState: "The questions of this text are over. Look at it again.",
   unknownRules:
-    "Our program reads files in another way by now. Import the same file again and answer its questions anew.",
+    "Our program has changed since this file was read. Import the same file again and answer its questions again.",
 
   // What is asked, by kind. First the name in a list, then the question itself.
   kinds: catalog.texts.questions,
@@ -76,11 +76,13 @@ export const words = {
     ),
     script: "This text has no letter in it, or is in another script than the rest. Is that right?",
     length:
-      "This text is far shorter or longer than its Arabic lets expect. Is it whole, and nothing else beside it?",
+      "This text is much shorter or longer than usual for this Arabic. Is it complete, and does nothing else stand in it?",
   },
   ahead: "They fit the Arabic of the next Ayah better than that of their own.",
   behind: "They fit the Arabic of the Ayah before better than that of their own.",
-  covers: message<{ count: string }>(
+  coversOne: "This question covers 1 Ayah.",
+  covers: message<{ count: string }>("This question covers {{ count }} Ayahs."),
+  coversSome: message<{ count: string }>(
     "This question covers {{ count }} Ayahs. Some of them are shown.",
   ),
   saysOfItself: "The file says of itself",
@@ -89,7 +91,7 @@ export const words = {
   whyLanguage: {
     named: "The file names another language.",
     script: "It is written in another script than this language.",
-    words: "Its commonest words are not those of this language.",
+    words: "The words that come most often are not words of this language.",
   },
   otherEditions: "Other Editions whose files have the same name",
   otherVersions: "Texts of this Edition with the same version",
@@ -117,7 +119,7 @@ export const words = {
   notSame: "They are not the same to the last letter.",
   isSame: "They are the same to the last letter.",
   roundOnlyShown:
-    "The marked words are the ones we would show. A bracket that is never closed is asked about by itself.",
+    "Marked is what your answer is about. A bracket that is never closed is asked about by itself.",
 
   // The places of `reading`. What stands there, in plain words.
   placeIs: message<{ name: string; what: string }>("Place {{ name }}: {{ what }}"),
@@ -155,10 +157,9 @@ export const words = {
     },
     note: {
       text: "The sign of a note",
-      hint: "Listeners can open the note there. Nobody hears the sign.",
     },
     label: {
-      text: "The printed number of the Ayah",
+      text: "A printed number of an Ayah",
       hint: "It is not a word of the translation. Nobody hears it.",
     },
     as_it_is: {
@@ -175,14 +176,38 @@ export const words = {
       text: "It belongs to the note before it",
       hint: "Listeners see it in the middle of that note.",
     },
+    first: {
+      text: "No note begins with it",
+      hint: "Listeners see it as words of the notes.",
+    },
     as_it_is: {
       text: "I have looked at it, and it is so at the publisher’s",
       hint: "Listeners see the note as it stands there.",
     },
   },
-  addedOpen: "Everything from this bracket up to the next bracket, or to the end, counts as added.",
-  addedClosing:
-    "Everything from the bracket before it, or from the beginning, up to this bracket counts as added.",
+  // What is said of the sign of a note, by whether a note has it.
+  opens: {
+    note: "Listeners can open its note there. Nobody hears the sign.",
+    asked:
+      "Listeners can open a note there only if you also say in the notes that a new note begins with it. Nobody hears the sign.",
+    nowhere:
+      "This Ayah has no note for it: listeners see the sign, and it opens nothing. Nobody hears it.",
+    many: "Where a note has this sign, listeners can open it there. Where none has it, they see the sign, and it opens nothing. Nobody hears it.",
+  },
+  // How far added words go, when a bracket has no partner.
+  extent: {
+    openTo: message<{ bracket: string }>(
+      "Everything from this bracket up to the next one, “{{ bracket }}”, counts as added.",
+    ),
+    openEnd: "Everything from this bracket to the end of the text counts as added.",
+    closingFrom: message<{ bracket: string }>(
+      "Everything after the bracket before it, “{{ bracket }}”, up to this one counts as added.",
+    ),
+    closingStart: "Everything from the beginning of the text up to this bracket counts as added.",
+    signs: "The sign of a note and a printed number do not end it.",
+    many: "From a bracket that is never closed everything up to the next one counts as added, or to the end. Before one that was never opened, everything from the one before it, or from the beginning. The sign of a note does not end it.",
+  },
+  addedIs: message<{ name: string }>("Place {{ name }}: all of the marked part counts as added"),
   answers: catalog.texts.answers,
   yes: {
     identity: {
@@ -248,7 +273,7 @@ export const words = {
   linkYes: "Belong together",
   linkNo: "Stand by themselves",
   noLinks: "Say of at least two Ayahs that they belong together.",
-  whose: message<{ ayahs: string }>("Whose text counts for {{ ayahs }}?"),
+  whose: message<{ ayahs: string }>("Which text shall listeners get for {{ ayahs }}?"),
   whoseHint: "The texts are not the same to the last letter. Only this one is kept.",
   textOf: message<{ ayah: string }>("The text at {{ ayah }}"),
 
@@ -282,11 +307,15 @@ export const words = {
   keep: "Keep the answer",
   meanwhile:
     "Somebody else answered this question while you were at it. It stands above. Nothing of yours was saved: look at both, and save again if yours is right.",
+  rightGone:
+    "You may not answer questions any more, so this cannot be saved. What you wrote stays here until you leave the page.",
+  overMeanwhile:
+    "The questions of this text are over by now, so this cannot be saved. What you wrote stays here until you leave the page.",
   moved: "This question is not where it was. It was read again: look at it, and answer again.",
   readBeforeFailed: "The question could not be read again before saving, so nothing was saved.",
   doesNotFit: "This answer does not fit the text:",
   readDifferently:
-    "Our program reads files in another way by now. Import the same file again and answer its questions anew.",
+    "Our program has changed since this file was read. Import the same file again and answer its questions again.",
   cannotShow:
     "A place of this question cannot be found in the text. Nothing can be answered here, since it could be answered for the wrong letter. Tell whoever runs the server.",
 
@@ -305,11 +334,11 @@ export const words = {
 
   // Many at once (S80)
   togetherIntro: message<{ count: string }>(
-    "{{ count }} open questions are alike in what is asked, and not in their text. One answer counts for all of them. Look at these from all over the file first.",
+    "{{ count }} open questions ask the same, each about another text. One answer counts for all of them. Look at these first. They come from all parts of the file.",
   ),
   looked: message<{ place: string }>("I have looked at {{ place }}"),
   lookedNeeded: "Look at every example first.",
-  whatAll: "What are all marked places?",
+  whatAll: "What are the marked places? One answer for all of them.",
   whatAllHint: "Where only one answer is possible, that one is taken.",
   bothSaid: message<{ text: string; notes: string }>("{{ text }} (in the notes: {{ notes }})"),
   noCommon: "These questions have no answer in common. Answer them one by one.",

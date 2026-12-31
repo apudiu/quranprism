@@ -118,7 +118,7 @@ describe("comparing one Surah (S81)", () => {
     expect(second!.textContent).toContain("Its length stands out");
     expect(second!.querySelectorAll(".verse")).toHaveLength(2);
     expect([...second!.querySelectorAll("[data-raw]")].map(rawOf)).toEqual(["Zumi 2", "[1] Fe"]);
-    expect(text()).toContain("clearly another length than expected");
+    expect(text()).toContain("clearly another length than usual");
   });
 
   it("wants each of them looked at, and with what", async () => {
@@ -153,7 +153,7 @@ describe("comparing one Surah (S81)", () => {
     expect(document.activeElement?.textContent).toBe("3 Ali ʿImran");
     // What was written for the last one comes only when somebody wants it.
     expect(main().querySelector<HTMLInputElement>("input[name=compared_with]")!.value).toBe("");
-    await press("Write the same as for the last Surah:  The book, page 12");
+    await press("Write the same as you did last:  The book, page 12");
     await looks();
     await verdict("same");
     await press("Save");
@@ -233,6 +233,56 @@ describe("comparing one Surah (S81)", () => {
     openApp(`${BASE}/1`);
     await until(() => expect(ayahs()).toHaveLength(3));
     expect(main().querySelector("form")).toBeNull();
+  });
+
+  it("says beside the others when an Ayah to compare has no text", async () => {
+    own.segments = own.segments.filter((one) => one.surah !== 1 || one.ayah_from !== 7);
+    openApp(`${BASE}/1`);
+    await until(() => expect(ayahs()).toEqual(["1:1", "1:4", "1:7"]));
+    const last = main().querySelectorAll("[data-ayah]")[2]!;
+    expect(last.textContent).toContain("This Ayah is in no passage of the text.");
+    expect(text()).toContain("I have compared 1:7 with the publisher");
+  });
+
+  it("offers to write the same only of what this person compared", async () => {
+    const compared = (surah: number, over: object): void =>
+      void Object.assign(own.surahs[surah - 1]!, { verdict: "same", ...over });
+    compared(1, {
+      compared_with: "What Bea had",
+      compared_at: "2026-12-03T00:00:00Z",
+      compared_by: "bea",
+    });
+    openApp(`${BASE}/3`);
+    await until(() => expect(ayahs()).toHaveLength(3));
+    expect(text()).not.toContain("What Bea had");
+    // Nor what came with an earlier version.
+    compared(2, {
+      compared_with: "The old book",
+      compared_at: "2026-12-04T00:00:00Z",
+      compared_by: "ann",
+      same_as: NEWER,
+    });
+    openApp(`${BASE}/3`);
+    await until(() => expect(ayahs()).toHaveLength(3));
+    expect(text()).not.toContain("Write the same");
+    compared(2, { same_as: null });
+    openApp(`${BASE}/3`);
+    await shows("Write the same as you did last: The old book");
+  });
+
+  it("keeps what was typed when the right is taken away", async () => {
+    openApp(`${BASE}/1`);
+    await looks();
+    await fill("Compared with", "The book");
+    await verdict("same");
+    api.permissions.ann = MAY_ALL.filter((one) => one !== "edition:import_text");
+    api.routes[SAVE(1)] = () => refusal("insufficient_permissions", 403);
+    await press("Save");
+    await shows("You may not compare any more, so this cannot be saved.");
+    expect(main().querySelector<HTMLInputElement>("input[name=compared_with]")!.value).toBe(
+      "The book",
+    );
+    expect(find("Save", main())).toBeUndefined();
   });
 
   it("shows the whole Surah when somebody asks for it", async () => {
@@ -361,6 +411,54 @@ describe("a newer text beside an older one (ADM-18)", () => {
     openApp(HERE);
     await shows("A narrator who reads the added words aloud reads something else now.");
     expect(text()).toContain("before 2:3, 2:4, now 2:3-4.");
+  });
+
+  it("shows what changed in the notes", async () => {
+    changes = [
+      change({
+        change: "notes",
+        words: [{ op: "same", text: "Balo" }],
+        notes: [
+          { op: "same", text: "[1] " },
+          { op: "removed", text: "Gosu" },
+          { op: "added", text: "Fe" },
+        ],
+      }),
+    ];
+    openApp(HERE);
+    await until(() => expect(main().querySelectorAll("[data-laid]")).toHaveLength(2));
+    const notes = main().querySelectorAll("[data-laid]")[1]!;
+    expect(rawOf(notes.querySelector("del")!)).toBe("Gosu");
+    expect(rawOf(notes.querySelector("ins")!)).toBe("Fe");
+    expect(text()).not.toContain("look the same");
+  });
+
+  it("shows no notes where there are only line ends between passages without any", async () => {
+    changes = [
+      change({
+        passages_differ: true,
+        words: [{ op: "same", text: "Balo" }],
+        notes: [{ op: "removed", text: "\n\n" }],
+      }),
+    ];
+    openApp(HERE);
+    await until(() => expect(main().querySelectorAll("[data-laid]")).toHaveLength(1));
+    expect(main().querySelector("[data-change]")!.textContent).not.toContain("Notes");
+  });
+
+  it("says why a word stands there twice when it only looks the same", async () => {
+    changes = [
+      change({
+        words: [
+          { op: "removed", text: "Ba\u0301lo" },
+          { op: "added", text: "B\u00e1lo" },
+        ],
+      }),
+    ];
+    openApp(HERE);
+    await shows("Some words stand here twice and look the same.");
+    expect(rawOf(main().querySelector("del")!)).toBe("Ba\u0301lo");
+    expect(rawOf(main().querySelector("ins")!)).toBe("B\u00e1lo");
   });
 
   it("says when nothing is different, and when a text is not made", async () => {

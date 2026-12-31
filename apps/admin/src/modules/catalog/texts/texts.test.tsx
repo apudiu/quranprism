@@ -31,6 +31,7 @@ import {
   NOOR,
   SECOND,
   WHEN,
+  aRecord,
   aSource,
   aWorld,
   anEdition,
@@ -280,6 +281,33 @@ describe("importing a file (TRA-10)", () => {
     expect(got[0]!.query.get("mapping")).toBe("m-1");
   });
 
+  it("forgets the table of the file before when another one is chosen", async () => {
+    world.editions = [anEdition({ numbering: "other" })];
+    takes();
+    let release: () => void = () => undefined;
+    const waits = new Promise<void>((resolve) => (release = resolve));
+    let count = 0;
+    api.routes[MAPPING] = async () => {
+      if (++count === 2) await waits;
+      return Response.json({ mapping: `m-${count}` }, { status: 201 });
+    };
+    openApp(NEW);
+    await choose("Table of the Ayahs", aFile("first", "map.csv"));
+    await shows("covers every Ayah once");
+    await choose("File of the publisher", aFile("x"));
+    await fill("When the file was fetched", "30/10/2026");
+    await choose("Table of the Ayahs", aFile("second", "map.csv"));
+    expect(text()).not.toContain("covers every Ayah once");
+    await press("Import");
+    expect(got).toEqual([]);
+    release();
+    // Pressed while the table is checked, it goes on by itself, or is pressed once more.
+    await settle(100);
+    if (got.length === 0) await press("Import");
+    await at(PAGE);
+    expect(got.map((one) => one.query.get("mapping"))).toEqual(["m-2"]);
+  });
+
   it("takes none for a Source that is being deleted", async () => {
     world.sources = [aSource({ purge_asked_at: WHEN })];
     openApp(NEW);
@@ -359,6 +387,87 @@ describe("a file that cannot be used", () => {
   });
 });
 
+describe("a permission that counts only for the newest text (S15)", () => {
+  const COMPARE = `GET /v1/admin/text-versions/${TEXT}/comparison`;
+  const READY = "Nothing is missing. It can be published.";
+  const newer = (): TextVersionView =>
+    aText({ id: NEWER, version: "2.0", released_at: "2026-05-01T00:00:00Z" });
+  const compared = (spoken: number) => (req: Request) => {
+    expect(new URL(req.url).searchParams.get("before")).toBe(NEWER);
+    return Response.json({
+      before: newer(),
+      after: aText(),
+      total: { surah: 0, spoken, text: 4, notes: 0 },
+      surahs: [],
+    });
+  };
+  /** The older one of two texts. */
+  const openOlder = (over: Partial<TextVersionView> = {}, path = PAGE): void => {
+    world.texts = [aText(over), newer()];
+    serveText(api, world, TEXT, own, sent);
+    Object.assign(world.texts[0]!, over);
+    openApp(path);
+  };
+  beforeEach(() => {
+    world.records = [aRecord({ only_while_text_is_latest: true })];
+  });
+
+  it("stands in the way of an older text with other words, and not of the newest", async () => {
+    api.routes[COMPARE] = compared(2);
+    openOlder();
+    await shows("It cannot be published yet");
+    expect(text()).toContain("there is a newer one with other words");
+    expect(text()).not.toContain(READY);
+    expect(actions()).not.toContain("Publish");
+    open({});
+    await shows(READY);
+    expect(actions()).toContain("Publish");
+  });
+
+  it("holds for an older text with the words of the newest", async () => {
+    api.routes[COMPARE] = compared(0);
+    openOlder();
+    await shows(READY);
+    expect(actions()).toContain("Publish");
+  });
+
+  it("is said to be unknown when it cannot be found out, and never to be in order", async () => {
+    api.routes[COMPARE] = () => refusal("forbidden", 403);
+    openOlder();
+    await shows("Whether this one still has the words of the newest could not be found out.");
+    expect(text()).not.toContain(READY);
+    expect(actions()).not.toContain("Publish");
+    api.routes[COMPARE] = compared(0);
+    await press("Try again");
+    await shows(READY);
+  });
+
+  it("says of a published text that listeners do not get it", async () => {
+    world.editions = [anEdition({ state: "published" })];
+    api.routes[COMPARE] = compared(2);
+    openOlder({ state: "published" });
+    await shows("It is published, but listeners do not get it, for this reason:");
+    expect(text()).toContain("there is a newer one with other words");
+    openApp(`/editions/${BOOK}`);
+    await shows("what is published has other words. Listeners do not get it.");
+  });
+
+  it("does not matter where another permission counts for the whole world", async () => {
+    world.records.push(aRecord({ id: id(66) }));
+    openOlder();
+    await shows(READY);
+    expect(api.asked).not.toContain(COMPARE);
+  });
+
+  it("is said where another one counts for some countries only", async () => {
+    world.records.push(aRecord({ id: id(66), worldwide: false, countries: ["FR"] }));
+    api.routes[COMPARE] = compared(2);
+    openOlder();
+    await shows(READY);
+    await shows("Where no other permission counts, listeners do not get this text.");
+  });
+});
+
 describe("publishing a text (SRC-1, SRC-4, S81)", () => {
   it("is offered when nothing is missing, and says what it does", async () => {
     open({});
@@ -402,6 +511,32 @@ describe("publishing a text (SRC-1, SRC-4, S81)", () => {
     open({});
     await shows("Source is not approved");
     expect(actions()).not.toContain("Publish");
+  });
+
+  it("offers no publishing while Surahs are open to whoever may not see Sources", async () => {
+    api.permissions.ann = without("source:view", "edition:import_text");
+    own.surahs = [aSurah(1), aSurah(2, { verdict: "same" })];
+    open({ surahs_to_compare: 1 });
+    await shows("1 Surah still has to be compared");
+    await shows("What the Source allows is shown only to staff");
+    expect(actions()).not.toContain("Publish");
+    own.surahs = [aSurah(1, { verdict: "same" }), aSurah(2, { verdict: "same" })];
+    open({});
+    await until(() => expect(actions()).toContain("Publish"));
+  });
+
+  it("says when the Edition cannot be read, and tries again", async () => {
+    const EDITION = `GET /v1/admin/editions/${BOOK}`;
+    const answer = api.routes[EDITION]!;
+    api.routes[EDITION] = () => refusal("forbidden", 403);
+    open({});
+    await shows("The Edition could not be read, so what is missing cannot be told.");
+    expect(actions()).not.toContain("Publish");
+    open({ state: "published" });
+    await shows("Whether listeners get this text could not be read.");
+    api.routes[EDITION] = answer;
+    openApp(PAGE);
+    await shows("but its Edition is not");
   });
 
   it("shows on the page what only the API knew", async () => {

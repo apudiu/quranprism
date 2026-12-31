@@ -127,7 +127,7 @@ export const words = {
     file_sha256: "Fingerprint of the file",
     mapping: "Table of the Ayahs",
     findings: "Questions",
-    count: "So many questions",
+    count: "Number of questions",
     surah: "Surah",
     ayah_from: "Ayah",
     verdict: "Result",

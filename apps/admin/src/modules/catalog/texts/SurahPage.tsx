@@ -25,7 +25,7 @@ import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, untrack 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { Loaded } from "~/components/Loaded";
 import { Page } from "~/components/Page";
-import { useMay } from "~/lib/account";
+import { useMay, useMe } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
 import {
   ayahText,
@@ -55,6 +55,7 @@ export default function SurahPage() {
   const params = useParams<{ id: string; surah: string }>();
   const navigate = useNavigate();
   const may = useMay();
+  const me = useMe();
   const version = useTextVersion(() => params.id);
   const isThere = (): boolean => version.data !== undefined && isMade(version.data);
   const edition = useApiQuery<EditionView>(() => {
@@ -118,7 +119,7 @@ export default function SurahPage() {
                     <Comparing
                       version={data()}
                       one={it()}
-                      last={lastWith(all())}
+                      last={lastWith(all(), me.data?.id)}
                       lang={edition.data?.language ?? "und"}
                       mayCompare={mayCompare()}
                       onDone={goOn}
@@ -153,7 +154,12 @@ function Comparing(props: {
     const surah = props.one.surah + by;
     return surah >= 1 && surah <= 114 ? `/texts/${props.version.id}/surahs/${surah}` : undefined;
   };
-  const isAsked = (): boolean => props.mayCompare && (props.one.verdict === null || isAgain());
+  const isAsked = createMemo<boolean>(
+    (was) => (props.mayCompare || was === true) && (props.one.verdict === null || isAgain()),
+  );
+  /** What was typed stays, also when nothing can be saved any more. */
+  const stopped = (): string | undefined =>
+    props.mayCompare ? undefined : canCompare(props.version) ? s("rightGone") : s("overMeanwhile");
   return (
     <>
       <nav aria-label={s("surah")} class="flex flex-wrap gap-2">
@@ -214,7 +220,7 @@ function Comparing(props: {
                 </For>
               }
             >
-              <CompareForm {...props} segments={data().items} />
+              <CompareForm {...props} segments={data().items} stopped={stopped()} />
             </Show>
             <Whole items={data().items} lang={props.lang} />
           </>
@@ -302,6 +308,7 @@ function CompareForm(props: {
   last: string | undefined;
   lang: string;
   segments: readonly Segment[];
+  stopped: string | undefined;
   onDone: (done: SurahRow, verdict: CompareSurahRequest["verdict"]) => void;
   onOld: () => void;
 }): JSX.Element {
@@ -427,6 +434,13 @@ function CompareForm(props: {
               { value: "not_same", label: s("no"), hint: s("noHint") },
             ]}
           />
+          <Show when={props.stopped}>
+            {(why) => (
+              <Note tone="danger" role="alert">
+                {why()}
+              </Note>
+            )}
+          </Show>
           <Show when={stop()}>
             {(why) => (
               <Note tone="danger" role="alert">
@@ -440,7 +454,9 @@ function CompareForm(props: {
             )}
           </Show>
           <FormActions>
-            <SubmitButton>{s("save")}</SubmitButton>
+            <Show when={!props.stopped}>
+              <SubmitButton>{s("save")}</SubmitButton>
+            </Show>
           </FormActions>
         </div>
       </Form>

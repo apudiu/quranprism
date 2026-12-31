@@ -50,9 +50,16 @@ export function patternText({ kind, pattern }: Group): string {
 
 /** Whether the API answers many of them at once (S80). A number of another Ayah never is. */
 export const canGoTogether = ({ kind, pattern }: Group): boolean =>
-  kind === "markup" ||
-  kind === "characters" ||
-  (kind === "reading" && !pattern.split(" ").includes("other_number"));
+  pattern !== "" &&
+  canAskFor(pattern) &&
+  (kind === "markup" ||
+    kind === "characters" ||
+    (kind === "reading" && !pattern.split(" ").includes("other_number")));
+
+/** The API takes no longer pattern, as three long tags of a web page make. */
+const LONGEST_PATTERN = 400;
+export const canAskFor = (pattern: string): boolean =>
+  Array.from(pattern).length <= LONGEST_PATTERN;
 
 /** The place in the Quran, or "Whole file". */
 export const placeText = (one: Pick<TextFindingView, "surah" | "ayah_from" | "ayah_to">): string =>
@@ -124,9 +131,13 @@ export function passagesOf(
 export const isSame = (texts: readonly ReceivedText[]): boolean =>
   texts.every((one) => one.raw === texts[0]!.raw && one.notes_raw === texts[0]!.notes_raw);
 
+/** Those that a question is counted among: all that are alike, or all of its kind. */
+export type Among = Omit<Asked, "at" | "finding">;
+
 /** One question in its group. `at` stays the same: answering takes none away. */
 export interface Question {
   finding: TextFindingView;
+  among: Among;
   at: number;
   total: number;
 }
@@ -141,7 +152,7 @@ export interface Asked extends Partial<Group> {
 /** Reads a part of the list. It belongs into a queryFn. */
 export type Read = (asked: ListTextFindingsParams) => Promise<PageTextFindingView>;
 
-const readIn = (read: Read, group: Asked, offset: number, limit: number) =>
+const readIn = (read: Read, group: Among, offset: number, limit: number) =>
   read({
     kind: group.kind,
     pattern: group.pattern || undefined,
@@ -153,35 +164,40 @@ const readIn = (read: Read, group: Asked, offset: number, limit: number) =>
 /** The first one in the list that is so, from `start` on, and undefined without one. */
 async function search(
   read: Read,
-  group: Asked,
+  group: Among,
   is: (one: TextFindingView) => boolean,
   start = 0,
 ): Promise<Question | undefined> {
   for (let offset = start; ; offset += LARGEST_PAGE) {
     const { items, total } = await readIn(read, group, offset, LARGEST_PAGE);
     const at = (items ?? []).findIndex(is);
-    if (at >= 0) return { finding: items[at]!, at: offset + at, total };
+    if (at >= 0) return { finding: items[at]!, among: group, at: offset + at, total };
     if (!items?.length || offset + items.length >= total) return undefined;
   }
 }
 
+/** Those that are alike, or all of the kind where the API cannot be asked for these. */
+const amongOf = ({ kind, pattern }: Group): Among =>
+  pattern && canAskFor(pattern) ? { kind, pattern } : { kind };
+
 /** The question that an address means. The API has no way to ask for one by its id. */
 export async function findQuestion(read: Read, asked: Asked): Promise<Question | null> {
-  if (asked.finding === undefined) {
-    const at = asked.at ?? 0;
-    const { items, total } = await readIn(read, asked, at, 1);
-    return items?.[0] ? { finding: items[0], at, total } : null;
+  const { at = 0, finding, ...group } = asked;
+  if (finding === undefined) {
+    const { items, total } = await readIn(read, group, at, 1);
+    return items?.[0] ? { finding: items[0], among: group, at, total } : null;
   }
-  const isIt = (one: TextFindingView): boolean => one.id === asked.finding;
-  const found = await search(read, asked, isIt);
+  const isIt = (one: TextFindingView): boolean => one.id === finding;
+  const found = await search(read, group, isIt);
   if (!found) return null;
-  const { kind, pattern } = found.finding;
-  const isWhole = asked.pattern === pattern && asked.surah === undefined;
-  return isWhole ? found : ((await search(read, { kind, pattern }, isIt)) ?? null);
+  const among = amongOf(found.finding);
+  const isWhole =
+    group.surah === undefined && group.kind === among.kind && group.pattern === among.pattern;
+  return isWhole ? found : ((await search(read, among, isIt)) ?? null);
 }
 
 /** The next one of the group that nobody has answered: behind this one first, then from the start. */
-export async function nextOpen(read: Read, group: Group, at: number): Promise<number | null> {
+export async function nextOpen(read: Read, group: Among, at: number): Promise<number | null> {
   const isOpen = (one: TextFindingView): boolean => one.answered_at === null;
   const found = (await search(read, group, isOpen, at + 1)) ?? (await search(read, group, isOpen));
   return found?.at ?? null;
@@ -197,7 +213,7 @@ export async function anyOpen(read: Read): Promise<TextFindingView | null> {
 export function questionHref(version: string, asked: Asked): string {
   const params = new URLSearchParams();
   if (asked.kind !== undefined) params.set("kind", asked.kind);
-  if (asked.pattern) params.set("pattern", asked.pattern);
+  if (asked.pattern && canAskFor(asked.pattern)) params.set("pattern", asked.pattern);
   if (asked.surah !== undefined) params.set("surah", String(asked.surah));
   if (asked.finding !== undefined) params.set("finding", asked.finding);
   if (asked.at !== undefined) params.set("at", String(asked.at));
@@ -213,9 +229,10 @@ export function askedIn(search_: string): Asked {
   const params = new URLSearchParams(search_);
   const kind = KINDS.find((one) => one === params.get("kind"));
   const finding = params.get("finding") ?? undefined;
+  const pattern = params.get("pattern");
   return {
     kind,
-    pattern: params.get("pattern") ?? undefined,
+    pattern: pattern && canAskFor(pattern) ? pattern : undefined,
     surah: number(params.get("surah")),
     finding,
     at: finding === undefined ? number(params.get("at")) : undefined,

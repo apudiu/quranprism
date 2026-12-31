@@ -41,10 +41,20 @@ export const nextToCompare = (all: readonly SurahOfText[], behind = 0): SurahOfT
 export const canCompare = (version: Pick<TextVersionView, "state">): boolean =>
   version.state === "draft" || version.state === "withdrawn";
 
-/** What was written last for "compared with" in this text. */
-export const lastWith = (all: readonly SurahOfText[]): string | undefined =>
+/**
+ * What this person wrote last for "compared with" in this text. What somebody else had in hand is
+ * not offered: it would say for good that these words were compared with a book that nobody opened.
+ */
+export const lastWith = (all: readonly SurahOfText[], me: string | undefined): string | undefined =>
   all
-    .filter((one) => one.compared_with !== "" && one.compared_at !== null && one.same_as === null)
+    .filter(
+      (one) =>
+        one.compared_with !== "" &&
+        one.compared_at !== null &&
+        one.same_as === null &&
+        me !== undefined &&
+        one.compared_by === me,
+    )
     .toSorted((a, b) => Date.parse(b.compared_at!) - Date.parse(a.compared_at!))[0]?.compared_with;
 
 export interface ToCompare {

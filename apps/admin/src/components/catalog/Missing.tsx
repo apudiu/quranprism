@@ -67,6 +67,8 @@ export function Lacks(props: {
     switch (lack) {
       case "permission":
         return permission();
+      case "newest":
+        return { href: source(), label: c("goPermissions") };
       case "translator":
         return { href: `/translators/${props.edition.translator_id}`, label: c("goTranslator") };
       case "text":

@@ -27,6 +27,7 @@ import { format } from "~/lib/i18n";
 import {
   KINDS,
   answerText,
+  canAskFor,
   canGoTogether,
   patternText,
   placeText,
@@ -202,7 +203,12 @@ function Kinds(props: { version: TextVersionView; mayAnswer: boolean }): JSX.Ele
         query={counts}
         rowKey={(one) => one.id}
         rowName={(one) => [q(`kinds.${one.kind}`), patternText(one)].filter(Boolean).join(", ")}
-        rowHref={({ kind, pattern }) => questionHref(props.version.id, { kind, pattern, at: 0 })}
+        // The API cannot be asked for a very long pattern: then the list below shows all of the kind.
+        rowHref={({ kind, pattern }) =>
+          canAskFor(pattern)
+            ? questionHref(props.version.id, { kind, pattern, at: 0 })
+            : `/texts/${props.version.id}/questions?kind=${kind}`
+        }
         rowActions={(one) =>
           props.mayAnswer && one.open > 1 && canGoTogether(one)
             ? [

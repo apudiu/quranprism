@@ -35,6 +35,8 @@ export const words = {
   withoutAdded: "A narrator who leaves the added words out reads something else now.",
   onlyBefore: "Only in the older text:",
   onlyAfter: "Only in the newer text:",
+  sameLooks:
+    "Some words stand here twice and look the same. Their letters are the same, but stored in another way: whoever reads them sees no difference.",
   notesTitle: "Notes",
   failed: "The changes could not be read.",
   more: "Show more",

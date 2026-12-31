@@ -77,6 +77,11 @@ function Received(props: {
 const found = (table: Record<string, string>, key: string): string =>
   Object.hasOwn(table, key) ? table[key]! : key;
 
+const covers = (count: number, shown: number): string =>
+  count === 1
+    ? q("coversOne")
+    : q(count > shown ? "coversSome" : "covers", { count: format.number(count) });
+
 /** What the program found, in words. It says what is so, and never what to answer. */
 function Facts(props: { finding: TextFindingView }): JSX.Element {
   const details = (): TextFindingView["details"] => props.finding.details;
@@ -104,7 +109,7 @@ function Facts(props: { finding: TextFindingView }): JSX.Element {
           )
         : []),
       ...(kind === "round_brackets"
-        ? [q("covers", { count: format.number(count ?? 0) }), q("roundOnlyShown")]
+        ? [covers(count ?? 0, texts?.length ?? 0), q("roundOnlyShown")]
         : []),
       ...((places ?? []).some((one) => one.why === "other_number") ? [q("otherNumberCare")] : []),
     ];

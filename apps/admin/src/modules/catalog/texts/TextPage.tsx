@@ -8,7 +8,7 @@ import {
 } from "@qp/api-client";
 import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
-import { Note } from "@qp/ui/feedback";
+import { Note, SkeletonLines } from "@qp/ui/feedback";
 import { ReasonDialog } from "@qp/ui/form/inputs";
 import { Button, Section, type PageAction } from "@qp/ui/foundation";
 import { FileText } from "@qp/ui/icons";
@@ -18,6 +18,7 @@ import type { JSX } from "@solidjs/web";
 import { Match, Show, Switch, createMemo, createSignal, untrack } from "solid-js";
 
 import { AppLink } from "~/components/AppLink";
+import { ErrorNotice } from "~/components/ErrorNotice";
 import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { Lacks, lacksIn } from "~/components/catalog/Missing";
@@ -28,12 +29,16 @@ import {
   isBlockedEverywhere,
   lacksOf,
   lacksOfText,
+  onlyForNewest,
   useGround,
+  useWordsOfNewest,
+  type Ground,
   type Lack,
+  type Words,
 } from "~/lib/catalog/ground";
 import { c } from "~/lib/catalog/text";
 import { useTextVersion, versionName } from "~/lib/catalog/texts";
-import { format } from "~/lib/i18n";
+import { format, t } from "~/lib/i18n";
 
 import { FileButton } from "./FileButton";
 import { Problems } from "./Problems";
@@ -71,10 +76,20 @@ export default function TextPage() {
     };
   });
   const { mayRead, ground } = useGround(() => edition.data);
+  const newest = useWordsOfNewest(
+    () => edition.data,
+    () => ground.data,
+    () => (version.data ? [version.data] : []),
+  );
   const lacks = createMemo((): Lack[] | undefined => {
     const [one, of, all] = [version.data, edition.data, ground.data];
-    return one && of && all ? lacksOfText(one, of, all) : undefined;
+    return one && of && all && newest.words() !== "reading"
+      ? lacksOfText(one, of, all, newest.words())
+      : undefined;
   });
+  /** In a demo its text needs no permission yet, so it does not matter which one that is. */
+  const isUnknown = (): boolean =>
+    newest.words() === "unknown" && edition.data !== undefined && edition.data.state !== "demo";
 
   const publish = useApiMutation<string, TextVersionView>({
     mutationFn: (id) => publishTextVersion(id),
@@ -103,6 +118,7 @@ export default function TextPage() {
     setRefused({ id, lacks: missing });
     setOpen(undefined);
     ground.refetch();
+    newest.refetch();
     return false;
   };
 
@@ -128,7 +144,7 @@ export default function TextPage() {
       ...(isBeforePublishing(data) &&
       data.surahs_to_compare === 0 &&
       mayPublish &&
-      (lacks()?.length === 0 || !mayRead())
+      ((lacks()?.length === 0 && !isUnknown()) || !mayRead())
         ? [{ label: w("publish"), onSelect: () => void setOpen("publish") }]
         : []),
       ...(may("audit_log:view")
@@ -237,39 +253,89 @@ export default function TextPage() {
                     </p>
                   }
                 >
-                  <Loaded query={ground}>
-                    {() => (
-                      <Show
-                        when={(lacks()?.length ?? 0) > 0}
-                        fallback={
-                          <Note tone="success">
-                            {may("edition:publish") ? w("ready") : w("readyNoRight")}
-                          </Note>
-                        }
-                      >
-                        <Note tone="attn">
-                          {w("notReady")}
-                          <Show when={edition.data}>
-                            {(of) => (
-                              <Lacks lacks={lacks() ?? []} edition={of()} version={data().id} />
-                            )}
-                          </Show>
-                        </Note>
-                      </Show>
-                    )}
-                  </Loaded>
+                  <Show
+                    when={!edition.error || edition.data}
+                    fallback={
+                      <ErrorNotice
+                        message={w("editionFailed")}
+                        error={edition.error}
+                        onRetry={() => edition.refetch()}
+                      />
+                    }
+                  >
+                    <Loaded query={ground}>
+                      {(all) => (
+                        <Show when={lacks()} fallback={<SkeletonLines count={2} />}>
+                          {(missing) => (
+                            <>
+                              <Show when={isUnknown()}>
+                                <NewestUnknown onRetry={newest.refetch} />
+                              </Show>
+                              <Show when={missing().length === 0 && !isUnknown()}>
+                                <Note tone="success">
+                                  {may("edition:publish") ? w("ready") : w("readyNoRight")}
+                                </Note>
+                              </Show>
+                              <Show when={missing().length > 0}>
+                                <Note tone="attn">
+                                  {w("notReady")}
+                                  <Show when={edition.data}>
+                                    {(of) => (
+                                      <Lacks lacks={missing()} edition={of()} version={data().id} />
+                                    )}
+                                  </Show>
+                                </Note>
+                              </Show>
+                              <Partly
+                                edition={edition.data}
+                                ground={all()}
+                                words={newest.words()}
+                              />
+                            </>
+                          )}
+                        </Show>
+                      )}
+                    </Loaded>
+                  </Show>
                 </Show>
               </Section>
               <Comparing version={data()} />
             </Show>
             <Show when={data().state === "published"}>
+              <Show when={mayRead() && (edition.error ?? ground.error)}>
+                {(error) => (
+                  <div class="mt-6">
+                    <ErrorNotice
+                      message={w("offeredUnknown")}
+                      error={error()}
+                      onRetry={() => {
+                        if (edition.error) edition.refetch();
+                        else ground.refetch();
+                      }}
+                    />
+                  </div>
+                )}
+              </Show>
               <Show when={ground.data && edition.data}>
                 {(of) => (
-                  <Offered
-                    edition={of()}
-                    lacks={lacksOf(of(), ground.data!)}
-                    isNowhere={isBlockedEverywhere(of(), ground.data!)}
-                  />
+                  <>
+                    <Offered
+                      edition={of()}
+                      lacks={[
+                        ...lacksOf(of(), ground.data!),
+                        ...(newest.words() === "other" &&
+                        onlyForNewest(of(), ground.data!) === "all" &&
+                        of().state !== "demo"
+                          ? (["newest"] as const)
+                          : []),
+                      ]}
+                      isNowhere={isBlockedEverywhere(of(), ground.data!, newest.words())}
+                    />
+                    <Show when={isUnknown()}>
+                      <NewestUnknown onRetry={newest.refetch} />
+                    </Show>
+                    <Partly edition={of()} ground={ground.data} words={newest.words()} />
+                  </>
                 )}
               </Show>
               <Comparing version={data()} />
@@ -399,21 +465,60 @@ function Comparing(props: { version: TextVersionView }): JSX.Element {
   );
 }
 
+/** What cannot be known is said, and never taken for being in order. */
+function NewestUnknown(props: { onRetry: () => void }): JSX.Element {
+  return (
+    <Note tone="attn" class="mt-4">
+      <p>{c("newest.unknown")}</p>
+      <div class="mt-2">
+        <Button size="small" onClick={() => props.onRetry()}>
+          {t("shell.tryAgain")}
+        </Button>
+      </div>
+    </Note>
+  );
+}
+
+function Partly(props: {
+  edition: EditionView | undefined;
+  ground: Ground | undefined;
+  words: Words;
+}): JSX.Element {
+  return (
+    <Show
+      when={
+        props.words === "other" &&
+        props.edition &&
+        props.ground &&
+        onlyForNewest(props.edition, props.ground) === "partly"
+      }
+    >
+      <Note tone="attn" class="mt-4">
+        {c("newest.partly")}
+      </Note>
+    </Show>
+  );
+}
+
 /** Whether listeners really get what is published. */
 function Offered(props: { edition: EditionView; lacks: Lack[]; isNowhere: boolean }): JSX.Element {
   return (
-    <Show
-      when={props.edition.state === "published"}
-      fallback={
+    <>
+      <Show when={props.edition.state !== "published"}>
         <Note tone="attn" class="mt-6">
           {w("editionNotPublished")}{" "}
           <AppLink href={`/editions/${props.edition.id}`} inText>
             {c("goEdition")}
           </AppLink>
         </Note>
-      }
-    >
-      <Show when={props.lacks.length > 0 || props.isNowhere}>
+      </Show>
+      <Show
+        when={
+          props.edition.state === "published" || props.lacks.includes("newest")
+            ? props.lacks.length > 0 || props.isNowhere
+            : false
+        }
+      >
         <Note tone="danger" class="mt-6">
           {w("notOffered")}
           <Show when={props.lacks.length > 0} fallback={<> {w("offeredNowhere")}</>}>
@@ -421,6 +526,6 @@ function Offered(props: { edition: EditionView; lacks: Lack[]; isNowhere: boolea
           </Show>
         </Note>
       </Show>
-    </Show>
+    </>
   );
 }

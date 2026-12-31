@@ -47,15 +47,14 @@ export default function QuestionPage() {
 
   const goOn = async (done: Question): Promise<void> => {
     const { id } = untrack(() => ({ id: params.id }));
-    const { kind, pattern } = done.finding;
-    const at = await findNext({ version: id, group: { kind, pattern }, at: done.at }).catch(
+    const at = await findNext({ version: id, group: done.among, at: done.at }).catch(
       () => done.at + 1,
     );
     // They may have gone elsewhere meanwhile, and stay there.
     const isStillHere = (): boolean => untrack(() => question.data)?.finding.id === done.finding.id;
     if (!isStillHere()) return;
     if (at !== null) {
-      navigate(questionHref(id, { kind, pattern, at }));
+      navigate(questionHref(id, { ...done.among, at }));
       return;
     }
     const other = await findOther(id).catch(() => null);
@@ -155,11 +154,10 @@ const askText = (finding: TextFindingView): string =>
 /** "3 of 40", and the ways to the questions beside it. */
 function Turn(props: { version: string; question: Question }): JSX.Element {
   const beside = (by: number): string | undefined => {
-    const { finding, at, total } = props.question;
-    const { kind, pattern } = finding;
+    const { among, at, total } = props.question;
     return at + by < 0 || at + by >= total
       ? undefined
-      : questionHref(props.version, { kind, pattern, at: at + by });
+      : questionHref(props.version, { ...among, at: at + by });
   };
   return (
     <nav aria-label={q("title")} class="flex flex-wrap items-center gap-2">
@@ -201,6 +199,10 @@ function Answering(props: {
   const isAnswered = (): boolean => props.question.finding.answered_at !== null;
   // Each question has its own: the page is made anew for the next.
   const [isOpen, setOpen] = createSignal(!untrack(isAnswered));
+  /** Whoever once had the form keeps it with what was typed, also when nothing can be saved any more. */
+  const hadForm = createMemo<boolean>((had) => had === true || (props.mayAnswer && isOpen()));
+  const stopped = (): string | undefined =>
+    props.mayAnswer ? undefined : props.isOver ? q("overMeanwhile") : q("rightGone");
   return (
     <>
       <Show when={isAnswered()}>
@@ -220,16 +222,17 @@ function Answering(props: {
           </Show>
         </div>
       </Show>
-      <Show when={props.isOver}>
+      <Show when={props.isOver && !(hadForm() && isOpen())}>
         <p class="text-ink-2">{q("over")}</p>
       </Show>
-      <Show when={props.mayAnswer && isOpen()}>
+      <Show when={hadForm() && isOpen()}>
         <AnswerForm
           version={props.version}
           question={props.question}
           lang={props.lang}
           onDone={props.onDone}
           onOld={props.onOld}
+          stopped={stopped()}
           onKeep={isAnswered() ? () => void setOpen(false) : undefined}
         />
       </Show>

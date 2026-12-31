@@ -199,6 +199,7 @@ export function serveText(
   };
   routes[`GET ${base}/findings`] = (req) => {
     const query = new URL(req.url).searchParams;
+    if (Array.from(query.get("pattern") ?? "").length > 400) return refusal("invalid", 422);
     const found = own.findings.filter(
       (one) =>
         (query.get("kind") ?? one.kind) === one.kind &&
@@ -255,7 +256,7 @@ export function serveText(
       Object.assign(one, {
         verdict: body.verdict,
         compared_with: body.compared_with,
-        compared_by: "ada",
+        compared_by: "ann",
         compared_by_name: "Ada",
         compared_at: new Date().toISOString(),
       });

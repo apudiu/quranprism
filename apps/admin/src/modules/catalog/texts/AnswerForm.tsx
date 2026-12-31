@@ -34,8 +34,10 @@ import {
 import { AppLink } from "~/components/AppLink";
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { useApiMutation } from "~/lib/api-mutation";
+import { whereTo } from "~/lib/catalog/signs";
 import { ayahText } from "~/lib/catalog/texts";
 
+import { Added, extentOf } from "./Added";
 import { isLost } from "./Finding";
 import { Pieces } from "./Pieces";
 import { useQuestionNow } from "./question-queries";
@@ -71,6 +73,8 @@ export function AnswerForm(props: {
   onKeep?: () => void;
   /** The question has to be read again. */
   onOld: () => void;
+  /** Why it cannot be saved any more. What was typed stays, to be read or taken along. */
+  stopped?: string;
 }): JSX.Element {
   const finding = (): TextFindingView => props.question.finding;
   const texts = (): ReceivedText[] => finding().details.texts ?? [];
@@ -87,11 +91,14 @@ export function AnswerForm(props: {
    * that somebody else gave meanwhile is shown first.
    */
   const isStillSo = async (seen: TextFindingView, at: number): Promise<boolean> => {
-    const { version } = untrack(() => ({ version: props.version }));
+    const { version, among } = untrack(() => ({
+      version: props.version,
+      among: props.question.among,
+    }));
     try {
       const now = await readAgain({
         version,
-        asked: { kind: seen.kind, pattern: seen.pattern, at },
+        asked: { ...among, at },
       });
       if (now?.finding.id !== seen.id) setStop("moved");
       else if (now.finding.answered_at !== seen.answered_at) setStop("meanwhile");
@@ -159,6 +166,13 @@ export function AnswerForm(props: {
       <Field name="reason" label={q("reason")} hint={q("reasonHint")} maxlength={2000} required>
         {(control) => <TextArea {...control} dir="auto" />}
       </Field>
+      <Show when={props.stopped}>
+        {(why) => (
+          <Note tone="danger" role="alert">
+            {why()}
+          </Note>
+        )}
+      </Show>
       <Show when={stop()}>
         {(why) => (
           <Note tone="danger" role="alert">
@@ -176,7 +190,9 @@ export function AnswerForm(props: {
         <Show when={props.onKeep}>
           {(keep) => <Button onClick={() => keep()()}>{q("keep")}</Button>}
         </Show>
-        <SubmitButton>{q("save")}</SubmitButton>
+        <Show when={!props.stopped}>
+          <SubmitButton>{q("save")}</SubmitButton>
+        </Show>
       </FormActions>
     </Form>
   );
@@ -231,31 +247,34 @@ export function YesOrNo(props: { kind: YesKind; version: string }): JSX.Element 
   );
 }
 
-const placeOptions = (place: UnclearPlace) =>
-  place.choices.map((value) => {
+/** What can be said of a place, each with what a listener gets then. */
+const placeOptions = (finding: TextFindingView, place: UnclearPlace) => {
+  const notes = finding.details.texts?.[0]?.notes_raw ?? "";
+  return place.choices.map((value) => {
     const isNote = place.in === "notes";
     if (isNote && (value === "note" || value === "text" || value === "as_it_is")) {
-      return { value, label: q(`inNotes.${value}.text`), hint: q(`inNotes.${value}.hint`) };
+      const isFirst = Array.from(notes).slice(0, place.at).join("").trim() === "";
+      const said = value === "text" && isFirst ? "first" : value;
+      return { value, label: q(`inNotes.${said}.text`), hint: q(`inNotes.${said}.hint`) };
     }
-    const known = value as "text" | "added" | "note" | "label" | "as_it_is";
-    const extent =
-      known !== "added"
-        ? ""
-        : place.why === "open_bracket"
-          ? ` ${q("addedOpen")}`
-          : place.why === "closing_bracket"
-            ? ` ${q("addedClosing")}`
-            : "";
+    if (value === "note") {
+      const leads = whereTo(place.sign, notes, finding.details.places ?? []);
+      return { value, label: q("choices.note.text"), hint: q(`opens.${leads}`) };
+    }
+    const known = value as "text" | "added" | "label" | "as_it_is";
+    const extent = known === "added" ? extentOf(finding, place) : undefined;
     return {
       value,
       label: q(`choices.${known}.text`),
-      hint: `${q(`choices.${known}.hint`)}${extent}`,
+      hint: [q(`choices.${known}.hint`), extent].filter(Boolean).join(" "),
     };
   });
+};
 
 /** One question for each place, by the letter that it has in the text, or the text in pieces. */
 function Places(props: { finding: TextFindingView; lang: string }): JSX.Element {
   const [isByHand, setByHand] = createSignal(false);
+  const [said, setSaid] = createSignal<Record<string, string>>({});
   const places = createMemo(() =>
     (props.finding.details.places ?? []).map((place, index) => ({ place, id: String(index) })),
   );
@@ -266,15 +285,23 @@ function Places(props: { finding: TextFindingView; lang: string }): JSX.Element 
     <>
       <For each={asked()} keyed={(one) => one.id}>
         {(one) => (
-          <RadioGroup
-            name={`place_${one().id}`}
-            label={q("placeIs", {
-              name: nameOfPlace(Number(one().id)),
-              what: q(`why.${one().place.why}`),
-            })}
-            required
-            options={placeOptions(one().place)}
-          />
+          <div>
+            <RadioGroup
+              name={`place_${one().id}`}
+              label={q("placeIs", {
+                name: nameOfPlace(Number(one().id)),
+                what: q(`why.${one().place.why}`),
+              })}
+              required
+              options={placeOptions(props.finding, one().place)}
+              onChange={(value) => void setSaid((now) => ({ ...now, [one().id]: value }))}
+            />
+            <Added
+              finding={props.finding}
+              lang={props.lang}
+              of={(index) => String(index) === one().id && said()[one().id] === "added"}
+            />
+          </div>
         )}
       </For>
       <Show when={isByHand()}>

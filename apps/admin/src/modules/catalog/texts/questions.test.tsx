@@ -13,6 +13,7 @@ import {
   noDialog,
   openApp,
   press,
+  rows,
   settle,
   shows,
   text,
@@ -504,6 +505,183 @@ describe("answering", () => {
   });
 });
 
+describe("what is said before an answer is saved", () => {
+  const labelOf = (group: number, value: string): string =>
+    main()
+      .querySelectorAll("fieldset")
+      [group]!.querySelector(`input[value=${value}]`)!
+      .closest("label")!.textContent;
+
+  it("says that a note opens only where there is one", async () => {
+    const note = (sign: string, notes: string, places: Place[] = []) =>
+      reading(
+        1,
+        `Balo ${sign} fe`,
+        [place({ at: 5, sign, why: "number_twice" }), ...places],
+        notes,
+      );
+    open([note("[1]", "[1] Gosume")]);
+    await shows("Listeners can open its note there.");
+    open([note("*", "")]);
+    await shows("This Ayah has no note for it: listeners see the sign, and it opens nothing.");
+    expect(text()).not.toContain("can open");
+    open([note("[2]", "[1] Gosume")]);
+    await shows("This Ayah has no note for it");
+    const bare = place({ in: "notes", at: 0, sign: "1.", why: "note_bare_number" });
+    open([note("[1]", "1. Gosume", [bare])]);
+    await shows("only if you also say in the notes that a new note begins with it");
+  });
+
+  it("names where added words end, and shows them before they are saved", async () => {
+    open([
+      reading(1, "𠮷 zu [ba lo[1] re (do) fe", [
+        place({ at: 5, sign: "[", why: "open_bracket", choices: ["added", "text"] }),
+        place({ at: 11, sign: "[1]" }),
+      ]),
+    ]);
+    await shows("up to the next one, “(”, counts as added. The sign of a note");
+    expect(main().querySelector("[data-added]")).toBeNull();
+    await choose("Place A: a bracket that is never closed", "Words that the translator added");
+    const shown = main().querySelector("[data-added]")!;
+    expect(rawOf(shown.querySelector("[data-raw]")!)).toBe("𠮷 zu [ba lo[1] re (do) fe");
+    expect([...shown.querySelectorAll("mark")].map(rawOf)).toEqual(["[ba lo[1] re "]);
+    await choose("Place A: a bracket that is never closed", "Words of the translation");
+    expect(main().querySelector("[data-added]")).toBeNull();
+  });
+
+  it("names the end of the text where no bracket follows", async () => {
+    open([
+      reading(1, "zu [ba lo", [
+        place({ at: 3, sign: "[", why: "open_bracket", choices: ["added", "text"] }),
+      ]),
+    ]);
+    await shows("Everything from this bracket to the end of the text counts as added.");
+    expect(text()).not.toContain("do not end it");
+  });
+
+  it("speaks of no note before the first line of the notes", async () => {
+    const notes = (at: number) =>
+      place({ in: "notes", at, sign: "1.", why: "note_bare_number", choices: ["note", "text"] });
+    open([reading(1, "Balo", [notes(0), notes(8)], "1. Gosu\n1. fe")]);
+    await until(() => expect(main().querySelectorAll("fieldset")).toHaveLength(2));
+    expect(labelOf(0, "text")).toContain("No note begins with it");
+    expect(labelOf(1, "text")).toContain("It belongs to the note before it");
+  });
+
+  it("counts the Ayahs that a question covers", async () => {
+    const round = (count: number) =>
+      aFinding(
+        "round_brackets",
+        { answers: ["added", "text"], count, texts: [received(1, "Balo (fe)")] },
+        { surah: null, ayah_from: null, ayah_to: null },
+      );
+    open([round(1)]);
+    await shows("This question covers 1 Ayah.");
+    expect(text()).not.toContain("Some of them are shown");
+    open([round(2)]);
+    await shows("This question covers 2 Ayahs. Some of them are shown.");
+  });
+});
+
+describe("a pattern that is longer than the API takes", () => {
+  const LONG = `<a href="${"x".repeat(420)}">`;
+  const tags = (ayah: number, pattern: string) =>
+    aFinding("markup", { texts: [received(ayah, `Balo${ayah} <b>`)], signs: ["<b>"] }, { pattern });
+
+  it("is found among all of its kind, and answered", async () => {
+    const all = [tags(1, "<b>"), tags(2, LONG), tags(3, "<b>"), tags(4, LONG)];
+    open(all, `${BASE}?kind=markup`);
+    await until(() => expect(rows().some((row) => row.startsWith("1:2"))).toBe(true));
+    const [kinds] = main().querySelectorAll("table, [role=table]");
+    // The list of all of the kind: the API cannot be asked for these alone.
+    expect([...kinds!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      `${BASE}/one?kind=markup&pattern=%3Cb%3E&at=0`,
+      `${BASE}?kind=markup`,
+    ]);
+    await press("1:2");
+    await until(() => expect(raws()[0]).toBe("Balo2 <b>"));
+    expect(text()).toContain("2 of 4");
+    await choose("Answer", "Yes, the signs belong there");
+    await fill("Reason", "The book.");
+    await press("Save the answer");
+    await until(() => expect(answers().map((one) => one.route)).toEqual([answerTo(all[1]!)]));
+    await at(`${BASE}/one?kind=markup&at=2`);
+    await until(() => expect(raws()[0]).toBe("Balo3 <b>"));
+    await press("Next");
+    await until(() => expect(raws()[0]).toBe("Balo4 <b>"));
+    expect(text()).toContain("4 of 4");
+  });
+
+  it("is not offered to be answered together, also not by an address without a pattern", async () => {
+    open([tags(2, LONG), tags(4, LONG)], BASE);
+    await shows("2 of 2 are open");
+    await until(() => expect(rows().length).toBeGreaterThan(2));
+    expect(find("Answer 2 together", main())).toBeUndefined();
+    openApp(
+      `${BASE}/together?${new URLSearchParams({ kind: "markup", pattern: LONG }).toString()}`,
+    );
+    await shows("answered one by one");
+  });
+});
+
+describe("while somebody types", () => {
+  const PLACE = "Place A: a number in brackets, but no note has this number";
+  const two = (): TextFindingView[] =>
+    [1, 2].map((n) => reading(n, `Balo${n} [1]`, [place({ at: 6, sign: "[1]" })]));
+  const URL = `${BASE}/one?kind=reading&pattern=number_without_note&at=0`;
+
+  it("keeps what was typed when the right is taken away, and says that nothing can be saved", async () => {
+    const all = two();
+    open(all, URL);
+    await choose(PLACE, "The sign of a note");
+    await fill("Reason", "The book, page 7.");
+    api.permissions.ann = without("edition:import_text");
+    api.routes[answerTo(all[0]!)] = () => refusal("insufficient_permissions", 403);
+    await press("Save the answer");
+    await shows("You may not answer questions any more, so this cannot be saved.");
+    expect(main().querySelector("textarea")!.value).toBe("The book, page 7.");
+    expect(chosen()).toBe(1);
+    expect(find("Save the answer", main())).toBeUndefined();
+  });
+
+  it("answers nothing when another question stands at this place by now", async () => {
+    const all = two();
+    open(all, URL);
+    await choose(PLACE, "The sign of a note");
+    await fill("Reason", "The book.");
+    own.findings = [all[1]!];
+    await press("Save the answer");
+    await until(() => expect(raws()[0]).toBe("Balo2 [1]"));
+    expect(answers()).toEqual([]);
+    expect(chosen()).toBe(0);
+  });
+
+  it("leaves whoever went elsewhere where they are", async () => {
+    const all = [...two(), reading(3, "Balo3 [1]", [place({ at: 6, sign: "[1]" })])];
+    open(all, URL);
+    await choose(PLACE, "The sign of a note");
+    await fill("Reason", "The book.");
+    const list = api.routes[`GET /v1/admin/text-versions/${TEXT}/findings`]!;
+    let release: () => void = () => undefined;
+    const waits = new Promise<void>((resolve) => (release = resolve));
+    api.routes[`GET /v1/admin/text-versions/${TEXT}/findings`] = async (req) => {
+      // Only the search for the next open one reads the whole group.
+      if (answers().length > 0 && new URLSearchParams(req.url.split("?")[1]).get("limit") !== "1") {
+        await waits;
+      }
+      return list(req);
+    };
+    await press("Save the answer");
+    await until(() => expect(answers()).toHaveLength(1));
+    window.history.pushState(null, "", `${BASE}/one?kind=reading&pattern=number_without_note&at=2`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => expect(raws()[0]).toBe("Balo3 [1]"));
+    release();
+    await settle(300);
+    expect(raws()[0]).toBe("Balo3 [1]");
+  });
+});
+
 describe("Ayahs with the same text (TRA-12)", () => {
   it("joins two without asking whose text counts when they are the same", async () => {
     open([
@@ -515,7 +693,7 @@ describe("Ayahs with the same text (TRA-12)", () => {
     ]);
     await shows("They are the same to the last letter.");
     await choose("Answer", "The translator joined Ayahs");
-    expect(text()).not.toContain("Whose text counts");
+    expect(text()).not.toContain("Which text shall listeners get");
     await fill("Reason", "The book.");
     await press("Save the answer");
     await until(() =>
@@ -544,12 +722,12 @@ describe("Ayahs with the same text (TRA-12)", () => {
     await choose("1:1 and 1:2", "Belong together");
     await choose("1:2 and 1:3", "Stand by themselves");
     await choose("1:3 and 1:4", "Belong together");
-    await choose("Whose text counts for 1:1-2?", "The text at 1:2");
+    await choose("Which text shall listeners get for 1:1-2?", "The text at 1:2");
     // What has only a sign has no text to give.
     const third = [...main().querySelectorAll("fieldset")].at(-1)!;
-    expect(third.textContent).toContain("Whose text counts for 1:3-4?");
+    expect(third.textContent).toContain("Which text shall listeners get for 1:3-4?");
     expect(third.querySelectorAll("input")).toHaveLength(1);
-    await choose("Whose text counts for 1:3-4?", "The text at 1:3");
+    await choose("Which text shall listeners get for 1:3-4?", "The text at 1:3");
     await fill("Reason", "The book.");
     await press("Save the answer");
     await until(() =>
@@ -585,6 +763,9 @@ describe("Ayahs with the same text (TRA-12)", () => {
       [4, 5],
     ]);
     expect(joined(false, false, false, false)).toEqual([]);
+    // The last one can cover several Ayahs by itself.
+    const wide = [received(1, "x"), { ...received(2, "x"), ayah_to: 4 }];
+    expect(passagesOf(wide, [true], () => undefined)).toEqual([{ ayah_from: 1, ayah_to: 4 }]);
   });
 });
 
@@ -733,7 +914,10 @@ describe("answering many together (S80)", () => {
     expect(raws()[4]).toBe("Balo39 [1]");
     expect(main().querySelectorAll("input[type=checkbox]:checked")).toHaveLength(0);
     expect(chosen()).toBe(0);
-    await choose("What are all marked places?", "Words that the translator added");
+    await choose(
+      "What are the marked places? One answer for all of them.",
+      "Words that the translator added",
+    );
     await fill("Reason", "The preface.");
     await fill("How many questions do you answer with this?", "40");
     await press("Answer all of them");
@@ -772,13 +956,13 @@ describe("answering many together (S80)", () => {
     });
     api.routes[BULK] = () => refusal("findings_changed");
     await looks();
-    await choose("What are all marked places?", "The sign of a note");
+    await choose("What are the marked places? One answer for all of them.", "The sign of a note");
     await fill("Reason", "The preface.");
     await fill("How many questions do you answer with this?", "3");
     await press("Answer all of them");
     await until(() => expect(raws()).toEqual(["Balo1 [1]", "Balo2 [1]"]));
     await shows("There are not as many open questions as before");
-    expect(text()).toContain("2 open questions are alike");
+    expect(text()).toContain("2 open questions ask the same");
     expect(main().querySelectorAll("input:checked")).toHaveLength(0);
   });
 

@@ -33,6 +33,7 @@ import { useApiMutation } from "~/lib/api-mutation";
 import { useTextVersion } from "~/lib/catalog/texts";
 import { format } from "~/lib/i18n";
 
+import { Added } from "./Added";
 import { YesOrNo } from "./AnswerForm";
 import { Finding, isLost } from "./Finding";
 import {
@@ -85,7 +86,19 @@ function saidOf(
     (value === "note" || value === "text") && places.some((one) => one.in === "notes")
       ? { label: q(`inNotes.${value}.text`), hint: q(`inNotes.${value}.hint`) }
       : undefined;
-  const inText = { label: q(`choices.${value}.text`), hint: q(`choices.${value}.hint`) };
+  const hasBracket = places.some(
+    (one) => one.why === "open_bracket" || one.why === "closing_bracket",
+  );
+  // Only some of thousands are here, so what is said has to be true of the others too.
+  const inText = {
+    label: q(`choices.${value}.text`),
+    hint:
+      value === "note"
+        ? q("opens.many")
+        : [q(`choices.${value}.hint`), value === "added" && hasBracket && q("extent.many")]
+            .filter(Boolean)
+            .join(" "),
+  };
   if (!inNotes) return inText;
   return places.every((one) => one.in === "notes")
     ? inNotes
@@ -202,6 +215,7 @@ function Together(props: {
   onOld: () => void;
 }): JSX.Element {
   const isReading = (): boolean => props.alike.kind === "reading";
+  const [said, setSaid] = createSignal<string>();
   const choices = createMemo(() => commonChoices(props.alike.examples));
   /** Without a place that leaves a choice there is nothing to choose, only to have seen. */
   const hasChoice = (): boolean =>
@@ -266,6 +280,7 @@ function Together(props: {
           {(one) => (
             <div>
               <Finding finding={one()} lang={props.lang} />
+              <Added finding={one()} lang={props.lang} of={() => said() === "added"} />
               <Checkbox
                 name={`looked_${one().id}`}
                 label={q("looked", { place: placeText(one()) })}
@@ -281,6 +296,7 @@ function Together(props: {
               label={q("whatAll")}
               hint={q("whatAllHint")}
               required
+              onChange={setSaid}
               options={choices().map((value) => ({
                 value,
                 ...saidOf(value, props.alike.examples),

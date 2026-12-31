@@ -236,6 +236,18 @@ export default function ChangesPage() {
   );
 }
 
+/** The same letters, once put together and once in parts: both look alike. */
+const isSameLook = (pieces: readonly TextPiece[]): boolean =>
+  pieces.some((one, n) => {
+    const next = pieces[n + 1];
+    return (
+      one.op === "removed" &&
+      next?.op === "added" &&
+      one.text !== next.text &&
+      one.text.normalize("NFC") === next.text.normalize("NFC")
+    );
+  });
+
 const ayahsOf = (segments: readonly SegmentView[]): string =>
   segments.map((one) => ayahText(one.surah, one.ayah_from, one.ayah_to)).join(", ");
 
@@ -267,7 +279,18 @@ function Passage(props: { change: Change; lang: string }): JSX.Element {
       </Show>
       <Arabic surah={props.change.surah} from={props.change.ayah_from} to={props.change.ayah_to} />
       <Laid pieces={props.change.words} lang={props.lang} />
-      <Show when={props.change.notes.some((one) => one.op !== "same")}>
+      <Show when={isSameLook(props.change.words) || isSameLook(props.change.notes)}>
+        <Note tone="info" class="mt-2">
+          {w("sameLooks")}
+        </Note>
+      </Show>
+      {/* Between passages without notes the API still sends the line ends that divide them. */}
+      <Show
+        when={
+          props.change.notes.some((one) => one.op !== "same") &&
+          props.change.notes.some((one) => one.text.trim() !== "")
+        }
+      >
         <p class="mt-4 text-small text-ink-2">{w("notesTitle")}</p>
         <Laid pieces={props.change.notes} lang={props.lang} />
       </Show>

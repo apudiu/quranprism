@@ -31,10 +31,14 @@ import { languageName } from "~/lib/catalog/language-name";
 import {
   isBlockedEverywhere,
   lacksOf,
+  onlyForNewest,
   useGround,
+  useWordsOfNewest,
   type Ground,
   type Lack,
+  type Words,
 } from "~/lib/catalog/ground";
+import { t } from "~/lib/i18n";
 import { c, whereText } from "~/lib/catalog/text";
 
 import { EditionForm } from "./EditionForm";
@@ -65,6 +69,12 @@ export default function EditionPage() {
 
   // Whether it may be offered is the business of its Source, which not everybody may see.
   const { mayRead, source, ground } = useGround(() => edition.data);
+  // Its text may count for listeners only while it is the newest one, which publishing the Edition does not ask.
+  const newest = useWordsOfNewest(
+    () => edition.data,
+    () => ground.data,
+    () => ground.data?.texts.filter((one) => one.state === "published") ?? [],
+  );
   const lacks = createMemo((): Lack[] | undefined => {
     const { data } = ground;
     return data && edition.data ? lacksOf(edition.data, data) : undefined;
@@ -206,7 +216,13 @@ export default function EditionPage() {
               <Loaded query={ground}>
                 {(all) => (
                   <>
-                    <Standing edition={data()} ground={all()} lacks={lacks() ?? []} />
+                    <Standing
+                      edition={data()}
+                      ground={all()}
+                      lacks={lacks() ?? []}
+                      words={newest.words()}
+                      onRetry={newest.refetch}
+                    />
                     <Section title={w("allowed")}>
                       <Allowed
                         source={all().source}
@@ -259,10 +275,16 @@ export default function EditionPage() {
 }
 
 /** Whether it can be published, or whether listeners really get what is published. */
-function Standing(props: { edition: EditionView; ground: Ground; lacks: Lack[] }): JSX.Element {
+function Standing(props: {
+  edition: EditionView;
+  ground: Ground;
+  lacks: Lack[];
+  words: Words;
+  onRetry: () => void;
+}): JSX.Element {
   const may = useMay();
   const isPublished = (): boolean => props.edition.state === "published";
-  const isNowhere = (): boolean => isBlockedEverywhere(props.edition, props.ground);
+  const isNowhere = (): boolean => isBlockedEverywhere(props.edition, props.ground, props.words);
   return (
     <>
       <Show when={isPublished() && (props.lacks.length > 0 || isNowhere())}>
@@ -287,6 +309,23 @@ function Standing(props: { edition: EditionView; ground: Ground; lacks: Lack[] }
             </Note>
           </Show>
         </Section>
+      </Show>
+      <Show when={props.edition.state !== "demo" && props.words === "other"}>
+        <Note tone="danger" class="mt-4">
+          {onlyForNewest(props.edition, props.ground) === "all"
+            ? c("newest.edition")
+            : c("newest.partly")}
+        </Note>
+      </Show>
+      <Show when={props.edition.state !== "demo" && props.words === "unknown"}>
+        <Note tone="attn" class="mt-4">
+          <p>{c("newest.editionUnknown")}</p>
+          <div class="mt-2">
+            <Button size="small" onClick={() => props.onRetry()}>
+              {t("shell.tryAgain")}
+            </Button>
+          </div>
+        </Note>
       </Show>
     </>
   );

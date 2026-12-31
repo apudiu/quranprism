@@ -102,7 +102,7 @@ export const words = {
   doOurs:
     "This is a fault of our program and not of the file. Tell whoever runs the server, then import the same file again.",
   doAgain:
-    "Our program reads files in another way by now. Import the same file again and answer its questions anew.",
+    "Our program has changed since this file was read. Import the same file again and answer its questions again.",
   doAnswer: "Import the same file again and answer otherwise where the list says so.",
 
   before: "Before it can be published",
@@ -115,6 +115,8 @@ export const words = {
   editionNotPublished:
     "This text is published, but its Edition is not. Listeners get neither until the Edition is published.",
   offeredNowhere: "The permission counts in no country, because each of them is blocked.",
+  offeredUnknown: "Whether listeners get this text could not be read.",
+  editionFailed: "The Edition could not be read, so what is missing cannot be told.",
   notOffered: "It is published, but listeners do not get it, for this reason:",
 
   compare: "Comparing with the publisher",
@@ -173,7 +175,7 @@ export const words = {
   refuseTitle: message<{ version: string }>("Refuse version {{ version }}?"),
   refuseUnknown: "Refuse this text?",
   refuseText:
-    "This text is never used and cannot be taken back: the answers and comparisons are lost with it. Listeners notice nothing. To try the same file again it has to be imported anew.",
+    "This text is never used and cannot be taken back: the answers and comparisons are lost with it. Listeners notice nothing. To try the same file again it has to be imported again.",
   refuseDone: "The text was refused",
   reasonHint: "What is wrong, and where. Staff read it in the history.",
   wrongState: "Somebody changed this text meanwhile. Look at it again.",

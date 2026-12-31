@@ -9,7 +9,7 @@ export const words = {
   intro:
     "No program sees that a row was lost and all others moved up by one, or that two neighbours changed places. So a person lays each Surah beside the publisher’s own page or book. You can stop after any Surah and go on another day.",
   noRight: "You can see what was compared, and not compare.",
-  over: "This text takes no comparison now.",
+  over: "This text cannot be compared now.",
   done: message<{ done: string; all: string }>("{{ done }} of {{ all }} are compared"),
   next: "Compare the next Surah",
   allDone: "Every Surah is compared",
@@ -20,7 +20,7 @@ export const words = {
     "{{ ayahs }} in {{ passages }} passages",
   ),
   length: "Letters",
-  expected: "Expected",
+  expected: "Usual",
   state: "State",
   open: "To compare",
   standsOut: "Length stands out",
@@ -37,10 +37,10 @@ export const words = {
 
   heading: message<{ number: string; name: string }>("{{ number }} {{ name }}"),
   counts: message<{ letters: string; expected: string }>(
-    "{{ letters }} letters. Its Arabic lets expect about {{ expected }}.",
+    "{{ letters }} letters. From the length of the Arabic, about {{ expected }} would be usual.",
   ),
   standsOutLong:
-    "That is clearly another length than expected. Look closely whether something is missing.",
+    "That is clearly another length than usual. Look closely whether something is missing.",
   how: "Open the publisher’s page or book at this Surah. Compare each of these Ayahs with it, letter by letter. The first, the last and some by chance show whether rows have moved.",
   oddAyah: "Its length stands out",
   looked: message<{ ayah: string }>("I have compared {{ ayah }} with the publisher"),
@@ -53,7 +53,7 @@ export const words = {
   with: "Compared with",
   withHint:
     "The book and its page, or the address of the page. Whoever doubts it later looks there.",
-  takeLast: message<{ last: string }>("Write the same as for the last Surah: {{ last }}"),
+  takeLast: message<{ last: string }>("Write the same as you did last: {{ last }}"),
   verdict: "Is it the same?",
   yes: "Yes, the same words at the same Ayahs",
   yesHint: "This Surah is done. When all are, the text can be published.",
@@ -67,6 +67,10 @@ export const words = {
   ended: "The text was refused",
   meanwhile:
     "Somebody else compared this Surah while you were at it. Their result stands above. Nothing of yours was saved.",
+  rightGone:
+    "You may not compare any more, so this cannot be saved. What you wrote stays here until you leave the page.",
+  overMeanwhile:
+    "This text cannot be compared any more, so this cannot be saved. What you wrote stays here until you leave the page.",
   readBeforeFailed: "The Surah could not be read again before saving, so nothing was saved.",
   wrongState: "Somebody changed this text meanwhile. Look at it again.",
   again: "Compare it again",

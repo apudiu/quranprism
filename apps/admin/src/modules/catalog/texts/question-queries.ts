@@ -7,8 +7,8 @@ import {
   anyOpen,
   findQuestion,
   nextOpen,
+  type Among,
   type Asked,
-  type Group,
   type Question,
 } from "./questions";
 
@@ -28,7 +28,7 @@ export const useQuestionNow = () =>
 
 /** The place of the next one that is open; null when all of the group are answered. */
 export const useNextOpen = () =>
-  useAskNow(({ version, group, at }: { version: string; group: Group; at: number }) => ({
+  useAskNow(({ version, group, at }: { version: string; group: Among; at: number }) => ({
     queryKey: ["text-versions", version, "next open", group, at],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       nextOpen((part) => listTextFindings(version, part, { signal }), group, at),
