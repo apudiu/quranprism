@@ -66,6 +66,53 @@ func (s *Service) ChangeEmail(ctx context.Context, id uuid.UUID, password, newEm
 	return s.post(ctx, newAddressMail, language, newEmail, freshToken, "")
 }
 
+// PendingEmail is the address that waits to be confirmed.
+func (s *Service) PendingEmail(ctx context.Context, id uuid.UUID) (string, error) {
+	pending, err := s.q.GetPendingEmailChange(ctx, id)
+	if db.IsNoRows(err) {
+		return "", ErrNoEmailChange
+	}
+	if err != nil {
+		return "", fmt.Errorf("auth: pending address: %w", err)
+	}
+	return pending, nil
+}
+
+// ResendEmailChange sends the links of a change that is under way again, to the sides that have
+// not confirmed. They are new ones, for another 24 hours, since only hashes are stored. It
+// needs no password: that was asked for when the change began, and the address stays the same.
+func (s *Service) ResendEmailChange(ctx context.Context, id uuid.UUID) error {
+	oldToken, oldHash := secret.New()
+	freshToken, freshHash := secret.New()
+	var account sqlcdb.User
+	var change sqlcdb.RenewEmailChangeRow
+	err := db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) (err error) {
+		if account, err = q.LockUser(ctx, id); err != nil {
+			return err
+		}
+		change, err = q.RenewEmailChange(ctx, sqlcdb.RenewEmailChangeParams{
+			UserID: id, OldTokenHash: oldHash, NewTokenHash: freshHash, ExpiresAt: time.Now().Add(emailChangeTTL),
+		})
+		return err
+	})
+	if db.IsNoRows(err) {
+		return ErrNoEmailChange
+	}
+	if err != nil {
+		return fmt.Errorf("auth: renew email change: %w", err)
+	}
+	language := user.UILanguage(account.UiLanguage)
+	if change.AsksOld {
+		if err := s.post(ctx, oldAddressMail, language, account.Email, oldToken, change.NewEmail); err != nil {
+			return err
+		}
+	}
+	if change.AsksNew {
+		return s.post(ctx, newAddressMail, language, change.NewEmail, freshToken, "")
+	}
+	return nil
+}
+
 // ConfirmEmailChange uses one of the two links and says whether the address has changed,
 // which the second one does.
 func (s *Service) ConfirmEmailChange(ctx context.Context, token string) (bool, error) {

@@ -19,6 +19,14 @@ const (
 	refreshCookiePath = "/v1/auth"
 )
 
+// How often a mailbox gets the same mail because somebody asked for it. They count whether or not
+// the address has an account, so a refusal says nothing about it.
+var (
+	verificationLimit = httpmw.NewPersonLimit("resend_verify_email", 5, time.Hour)
+	resetLimit        = httpmw.NewPersonLimit("forgot_password_email", 5, time.Hour)
+	emailChangeLimit  = httpmw.NewPersonLimit("resend_email_change", 5, time.Hour)
+)
+
 // Handler owns /v1/auth.
 type Handler struct {
 	cfg   *config.Config
@@ -49,7 +57,7 @@ func (h *Handler) Register(api huma.API) {
 	g := h.guard
 	// Many people share one address: a mosque, a family, a whole mobile network. So these
 	// limits only stop floods. Single accounts are kept safe by the lockout (ACC-9), and
-	// mailboxes by limitMailbox.
+	// mailboxes by the limits above.
 	huma.Register(api, g.Limited("signup", 20, time.Hour,
 		post("sign-up", "/signup", "Create an account", accepted)), h.signup)
 	huma.Register(api, g.Limited("verify_email", 60, time.Hour,
@@ -73,6 +81,8 @@ func (h *Handler) Register(api huma.API) {
 		post("change-email", "/change-email", "Ask for another email address", accepted))), h.changeEmail)
 	huma.Register(api, g.Limited("confirm_email_change", 60, time.Hour,
 		post("confirm-email-change", "/confirm-email-change", "Confirm a new email address, from the old or the new one", ok)), h.confirmEmailChange)
+	huma.Register(api, g.Active(
+		post("resend-email-change", "/resend-email-change", "Send the links of a change of the address again", accepted)), h.resendEmailChange)
 	huma.Register(api, g.Active(
 		post("cancel-email-change", "/cancel-email-change", "Keep the old email address", empty)), h.cancelEmailChange)
 }
@@ -98,16 +108,10 @@ func (h *Handler) verifyEmail(ctx context.Context, in *verifyEmailInput) (*struc
 type resendVerificationInput struct{ Body ResendVerificationRequest }
 
 func (h *Handler) resendVerification(ctx context.Context, in *resendVerificationInput) (*struct{}, error) {
-	if err := h.limitMailbox(ctx, "resend_verify_email", in.Body.Email); err != nil {
+	if err := h.guard.Allow(ctx, verificationLimit, normaliseEmail(in.Body.Email)); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.ResendVerification(ctx, in.Body.Email)
-}
-
-// limitMailbox keeps a mailbox from being flooded. It counts whether or not the address has
-// an account, so the refusal says nothing about it.
-func (h *Handler) limitMailbox(ctx context.Context, scope, email string) error {
-	return h.guard.Allow(ctx, scope, normaliseEmail(email), 5, time.Hour)
 }
 
 type loginInput struct{ Body LoginRequest }
@@ -126,6 +130,7 @@ func (h *Handler) login(ctx context.Context, in *loginInput) (*loginOutput, erro
 		SetCookie: h.refreshCookie(session.RefreshToken, session.RefreshExpiresAt),
 		Body: LoginResponse{
 			User: *u, AccessToken: session.Access.Token, AccessExpiresAt: session.Access.ExpiresAt,
+			DeletionCancelled: session.DeletionCancelled,
 		},
 	}, nil
 }
@@ -179,7 +184,7 @@ func (h *Handler) logoutEverywhere(ctx context.Context, _ *struct{}) (*logoutOut
 type forgotPasswordInput struct{ Body ForgotPasswordRequest }
 
 func (h *Handler) forgotPassword(ctx context.Context, in *forgotPasswordInput) (*struct{}, error) {
-	if err := h.limitMailbox(ctx, "forgot_password_email", in.Body.Email); err != nil {
+	if err := h.guard.Allow(ctx, resetLimit, normaliseEmail(in.Body.Email)); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.ForgotPassword(ctx, in.Body.Email)
@@ -226,6 +231,22 @@ func (h *Handler) confirmEmailChange(ctx context.Context, in *confirmEmailChange
 	return &confirmEmailChangeOutput{Body: ConfirmEmailChangeResponse{Changed: changed}}, nil
 }
 
+// resendEmailChange counts for the new address: that is the one that may belong to a stranger.
+func (h *Handler) resendEmailChange(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	id, err := httpmw.UserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := h.svc.PendingEmail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.guard.Allow(ctx, emailChangeLimit, pending); err != nil {
+		return nil, err
+	}
+	return nil, h.svc.ResendEmailChange(ctx, id)
+}
+
 func (h *Handler) cancelEmailChange(ctx context.Context, _ *struct{}) (*struct{}, error) {
 	id, err := httpmw.UserID(ctx)
 	if err != nil {
@@ -235,6 +256,10 @@ func (h *Handler) cancelEmailChange(ctx context.Context, _ *struct{}) (*struct{}
 }
 
 func (h *Handler) refreshCookie(value string, expires time.Time) http.Cookie {
+	return refreshCookie(h.cfg, value, expires)
+}
+
+func refreshCookie(cfg *config.Config, value string, expires time.Time) http.Cookie {
 	return http.Cookie{
 		Name:     refreshCookieName,
 		Value:    value,
@@ -242,13 +267,16 @@ func (h *Handler) refreshCookie(value string, expires time.Time) http.Cookie {
 		Expires:  expires,
 		MaxAge:   int(time.Until(expires).Seconds()),
 		HttpOnly: true,
-		Secure:   !h.cfg.App.IsDevelopment(),
+		Secure:   !cfg.App.IsDevelopment(),
 		SameSite: http.SameSiteLaxMode,
 	}
 }
 
-func (h *Handler) expiredCookie() http.Cookie {
-	c := h.refreshCookie("", time.Unix(1, 0))
+func (h *Handler) expiredCookie() http.Cookie { return ExpiredCookie(h.cfg) }
+
+// ExpiredCookie makes a browser forget its session.
+func ExpiredCookie(cfg *config.Config) http.Cookie {
+	c := refreshCookie(cfg, "", time.Unix(1, 0))
 	c.MaxAge = -1
 	return c
 }

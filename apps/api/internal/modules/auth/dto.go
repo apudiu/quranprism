@@ -38,6 +38,8 @@ type LoginResponse struct {
 	User            user.User `json:"user"`
 	AccessToken     string    `json:"access_token"`
 	AccessExpiresAt time.Time `json:"access_expires_at"`
+	// DeletionCancelled is left out when it is false.
+	DeletionCancelled bool `json:"deletion_cancelled,omitempty" doc:"The account was to be deleted, and signing in has stopped that (PRV-4). The page says so."`
 }
 
 // RefreshResponse is the body of a refresh.

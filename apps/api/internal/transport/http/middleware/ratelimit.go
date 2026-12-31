@@ -59,11 +59,14 @@ func RateLimit(rdb *redis.Client, log *slog.Logger, scope string, limit int, win
 	}
 }
 
+// bucket is the key in Redis.
+func bucket(scope, key string) string { return "ratelimit:" + scope + ":" + key }
+
 // take counts one request, and answers with a 429 when it is one too many.
 func take(ctx context.Context, rdb *redis.Client, log *slog.Logger, scope, key string, limit int, window time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	res, err := rateLimitScript.Run(ctx, rdb, []string{fmt.Sprintf("ratelimit:%s:%s", scope, key)}, window.Milliseconds()).Int64Slice()
+	res, err := rateLimitScript.Run(ctx, rdb, []string{bucket(scope, key)}, window.Milliseconds()).Int64Slice()
 	if err == nil && len(res) != 2 {
 		err = fmt.Errorf("the script answered %v", res)
 	}

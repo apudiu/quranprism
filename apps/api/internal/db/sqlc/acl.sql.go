@@ -19,7 +19,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
-                         AND u.email_verified_at IS NOT NULL
+                         AND u.email_verified_at IS NOT NULL AND u.deletion_requested_at IS NULL
 WHERE p.name = $1
   AND gu.group_id <> $2
 `
@@ -45,7 +45,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
-                         AND u.email_verified_at IS NOT NULL
+                         AND u.email_verified_at IS NOT NULL AND u.deletion_requested_at IS NULL
 WHERE p.name = $1
   AND NOT (gu.user_id = $2 AND gu.group_id = $3)
 `
@@ -71,7 +71,7 @@ FROM group_user gu
 JOIN group_permission gp ON gp.group_id = gu.group_id
 JOIN permissions p       ON p.id = gp.permission_id
 JOIN users u             ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
-                         AND u.email_verified_at IS NOT NULL
+                         AND u.email_verified_at IS NOT NULL AND u.deletion_requested_at IS NULL
 WHERE p.name = $1
   AND gu.user_id <> $2
 `
@@ -81,7 +81,7 @@ type CountUsersWithPermissionExcludingUserParams struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-// Who else holds the permission. Used before a user is disabled.
+// Who else holds the permission. Used before a user is disabled or leaves.
 func (q *Queries) CountUsersWithPermissionExcludingUser(ctx context.Context, arg CountUsersWithPermissionExcludingUserParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUsersWithPermissionExcludingUser, arg.Name, arg.UserID)
 	var n int64
@@ -510,12 +510,12 @@ SELECT DISTINCT p.id, p.name, p.subject, p.action, p.description, p.created_at, 
 FROM permissions p
 JOIN group_permission gp ON gp.permission_id = p.id
 JOIN group_user       gu ON gu.group_id      = gp.group_id
-JOIN users            u  ON u.id = gu.user_id AND NOT u.is_disabled AND u.deleted_at IS NULL
+JOIN users            u  ON u.id = gu.user_id AND NOT u.is_disabled AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
 WHERE gu.user_id = $1
 ORDER BY p.name
 `
 
-// A disabled account has none, from the next request on (ACC-7).
+// An account that is disabled or leaving has none, from the next request on (ACC-7, S89).
 func (q *Queries) ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]Permission, error) {
 	rows, err := q.db.Query(ctx, listPermissionsForUser, userID)
 	if err != nil {
@@ -549,7 +549,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('last_admin', 0))
 `
 
 // Two changes at once would each count the other's admin as the one who remains. The counts
-// below take only accounts that can use the permission: confirmed and not disabled.
+// below take only accounts that can use the permission: confirmed, not disabled and not leaving.
 func (q *Queries) LockLastAdminCheck(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockLastAdminCheck)
 	return err

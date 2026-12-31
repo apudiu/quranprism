@@ -121,7 +121,7 @@ func TestMailsInEveryLanguage(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, body := range []string{m.Text, m.HTML} {
-				if !strings.Contains(body, "https://qp.test"+page+"?token=t0ken") || strings.Contains(body, "{") {
+				if !strings.Contains(body, "https://qp.test"+page+"#token=t0ken") || strings.Contains(body, "{") {
 					t.Errorf("%s: %s", language, body)
 				}
 				if strings.Contains(body, "new@b.test") != (kind == oldAddressMail) {

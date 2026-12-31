@@ -172,7 +172,14 @@ SELECT b.surah_id AS surah, b.ayah_number AS ayah, b.note_md, b.created_at, b.up
 FROM bookmarks b
 WHERE b.user_id = $1
 ORDER BY b.created_at, b.id
+LIMIT $2 OFFSET $3
 `
+
+type ExportBookmarksParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	MaxRows int32     `json:"max_rows"`
+	Skip    int32     `json:"skip"`
+}
 
 type ExportBookmarksRow struct {
 	Surah      int16     `json:"surah"`
@@ -183,8 +190,8 @@ type ExportBookmarksRow struct {
 	Categories []string  `json:"categories"`
 }
 
-func (q *Queries) ExportBookmarks(ctx context.Context, userID uuid.UUID) ([]ExportBookmarksRow, error) {
-	rows, err := q.db.Query(ctx, exportBookmarks, userID)
+func (q *Queries) ExportBookmarks(ctx context.Context, arg ExportBookmarksParams) ([]ExportBookmarksRow, error) {
+	rows, err := q.db.Query(ctx, exportBookmarks, arg.UserID, arg.MaxRows, arg.Skip)
 	if err != nil {
 		return nil, err
 	}

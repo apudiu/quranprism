@@ -20,9 +20,9 @@ RETURNING id;
 -- name: MarkLoginAttemptSucceeded :exec
 UPDATE login_attempts SET succeeded = TRUE WHERE id = $1;
 
--- name: DeleteOldLoginAttempts :exec
--- Keeps the table from growing without end. Safe to run at any time.
-DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days';
+-- name: DeleteOldLoginAttempts :execrows
+DELETE FROM login_attempts WHERE id IN (
+    SELECT id FROM login_attempts WHERE created_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: ListLoginAttemptsOfUser :many
 SELECT a.succeeded, a.created_at
@@ -34,3 +34,8 @@ ORDER BY a.created_at;
 -- name: DeleteLoginAttemptsOfUser :exec
 -- They are kept by address, so this works only as long as the row of the user is there.
 DELETE FROM login_attempts WHERE email = (SELECT u.email FROM users u WHERE u.id = $1);
+
+-- name: DeleteLoginAttemptsOfNobody :exec
+-- An attempt that began while its account was being erased. When somebody has the address again,
+-- the attempts are theirs.
+DELETE FROM login_attempts a WHERE a.email = @email AND NOT EXISTS (SELECT FROM users u WHERE u.email = a.email);

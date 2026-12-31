@@ -96,11 +96,19 @@ func (q *Queries) DeleteNotificationsOfUser(ctx context.Context, recipientUserID
 }
 
 const deleteOldNotificationEmails = `-- name: DeleteOldNotificationEmails :execrows
-DELETE FROM notification_emails WHERE claimed_at < NOW() - INTERVAL '7 days' AND COALESCE(sent_at, claimed_at) < NOW() - INTERVAL '7 days'
+DELETE FROM notification_emails WHERE (user_id, type) IN (
+    SELECT user_id, type FROM notification_emails
+    WHERE claimed_at < $1::TIMESTAMPTZ AND COALESCE(sent_at, claimed_at) < $1::TIMESTAMPTZ
+    LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteOldNotificationEmails(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldNotificationEmails)
+type DeleteOldNotificationEmailsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteOldNotificationEmails(ctx context.Context, arg DeleteOldNotificationEmailsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldNotificationEmails, arg.Before, arg.AtMost)
 	if err != nil {
 		return 0, err
 	}
@@ -108,13 +116,17 @@ func (q *Queries) DeleteOldNotificationEmails(ctx context.Context) (int64, error
 }
 
 const deleteOldNotifications = `-- name: DeleteOldNotifications :execrows
-DELETE FROM notifications
-WHERE read_at < NOW() - INTERVAL '90 days' OR updated_at < NOW() - INTERVAL '1 year'
+DELETE FROM notifications WHERE id IN (
+    SELECT id FROM notifications WHERE updated_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-// Read ones 90 days after they were read, others a year after their last change.
-func (q *Queries) DeleteOldNotifications(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldNotifications)
+type DeleteOldNotificationsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteOldNotifications(ctx context.Context, arg DeleteOldNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldNotifications, arg.Before, arg.AtMost)
 	if err != nil {
 		return 0, err
 	}
@@ -122,12 +134,35 @@ func (q *Queries) DeleteOldNotifications(ctx context.Context) (int64, error) {
 }
 
 const deleteOldUnsubscribes = `-- name: DeleteOldUnsubscribes :execrows
-DELETE FROM notification_unsubscribes WHERE created_at < NOW() - INTERVAL '400 days'
+DELETE FROM notification_unsubscribes WHERE token_hash IN (
+    SELECT token_hash FROM notification_unsubscribes WHERE created_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-// People open old mails too.
-func (q *Queries) DeleteOldUnsubscribes(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldUnsubscribes)
+type DeleteOldUnsubscribesParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteOldUnsubscribes(ctx context.Context, arg DeleteOldUnsubscribesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldUnsubscribes, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteReadNotifications = `-- name: DeleteReadNotifications :execrows
+DELETE FROM notifications WHERE id IN (
+    SELECT id FROM notifications WHERE read_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
+`
+
+type DeleteReadNotificationsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteReadNotifications(ctx context.Context, arg DeleteReadNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteReadNotifications, arg.Before, arg.AtMost)
 	if err != nil {
 		return 0, err
 	}
@@ -148,7 +183,14 @@ SELECT id, type, entity_type, entity_id, actor_count, actors, data, seen_at, rea
 FROM notifications
 WHERE recipient_user_id = $1
 ORDER BY created_at, id
+LIMIT $2 OFFSET $3
 `
+
+type ExportNotificationsParams struct {
+	Recipient uuid.UUID `json:"recipient"`
+	MaxRows   int32     `json:"max_rows"`
+	Skip      int32     `json:"skip"`
+}
 
 type ExportNotificationsRow struct {
 	ID         uuid.UUID          `json:"id"`
@@ -164,8 +206,8 @@ type ExportNotificationsRow struct {
 	UpdatedAt  time.Time          `json:"updated_at"`
 }
 
-func (q *Queries) ExportNotifications(ctx context.Context, recipientUserID uuid.UUID) ([]ExportNotificationsRow, error) {
-	rows, err := q.db.Query(ctx, exportNotifications, recipientUserID)
+func (q *Queries) ExportNotifications(ctx context.Context, arg ExportNotificationsParams) ([]ExportNotificationsRow, error) {
+	rows, err := q.db.Query(ctx, exportNotifications, arg.Recipient, arg.MaxRows, arg.Skip)
 	if err != nil {
 		return nil, err
 	}
@@ -212,13 +254,13 @@ func (q *Queries) ForgetNotificationActor(ctx context.Context, userID uuid.UUID)
 const getNotificationForEmail = `-- name: GetNotificationForEmail :one
 SELECT n.type, n.entity_id, n.recipient_user_id, (n.read_at IS NOT NULL)::BOOLEAN AS is_read,
        u.email, u.ui_language,
-       (u.email_verified_at IS NOT NULL AND NOT u.is_disabled AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
+       (u.email_verified_at IS NOT NULL AND EXISTS (SELECT FROM present_people h WHERE h.id = u.id)
         AND NOT EXISTS (SELECT 1 FROM notification_preferences p
                         WHERE p.user_id = u.id AND p.type = n.type AND NOT p.email))::BOOLEAN AS welcome,
        COALESCE(a.name, '')::TEXT AS actor_name
 FROM notifications n
 JOIN users u ON u.id = n.recipient_user_id
-LEFT JOIN users a ON a.id = n.actor_user_id AND NOT a.is_disabled AND a.deleted_at IS NULL
+LEFT JOIN present_people a ON a.id = n.actor_user_id
 WHERE n.id = $1
 `
 
@@ -272,8 +314,7 @@ func (q *Queries) GetUnsubscribe(ctx context.Context, tokenHash string) (GetUnsu
 }
 
 const listActorNames = `-- name: ListActorNames :many
-SELECT id, name FROM users
-WHERE id = ANY ($1::UUID[]) AND NOT is_disabled AND deleted_at IS NULL
+SELECT id, name FROM present_people WHERE id = ANY ($1::UUID[])
 `
 
 type ListActorNamesRow struct {
@@ -281,7 +322,7 @@ type ListActorNamesRow struct {
 	Name string    `json:"name"`
 }
 
-// Whoever is gone or disabled has no name here.
+// Whoever is gone, leaving or disabled has no name here.
 func (q *Queries) ListActorNames(ctx context.Context, ids []uuid.UUID) ([]ListActorNamesRow, error) {
 	rows, err := q.db.Query(ctx, listActorNames, ids)
 	if err != nil {

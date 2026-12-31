@@ -1,17 +1,22 @@
 // Package personal is the contract for personal data: every module that keeps something about
-// a person says where, hands it out (PRV-2) and deletes it (PRV-5).
+// a person says where, hands it out (PRV-2) and deletes it (PRV-5), and says how long it is
+// kept at most (terms.go). What is done with all of it is in modules/privacy.
 //
 // A test in internal/app reads the real schema and fails on a place that nobody claims, so a
 // new table about people cannot be forgotten.
 package personal
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
+	"slices"
 
 	"github.com/google/uuid"
 	"go.uber.org/fx"
 
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
@@ -24,6 +29,9 @@ const (
 	// Stays without the person, because it belongs to others as well or proves what was done.
 	// A foreign key to users says ON DELETE SET NULL.
 	Stays Fate = "stays"
+	// Passes: the row is about somebody who is already erased, and there only until the rest
+	// of the erasing is done.
+	Passes Fate = "passes"
 )
 
 // Place is a column that leads to a person: by the id, or by the address.
@@ -36,8 +44,9 @@ type Place struct {
 type Keeper interface {
 	Places() []Place
 	// Export is what the person gets to see, under a name of its own. Nil data is left out. It
-	// holds no secret, not even as a hash, and nothing about others but their names.
-	Export(ctx context.Context, userID uuid.UUID) (name string, data any, err error)
+	// holds no secret, not even as a hash, and nothing about others but their names. It reads
+	// with q and nothing else, which sees one moment. What may be long is a List.
+	Export(ctx context.Context, q *sqlcdb.Queries, userID uuid.UUID) (name string, data any, err error)
 	// Erase does it by itself and does not rely on ON DELETE, which is the second net. The row
 	// in users is still there: the address can be looked up.
 	Erase(ctx context.Context, tx db.Tx, userID uuid.UUID) error
@@ -91,23 +100,35 @@ func (a *All) Places() []Place {
 	return places
 }
 
-// Export collects what there is about one person.
-func (a *All) Export(ctx context.Context, userID uuid.UUID) (map[string]any, error) {
-	out := map[string]any{}
+// Export writes what there is about one person as one JSON object, and names its parts. The
+// queries of a db.Snapshot make all parts tell of the same moment.
+func (a *All) Export(ctx context.Context, q *sqlcdb.Queries, userID uuid.UUID, to io.Writer) (parts []string, err error) {
+	w := bufio.NewWriter(to)
+	_, _ = w.WriteString("{") // a bufio.Writer keeps its first error until Flush
 	for _, k := range a.keepers {
-		name, data, err := k.Export(ctx, userID)
+		name, data, err := k.Export(ctx, q, userID)
 		if err != nil {
 			return nil, fmt.Errorf("personal: export %s: %w", name, err)
 		}
 		if data == nil {
 			continue
 		}
-		if _, taken := out[name]; taken || name == "" {
+		if slices.Contains(parts, name) || name == "" {
 			return nil, fmt.Errorf("personal: the name %q is empty or taken", name)
 		}
-		out[name] = data
+		if len(parts) > 0 {
+			_, _ = w.WriteString(",")
+		}
+		if err := writeMember(w, name, data, indent); err != nil {
+			return nil, fmt.Errorf("personal: export %s: %w", name, err)
+		}
+		parts = append(parts, name)
 	}
-	return out, nil
+	_, _ = w.WriteString("\n}\n")
+	if err := w.Flush(); err != nil {
+		return nil, fmt.Errorf("personal: export: %w", err)
+	}
+	return parts, nil
 }
 
 // Erase deletes one person everywhere in the database, in the caller's transaction. It holds the
@@ -115,7 +136,7 @@ func (a *All) Export(ctx context.Context, userID uuid.UUID) (map[string]any, err
 // and whoever comes later finds nobody. Two can still end up waiting for each other, for
 // example with somebody who sends to many: call it through db.Again.
 func (a *All) Erase(ctx context.Context, tx db.Tx, userID uuid.UUID) error {
-	if err := tx.LockUserToErase(ctx, userID); err != nil {
+	if _, err := tx.LockUserToErase(ctx, userID); err != nil && !db.IsNoRows(err) {
 		return fmt.Errorf("personal: lock user: %w", err)
 	}
 	for _, k := range a.keepers {

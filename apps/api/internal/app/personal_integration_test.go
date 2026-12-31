@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/apudiu/quranprism/api/internal/apptest"
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
@@ -45,6 +47,7 @@ func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 	if len(keys) < 7 {
 		t.Fatalf("only %d foreign keys to users were found", len(keys))
 	}
+	// What passes has no key, or it could not stay when the person goes.
 	onDelete := map[personal.Fate]string{personal.Goes: "c", personal.Stays: "n"}
 	for _, k := range keys {
 		name := k[0] + "." + k[1]
@@ -179,6 +182,7 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 	}
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at) VALUES ($1, 'playlist_shared_to_you', 1, NOW())`, id)
 	a.Exec(`INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ('hash of ' || $2::TEXT, $1, 'playlist_shared_to_you')`, id, name)
+	a.Exec(`INSERT INTO data_exports (user_id, state, requested_at) VALUES ($1, 'failed', NOW())`, id)
 	return b, id
 }
 
@@ -194,7 +198,7 @@ func TestErasingAPerson(t *testing.T) {
 		before[table] += n
 	}
 	for _, p := range all.Places() {
-		if before[p.Table] == 0 {
+		if before[p.Table] == 0 && p.Fate != personal.Passes { // those come with the erasing: privacy_integration_test.go
 			t.Errorf("leaveTraces leaves none in %s, so this test proves nothing about it", p.Table)
 		}
 	}
@@ -273,15 +277,21 @@ func TestExportingAPerson(t *testing.T) {
 	all := everythingPersonal(a)
 	a.StartWorker() // the line above has stopped it
 	export := func() (map[string]any, []byte) {
-		out, err := all.Export(t.Context(), id)
-		if err != nil {
+		var raw, small bytes.Buffer
+		if err := db.Snapshot(t.Context(), a.Pool, func(q *sqlcdb.Queries) error {
+			_, err := all.Export(t.Context(), q, id, &raw)
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
-		raw, err := json.Marshal(out)
-		if err != nil {
+		out := map[string]any{}
+		if err := json.Unmarshal(raw.Bytes(), &out); err != nil {
+			t.Fatalf("%v in %s", err, raw.Bytes())
+		}
+		if err := json.Compact(&small, raw.Bytes()); err != nil {
 			t.Fatal(err)
 		}
-		return out, raw
+		return out, small.Bytes()
 	}
 	_, alone := export()
 	yusuf, _ := leaveTraces(t, a, "yusuf@b.test")
@@ -295,7 +305,7 @@ func TestExportingAPerson(t *testing.T) {
 		parts = append(parts, name)
 	}
 	slices.Sort(parts)
-	if want := []string{"account", "bookmarks", "groups", "notifications", "sign_in"}; !slices.Equal(parts, want) {
+	if want := []string{"account", "bookmarks", "data_requests", "groups", "notifications", "sign_in"}; !slices.Equal(parts, want) {
 		t.Errorf("parts %v, want %v", parts, want)
 	}
 	for _, needed := range []string{`"email":"amina@b.test"`, `"name":"Amina"`, "privacy", "staff of amina", "new-amina@b.test", "signed_in_at", "succeeded",

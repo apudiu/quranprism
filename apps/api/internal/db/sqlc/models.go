@@ -91,6 +91,17 @@ type CountryBlock struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
+type DataExport struct {
+	ID          uuid.UUID          `json:"id"`
+	UserID      uuid.UUID          `json:"user_id"`
+	State       string             `json:"state"`
+	RequestedAt time.Time          `json:"requested_at"`
+	ReadyAt     pgtype.Timestamptz `json:"ready_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	Bytes       *int64             `json:"bytes"`
+	ObjectKey   *string            `json:"object_key"`
+}
+
 type Edition struct {
 	ID           uuid.UUID `json:"id"`
 	Slug         string    `json:"slug"`
@@ -123,6 +134,15 @@ type EmailVerificationToken struct {
 	ExpiresAt time.Time          `json:"expires_at"`
 	UsedAt    pgtype.Timestamptz `json:"used_at"`
 	CreatedAt time.Time          `json:"created_at"`
+}
+
+type Erasure struct {
+	ID         uuid.UUID   `json:"id"`
+	UserID     uuid.UUID   `json:"user_id"`
+	Email      string      `json:"email"`
+	UiLanguage string      `json:"ui_language"`
+	ExportIds  []uuid.UUID `json:"export_ids"`
+	ErasedAt   time.Time   `json:"erased_at"`
 }
 
 type Group struct {
@@ -311,6 +331,14 @@ type PermissionScope struct {
 	SourceID  uuid.UUID   `json:"source_id"`
 	EditionID pgtype.UUID `json:"edition_id"`
 	ReciterID pgtype.UUID `json:"reciter_id"`
+}
+
+type PresentPerson struct {
+	ID              uuid.UUID          `json:"id"`
+	Name            string             `json:"name"`
+	Email           string             `json:"email"`
+	UiLanguage      string             `json:"ui_language"`
+	EmailVerifiedAt pgtype.Timestamptz `json:"email_verified_at"`
 }
 
 type RefreshSession struct {

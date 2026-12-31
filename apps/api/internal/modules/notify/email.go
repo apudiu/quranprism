@@ -14,6 +14,7 @@ import (
 	"github.com/riverqueue/river"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
@@ -159,28 +160,22 @@ func write(t Type, n sqlcdb.GetNotificationForEmailRow, baseURL, token string) (
 	return m, nil
 }
 
-// cleanArgs is the job that deletes what nobody needs any more.
-type cleanArgs struct{}
-
-func (cleanArgs) Kind() string { return "notify.clean" }
-
-type cleanWorker struct {
-	river.WorkerDefaults[cleanArgs]
-	q   *sqlcdb.Queries
-	log *slog.Logger
-}
-
-func (w *cleanWorker) Work(ctx context.Context, _ *river.Job[cleanArgs]) error {
-	for what, clean := range map[string]func(context.Context) (int64, error){
-		"notifications": w.q.DeleteOldNotifications, "emails": w.q.DeleteOldNotificationEmails, "unsubscribes": w.q.DeleteOldUnsubscribes,
-	} {
-		n, err := clean(ctx)
-		if err != nil {
-			return fmt.Errorf("notify: clean %s: %w", what, err)
-		}
-		w.log.InfoContext(ctx, "old rows deleted", "of", what, "rows", n)
+// old is what nobody needs any more.
+func old(q *sqlcdb.Queries) []personal.Old {
+	return []personal.Old{
+		{What: "read notifications", Term: personal.NotificationsRead, Delete: func(ctx context.Context, before time.Time, atMost int32) (int64, error) {
+			return q.DeleteReadNotifications(ctx, sqlcdb.DeleteReadNotificationsParams{Before: before, AtMost: atMost})
+		}},
+		{What: "notifications", Term: personal.NotificationsUnread, Delete: func(ctx context.Context, before time.Time, atMost int32) (int64, error) {
+			return q.DeleteOldNotifications(ctx, sqlcdb.DeleteOldNotificationsParams{Before: before, AtMost: atMost})
+		}},
+		{What: "turns of emails", Term: personal.NotificationEmails, Delete: func(ctx context.Context, before time.Time, atMost int32) (int64, error) {
+			return q.DeleteOldNotificationEmails(ctx, sqlcdb.DeleteOldNotificationEmailsParams{Before: before, AtMost: atMost})
+		}},
+		{What: "links that stop emails", Term: personal.Unsubscribes, Delete: func(ctx context.Context, before time.Time, atMost int32) (int64, error) {
+			return q.DeleteOldUnsubscribes(ctx, sqlcdb.DeleteOldUnsubscribesParams{Before: before, AtMost: atMost})
+		}},
 	}
-	return nil
 }
 
 func newJobs(q *sqlcdb.Queries, pool *pgxpool.Pool, mail mailer.Mailer, cfg *config.Config, log *slog.Logger) queue.Jobs {
@@ -188,8 +183,6 @@ func newJobs(q *sqlcdb.Queries, pool *pgxpool.Pool, mail mailer.Mailer, cfg *con
 	return queue.Jobs{
 		Register: func(workers *river.Workers) {
 			river.AddWorker(workers, &emailWorker{q: q, pool: pool, mail: mail, baseURL: cfg.App.BaseURL, log: log})
-			river.AddWorker(workers, &cleanWorker{q: q, log: log})
 		},
-		Periodic: []*river.PeriodicJob{queue.Daily(4, cleanArgs{})},
 	}
 }

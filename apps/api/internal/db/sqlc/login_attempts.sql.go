@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteLoginAttemptsOfNobody = `-- name: DeleteLoginAttemptsOfNobody :exec
+DELETE FROM login_attempts a WHERE a.email = $1 AND NOT EXISTS (SELECT FROM users u WHERE u.email = a.email)
+`
+
+// An attempt that began while its account was being erased. When somebody has the address again,
+// the attempts are theirs.
+func (q *Queries) DeleteLoginAttemptsOfNobody(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, deleteLoginAttemptsOfNobody, email)
+	return err
+}
+
 const deleteLoginAttemptsOfUser = `-- name: DeleteLoginAttemptsOfUser :exec
 DELETE FROM login_attempts WHERE email = (SELECT u.email FROM users u WHERE u.id = $1)
 `
@@ -22,14 +33,22 @@ func (q *Queries) DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) e
 	return err
 }
 
-const deleteOldLoginAttempts = `-- name: DeleteOldLoginAttempts :exec
-DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days'
+const deleteOldLoginAttempts = `-- name: DeleteOldLoginAttempts :execrows
+DELETE FROM login_attempts WHERE id IN (
+    SELECT id FROM login_attempts WHERE created_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-// Keeps the table from growing without end. Safe to run at any time.
-func (q *Queries) DeleteOldLoginAttempts(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteOldLoginAttempts)
-	return err
+type DeleteOldLoginAttemptsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteOldLoginAttempts(ctx context.Context, arg DeleteOldLoginAttemptsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldLoginAttempts, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lastLoginAttempts = `-- name: LastLoginAttempts :many

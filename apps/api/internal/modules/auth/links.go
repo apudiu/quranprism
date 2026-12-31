@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -97,19 +98,44 @@ func (w *linkWorker) send(ctx context.Context, args linkArgs) error {
 		if account.EmailVerifiedAt.Valid {
 			return nil
 		}
-		token, err := newVerification(ctx, w.svc.q, account.ID)
-		if err != nil {
+		token, err := w.newToken(ctx, account.ID, newVerification)
+		if err != nil || token == "" {
 			return err
 		}
 		return w.post(ctx, verificationMail, account, token)
 	}
-	token, hash := secret.New()
-	if err := w.svc.q.CreatePasswordResetToken(ctx, sqlcdb.CreatePasswordResetTokenParams{
-		UserID: account.ID, TokenHash: hash, ExpiresAt: time.Now().Add(resetTTL),
-	}); err != nil {
-		return fmt.Errorf("auth: create reset token: %w", err)
+	token, err := w.newToken(ctx, account.ID, newReset)
+	if err != nil || token == "" {
+		return err
 	}
 	return w.post(ctx, resetMail, account, token)
+}
+
+// newToken keeps the account from being erased meanwhile. For one that is gone already it
+// answers with nothing: a key that fails would write the id of the erased person into the log
+// of the database.
+func (w *linkWorker) newToken(ctx context.Context, id uuid.UUID, create func(context.Context, *sqlcdb.Queries, uuid.UUID) (string, error)) (token string, err error) {
+	err = db.InTx(ctx, w.pool, func(q *sqlcdb.Queries) error {
+		there, err := q.LockPeople(ctx, []uuid.UUID{id})
+		if err != nil {
+			return fmt.Errorf("auth: lock account: %w", err)
+		}
+		if len(there) == 1 {
+			token, err = create(ctx, q, id)
+		}
+		return err
+	})
+	return token, err
+}
+
+func newReset(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, error) {
+	token, hash := secret.New()
+	if err := q.CreatePasswordResetToken(ctx, sqlcdb.CreatePasswordResetTokenParams{
+		UserID: id, TokenHash: hash, ExpiresAt: time.Now().Add(resetTTL),
+	}); err != nil {
+		return "", fmt.Errorf("auth: create reset token: %w", err)
+	}
+	return token, nil
 }
 
 func (w *linkWorker) post(ctx context.Context, kind mailKind, to sqlcdb.User, token string) error {

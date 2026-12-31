@@ -12,10 +12,10 @@ SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 -- Somebody who is gone does not come back, and one who is just being erased is waited for.
 SELECT id FROM users WHERE id = ANY (sqlc.arg('ids')::UUID[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE;
 
--- name: LockUserToErase :exec
+-- name: LockUserToErase :one
 -- Stronger than LockUser: it also waits for LockPeople and for rows being written that refer to
 -- this one, and lets no new ones begin.
-SELECT id FROM users WHERE id = $1 FOR UPDATE;
+SELECT * FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: GetUserByID :one
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
@@ -24,7 +24,7 @@ SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL;
 
 -- name: GetAccountState :one
-SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled
+SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled, (deletion_requested_at IS NOT NULL)::BOOLEAN AS is_leaving
 FROM users
 WHERE id = $1 AND deleted_at IS NULL;
 
@@ -59,9 +59,9 @@ WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: StartUserDeletionGrace :exec
 UPDATE users
-SET deletion_requested_at = NOW(),
+SET deletion_requested_at = @asked_at::TIMESTAMPTZ,
     updated_at            = NOW()
-WHERE id = $1 AND deleted_at IS NULL;
+WHERE id = @id AND deleted_at IS NULL;
 
 -- name: CancelUserDeletionGrace :exec
 UPDATE users

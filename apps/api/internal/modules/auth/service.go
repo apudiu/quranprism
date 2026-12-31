@@ -35,22 +35,23 @@ const (
 
 // Service holds the rules. It keeps no state, except for the mails on their way.
 type Service struct {
-	cfg   *config.Config
-	pool  *pgxpool.Pool
-	q     *sqlcdb.Queries
-	users *user.Service
-	jwt   *jwt.Service
-	mail  *mailer.Outbox
-	jobs  *queue.Client
-	log   *slog.Logger
+	cfg     *config.Config
+	pool    *pgxpool.Pool
+	q       *sqlcdb.Queries
+	users   *user.Service
+	jwt     *jwt.Service
+	mail    *mailer.Outbox
+	jobs    *queue.Client
+	returns Returns
+	log     *slog.Logger
 }
 
 // NewService is the fx constructor.
 func NewService(
 	cfg *config.Config, pool *pgxpool.Pool, q *sqlcdb.Queries, users *user.Service,
-	jwtSvc *jwt.Service, mail *mailer.Outbox, jobs *queue.Client, log *slog.Logger,
+	jwtSvc *jwt.Service, mail *mailer.Outbox, jobs *queue.Client, returns Returns, log *slog.Logger,
 ) *Service {
-	return &Service{cfg: cfg, pool: pool, q: q, users: users, jwt: jwtSvc, mail: mail, jobs: jobs, log: log.With("module", "auth")}
+	return &Service{cfg: cfg, pool: pool, q: q, users: users, jwt: jwtSvc, mail: mail, jobs: jobs, returns: returns, log: log.With("module", "auth")}
 }
 
 // signUpConsents is what the one box at sign-up stands for (PRV-18, S13). None of it is a
@@ -210,6 +211,21 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, pas
 	})
 }
 
+// Shown is an account whose password was typed a moment ago.
+type Shown struct{ account *sqlcdb.User }
+
+// CheckPassword is for other modules that do something for which a session is not enough.
+func (s *Service) CheckPassword(ctx context.Context, id uuid.UUID, password string) (Shown, error) {
+	account, err := s.checkPassword(ctx, id, password)
+	return Shown{account}, err
+}
+
+// Lock locks the user for the transaction, and refuses when the account was disabled, is
+// leaving or has another password since it was checked.
+func (p Shown) Lock(ctx context.Context, q *sqlcdb.Queries) (sqlcdb.User, error) {
+	return lockWithPassword(ctx, q, p.account)
+}
+
 // checkPassword is for a signed-in user who does something that a found phone must not do.
 func (s *Service) checkPassword(ctx context.Context, id uuid.UUID, password string) (*sqlcdb.User, error) {
 	account, err := s.q.GetUserByID(ctx, id)
@@ -238,6 +254,9 @@ func lockWithPassword(ctx context.Context, q *sqlcdb.Queries, checked *sqlcdb.Us
 	}
 	if now.IsDisabled {
 		return now, user.ErrDisabled
+	}
+	if now.DeletionRequestedAt.Valid {
+		return now, httperr.Unauthorized() // the sessions have ended meanwhile
 	}
 	if now.PasswordHash != checked.PasswordHash {
 		return now, ErrPasswordMismatch // somebody else was faster

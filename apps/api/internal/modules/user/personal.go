@@ -12,9 +12,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
-type personalData struct{ q *sqlcdb.Queries }
+type personalData struct{}
 
-func newPersonalData(q *sqlcdb.Queries) personalData { return personalData{q} }
+func newPersonalData() personalData { return personalData{} }
 
 func (personalData) Places() []personal.Place {
 	return []personal.Place{
@@ -24,8 +24,8 @@ func (personalData) Places() []personal.Place {
 	}
 }
 
-func (p personalData) Export(ctx context.Context, id uuid.UUID) (string, any, error) {
-	row, err := p.q.GetUserByID(ctx, id)
+func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, any, error) {
+	row, err := q.GetUserByID(ctx, id)
 	if err != nil {
 		return "account", nil, fmt.Errorf("user: export: %w", err)
 	}

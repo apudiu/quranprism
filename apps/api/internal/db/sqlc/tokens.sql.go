@@ -83,22 +83,40 @@ func (q *Queries) DeleteEmailVerificationTokens(ctx context.Context, userID uuid
 	return err
 }
 
-const deleteExpiredEmailVerificationTokens = `-- name: DeleteExpiredEmailVerificationTokens :exec
-DELETE FROM email_verification_tokens WHERE expires_at < NOW()
+const deleteExpiredEmailVerificationTokens = `-- name: DeleteExpiredEmailVerificationTokens :execrows
+DELETE FROM email_verification_tokens WHERE id IN (
+    SELECT id FROM email_verification_tokens WHERE expires_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteExpiredEmailVerificationTokens(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredEmailVerificationTokens)
-	return err
+type DeleteExpiredEmailVerificationTokensParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
 }
 
-const deleteExpiredPasswordResetTokens = `-- name: DeleteExpiredPasswordResetTokens :exec
-DELETE FROM password_reset_tokens WHERE expires_at < NOW()
+func (q *Queries) DeleteExpiredEmailVerificationTokens(ctx context.Context, arg DeleteExpiredEmailVerificationTokensParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredEmailVerificationTokens, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteExpiredPasswordResetTokens = `-- name: DeleteExpiredPasswordResetTokens :execrows
+DELETE FROM password_reset_tokens WHERE id IN (
+    SELECT id FROM password_reset_tokens WHERE expires_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteExpiredPasswordResetTokens(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredPasswordResetTokens)
-	return err
+type DeleteExpiredPasswordResetTokensParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteExpiredPasswordResetTokens(ctx context.Context, arg DeleteExpiredPasswordResetTokensParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredPasswordResetTokens, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePasswordResetTokens = `-- name: DeletePasswordResetTokens :exec
