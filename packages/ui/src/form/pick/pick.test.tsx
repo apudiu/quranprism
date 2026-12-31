@@ -335,7 +335,7 @@ it("a few choices need no search, and are a list like the others", async () => {
   await until(() => expect(document.activeElement?.textContent).toBe("Albanian"));
   press(document.activeElement!, "Enter");
   await until(() => expect(sent()).toEqual(["albanian"]));
-  expect(button.textContent).toBe("Albanian");
+  await until(() => expect(button.textContent).toBe("Albanian"));
 });
 
 it("choosing one draws no row anew", async () => {
