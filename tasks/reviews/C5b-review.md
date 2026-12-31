@@ -34,6 +34,8 @@ Two who publish, two who withdraw, and beside them listening, audio checks, with
 - Connections killed while it looks and while a listener writes, 6 rounds, 2 listeners: each ending written exactly once.
 - **A worker that is killed while the look of every few minutes runs keeps the next ones out** (`queue.EachFewMinutes`, unique while one is `running`): tried, the next one is not queued until River gives the old one free after 10 minutes. A permission that ends in that time is told after up to 13 minutes, and contracts 1 says five. Changes by staff are not held up. Give the arguments the time slot, as `lookout.Check` does.
 
+- **The same with the real program**: `qp serve:worker` killed by SIGKILL while the periodic look was `running`, a permission ended in that moment, a second worker started at once. The ending was written once, but only **10m20s after the kill**, when River gave the old job free (its second try did it). The Surah itself was gone from the view at once. An earlier run, over invented Surahs without real files, ended with 4 endings instead of 1; its rows were not looked at. Probably the check of the night took the invented ones away, each for itself; not proven.
+
 ## 8. Staff routes
 
 Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition: 401, 404, 409, 422 as they should be. 403 without the right: tried, see the end of point 10; no test of the slice asks for it on these routes by hand. What ends within 60 days, compared with my own rule asked for each of the 61 days, 1,400 catalogs in both modes: the same days and Surahs for all 853 voices that lose something.
