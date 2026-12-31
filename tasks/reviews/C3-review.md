@@ -37,7 +37,7 @@ Slice `6549f5d..d3a1ca7`, reviewed by somebody who did not build it, against a r
 - **At once**, 15 rounds: approve and withdraw, two withdrawals, the same slug, publish and withdraw the permission, and a purge beside seven other writes. No open Edition and no permission in force was left on a purged Source, and there was one audit row for each purge.
 - **Purging**: 600 files in both buckets, the worker cut off after about 60, then three jobs at once: all gone, a folder beside it untouched. Without the store the look is 503, the purge is taken and its job tried again. A wrong slug does nothing.
 - **Mode**: two `migrate:up` at once with different modes on an empty database: one wins, the other fails. A database without tables or without a mode starts nothing.
-- **Migration**: down and up with rows in the tables, with a user and the Arabic text, which stayed. A dump of the database, read into an empty one, answers the same. Deleting the user who wrote a record empties the name and nothing else.
+- **Migration**: down and up with rows in the tables, with a user and the Arabic text, which stayed. A dump of the database, read into an empty one, gives the right answers for an open and a blocked country. Deleting the user who wrote a record empties the name and nothing else.
 - **Audit log**: no address or token in it. `openapi.json` agrees with what the operations took and refused in some 60 bodies.
 
 ## Faults
