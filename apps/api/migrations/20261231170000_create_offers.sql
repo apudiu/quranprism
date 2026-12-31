@@ -48,7 +48,8 @@ RETURNS TABLE (missing TEXT[], only_latest BOOLEAN, selectable BOOLEAN, is_demo 
     || ARRAY (SELECT 'permission.' || u.use FROM uses_to_cover(p_reciter, p_state) u
         WHERE NOT EXISTS (SELECT FROM permissions_for(u.use, u.source_id, r.edition_id, r.id, p_day, TRUE))),
     EXISTS (SELECT FROM uses_to_cover(p_reciter, p_state) u
-        WHERE NOT EXISTS (SELECT FROM permissions_for(u.use, u.source_id, r.edition_id, r.id, p_day, FALSE))),
+        WHERE EXISTS (SELECT FROM permissions_for(u.use, u.source_id, r.edition_id, r.id, p_day, TRUE))
+          AND NOT EXISTS (SELECT FROM permissions_for(u.use, u.source_id, r.edition_id, r.id, p_day, FALSE))),
     -- A disabled Language only leaves lists and new choices (ADM-2).
     NOT l.is_disabled,
     p_state = 'demo' OR COALESCE(e.state = 'demo', FALSE)

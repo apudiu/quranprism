@@ -1,0 +1,503 @@
+//go:build integration
+
+package app_test
+
+import (
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/apudiu/quranprism/api/internal/apptest"
+)
+
+// The rule on which the product stands: may this Surah of this voice be heard now, and where
+// (contracts 1)? These tests write straight into the tables, past all triggers, because the
+// view has to be right whatever stands there.
+
+// world is a catalog as the contract speaks of it.
+type world struct {
+	demo      bool
+	sources   map[uuid.UUID]string // the state
+	disabled  map[string]bool      // Languages, by tag
+	editions  map[uuid.UUID]*anEdition
+	texts     []aText
+	voices    []*aVoice
+	records   []record
+	blocks    []block
+	confirmed []statement
+	listened  []listening
+	surahs    []aSurah
+}
+
+type anEdition struct {
+	source             uuid.UUID
+	language           string
+	state              string
+	translatorDisabled bool
+}
+
+type aText struct {
+	id, edition uuid.UUID
+	state       string // of those that passed their check
+	released    int    // later is newer
+	words       map[int16]string
+}
+
+type aVoice struct {
+	id, source, edition uuid.UUID // no Edition: Arabic
+	kind, state         string
+	commissioned        bool
+}
+
+type statement struct {
+	reciter     uuid.UUID
+	isWithdrawn bool
+}
+
+type listening struct {
+	reciter, text      uuid.UUID
+	surah              int16
+	files              string
+	isWithdrawn, ended bool
+}
+
+type aSurah struct {
+	reciter, text uuid.UUID
+	surah         int16
+	state, files  string
+}
+
+// put writes a world into the tables, all of it at once.
+func (w *world) put(t *testing.T, a *apptest.App) {
+	t.Helper()
+	b := &pgx.Batch{}
+	b.Queue(`SET LOCAL session_replication_role = replica`)
+	mode := map[bool]string{true: "demo", false: "public"}[w.demo]
+	b.Queue(`UPDATE installation SET mode = $1`, mode)
+	b.Queue(`UPDATE languages SET is_disabled = tag = ANY (COALESCE($1::TEXT[], '{}'))`, slices.Collect(maps.Keys(w.disabled)))
+	for s, state := range w.sources {
+		b.Queue(`INSERT INTO sources (id, slug, name, kind, url, description, criteria, reason, decided_at, state)
+			VALUES ($1::UUID, 's-' || $1::UUID, 'S', 'publisher', 'https://example.org', 'd', '{recognised_publisher, named_translator, identifiable_edition, traceable_origin, no_copy}', 'r', NOW(), $2)`, s, state)
+	}
+	for id, e := range w.editions {
+		b.Queue(`INSERT INTO translators (id, language_id, name, is_disabled) SELECT $1::UUID, l.id, 'T ' || $1::UUID, $2 FROM languages l WHERE l.tag = $3`, id, e.translatorDisabled, e.language)
+		b.Queue(`INSERT INTO editions (id, slug, translator_id, source_id, title, state) VALUES ($1::UUID, 'e-' || $1::UUID, $1, $2, 'T', $3)`, id, e.source, e.state)
+	}
+	for _, x := range w.texts {
+		b.Queue(`INSERT INTO text_versions (id, edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, segment_count, passed_at, reason)
+			VALUES ($1::UUID, $2, $3, 'k', 1, repeat(replace($1::UUID::TEXT, '-', ''), 2), '2026-01-01', '1', '2026-01-01'::TIMESTAMPTZ + $4::INTEGER * INTERVAL '1 day', 1, 1, NOW(), 'r')`, x.id, x.edition, x.state, x.released)
+		for surah, words := range x.words {
+			b.Queue(`INSERT INTO segments (text_version_id, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256)
+				SELECT $1, $2, 1, 1, w, '', jsonb_build_array(jsonb_build_object('k', 'text', 's', w)), '[]', w, encode(sha256(convert_to(w, 'UTF8') || '\x00'::BYTEA), 'hex'),
+				encode(sha256(convert_to(w, 'UTF8')), 'hex'), encode(sha256(convert_to(w, 'UTF8')), 'hex') FROM (SELECT $3::TEXT AS w) x`, x.id, surah, words)
+		}
+	}
+	for _, v := range w.voices {
+		b.Queue(`INSERT INTO reciters (id, slug, name, language_id, source_id, edition_id, kind, commissioned, state, style, riwayah, read_by_a_man, reads_added, reads_notes, reads_bismillah)
+			SELECT $1::UUID, 'v-' || $1::UUID, 'N', l.id, $2, $3::UUID, $4, $5, $6, CASE WHEN $3::UUID IS NULL THEN 'murattal' END, CASE WHEN $3::UUID IS NULL THEN 'hafs' END,
+			CASE WHEN $3::UUID IS NULL THEN TRUE END, CASE WHEN $3::UUID IS NOT NULL THEN FALSE END, CASE WHEN $3::UUID IS NOT NULL THEN FALSE END, CASE WHEN $3::UUID IS NOT NULL THEN FALSE END
+			FROM languages l WHERE l.tag = $7`, v.id, v.source, id(v.edition), v.kind, v.commissioned, v.state, w.languageOf(v))
+	}
+	for _, r := range w.records {
+		b.Queue(`INSERT INTO permission_records (id, source_id, follows_id, uses, whole_source, worldwide, countries, valid_from, valid_until, credit, update_duties,
+			only_while_text_is_latest, document_key, document_name, document_type, document_bytes, document_sha256, withdrawn_at, withdrawn_reason)
+			VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::TEXT[], '{}'), $8::TEXT::DATE, NULLIF($9::TEXT, '')::DATE, 'c', '', $10, 'k', 'n', 't', 1, repeat('0', 64), CASE WHEN $11 THEN NOW() END, 'r')`,
+			r.id, r.source, id(r.follows), r.uses, !r.named, len(r.countries) == 0, r.countries, r.from, r.until, r.onlyLatest, r.isWithdrawn)
+		for _, e := range r.editions {
+			b.Queue(`INSERT INTO permission_scope (record_id, source_id, edition_id) VALUES ($1, $2, $3)`, r.id, r.source, e)
+		}
+		for _, c := range r.reciters {
+			b.Queue(`INSERT INTO permission_scope (record_id, source_id, reciter_id) VALUES ($1, $2, $3)`, r.id, r.source, c)
+		}
+	}
+	for _, k := range w.blocks {
+		b.Queue(`INSERT INTO country_blocks (source_id, edition_id, reciter_id, country, reason) VALUES ($1, $2, $3, $4, 'r')`, id(k.source), id(k.edition), id(k.reciter), k.country)
+	}
+	for _, c := range w.confirmed {
+		b.Queue(`INSERT INTO voice_confirmations (reciter_id, commissioned, confirmed_by, confirmed_on, document_key, document_name, document_type, document_bytes, document_sha256, take_keys, withdrawn_at, withdrawn_reason)
+			SELECT id, commissioned, 'W', '2026-01-01', 'k', 'n', 't', 1, repeat('0', 64), CASE WHEN commissioned THEN '{x}'::TEXT[] ELSE '{}' END, CASE WHEN $2 THEN NOW() END, 'r' FROM reciters WHERE id = $1`, c.reciter, c.isWithdrawn)
+	}
+	for _, l := range w.listened {
+		b.Queue(`INSERT INTO listening_checks (reciter_id, surah_id, text_version_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256, ended_at, withdrawn_at, withdrawn_reason)
+			VALUES ($1, $2, $3, 'L', TRUE, TRUE, $4, CASE WHEN $5 THEN NOW() END, CASE WHEN $6 THEN NOW() END, 'r')`, l.reciter, l.surah, id(l.text), l.files, l.ended, l.isWithdrawn)
+	}
+	for _, s := range w.surahs {
+		b.Queue(`INSERT INTO reciter_surahs (reciter_id, surah_id, state, text_version_id, files_sha256, reason) VALUES ($1, $2, $3, $4, $5, CASE WHEN $3 = 'withdrawn' THEN 'r' ELSE '' END)`,
+			s.reciter, s.surah, s.state, id(s.text), s.files)
+	}
+	if err := pgx.BeginFunc(t.Context(), a.Pool, func(tx pgx.Tx) error { return tx.SendBatch(t.Context(), b).Close() }); err != nil {
+		t.Fatal(err)
+	}
+	a.Exec(`ANALYZE`)
+}
+
+func (w *world) languageOf(v *aVoice) string {
+	if v.edition == uuid.Nil {
+		return "ar"
+	}
+	return w.editions[v.edition].language
+}
+
+// isLatest is S15: the newest text of the Edition that passed its check, or the same words.
+func (w *world) isLatest(text uuid.UUID, surah int16) bool {
+	var this, newest *aText
+	for i, x := range w.texts {
+		if x.id == text {
+			this = &w.texts[i]
+		}
+	}
+	if this == nil {
+		return false
+	}
+	for i, x := range w.texts {
+		if x.edition == this.edition && x.state != "refused" && (newest == nil || x.released > newest.released) {
+			newest = &w.texts[i]
+		}
+	}
+	return newest != nil && (this.id == newest.id || this.words[surah] == newest.words[surah])
+}
+
+// needs are the uses of point 3, each with the Source that has to allow it.
+func (w *world) needs(v *aVoice) map[string]uuid.UUID {
+	uses := map[string]uuid.UUID{}
+	if v.edition != uuid.Nil {
+		e := w.editions[v.edition]
+		if !(w.demo && e.state == "demo") {
+			uses["text_display"] = e.source
+		}
+		if v.commissioned {
+			uses["recording"] = e.source
+		}
+	}
+	if !(w.demo && v.state == "demo") {
+		if v.kind == "streamed" {
+			uses["audio_streaming"] = v.source
+		} else {
+			uses["audio_hosting"], uses["storage"] = v.source, v.source
+		}
+	}
+	return uses
+}
+
+// broken is the contract once more, in Go and by its words: all that does not hold of the
+// five points. A Surah is offered if there is nothing.
+func (w *world) broken(v *aVoice, s aSurah) []string {
+	no := map[string]bool{}
+	out := func(state string) bool { return state == "published" || w.demo && state == "demo" }
+	// 1. The Reciter is published and not disabled. For a translation, so is its Edition, the
+	// Translator is not disabled, and the text is a published one of this Edition.
+	no["reciter.published"] = !out(v.state)
+	latest := true
+	if v.edition != uuid.Nil {
+		e := w.editions[v.edition]
+		no["edition.published"] = !out(e.state)
+		no["translator.enabled"] = e.translatorDisabled
+		no["text.published"] = !slices.ContainsFunc(w.texts, func(x aText) bool { return x.id == s.text && x.edition == v.edition && x.state == "published" })
+		no["edition.source"] = w.sources[e.source] != "approved" // 2.
+		latest = w.isLatest(s.text, s.surah)
+	} else {
+		no["text.published"] = s.text != uuid.Nil
+	}
+	no["source.approval"] = w.sources[v.source] != "approved" // 2. Every Source involved.
+	// 3. Each use is covered by some record that is in force today.
+	for use, source := range w.needs(v) {
+		q := question{use: use, source: source, edition: v.edition, reciter: v.id, day: inDays(0), latest: &latest}
+		if _, covered := plainly(q, w.records, nil, nil); covered {
+			continue
+		}
+		q.latest = new(true)
+		_, ifNewer := plainly(q, w.records, nil, nil)
+		no["text.latest"] = no["text.latest"] || ifNewer
+		no["permission."+use] = !ifNewer
+	}
+	// 4. A human voice, and for what we had recorded a listener who is not the narrator.
+	no["voice.confirmation"] = !(w.demo && v.state == "demo") && !slices.ContainsFunc(w.confirmed, func(c statement) bool { return c.reciter == v.id && !c.isWithdrawn })
+	no["audio.listening"] = v.commissioned && !slices.ContainsFunc(w.listened, func(l listening) bool {
+		return l.reciter == v.id && l.surah == s.surah && l.text == s.text && l.files == s.files && !l.ended && !l.isWithdrawn
+	})
+	no["surah.published"] = s.state != "published" // 5.
+	var names []string
+	for what, is := range no {
+		if is {
+			names = append(names, what)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// blockedIn is the second version of blocked_in: by a block on the voice, its Edition or a
+// Source of either, or since a use of something that is offered is not allowed there.
+func (w *world) blockedIn(v *aVoice, country *string, countries []string) bool {
+	latest := map[bool]bool{}
+	for _, s := range w.surahs {
+		if s.reciter == v.id && len(w.broken(v, s)) == 0 {
+			latest[v.edition == uuid.Nil || w.isLatest(s.text, s.surah)] = true
+		}
+	}
+	if len(latest) == 0 {
+		latest[true] = true
+	}
+	sources := []uuid.UUID{v.source}
+	if v.edition != uuid.Nil {
+		sources = append(sources, w.editions[v.edition].source)
+	}
+	for _, b := range w.blocks {
+		if b.source != uuid.Nil && slices.Contains(sources, b.source) || b.edition != uuid.Nil && b.edition == v.edition || b.reciter == v.id {
+			if country == nil || !slices.Contains(countries, *country) || *country == b.country {
+				return true
+			}
+		}
+	}
+	for use, source := range w.needs(v) {
+		for is := range latest {
+			if in, _ := plainly(question{use: use, source: source, edition: v.edition, reciter: v.id, day: inDays(0), country: country, latest: &is}, w.records, nil, countries); !in {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (w *world) emptied(t *testing.T, a *apptest.App) {
+	t.Helper()
+	withoutTriggers(t, a, `TRUNCATE sources, translators, editions, text_versions, segments, reciters, permission_records, permission_scope, country_blocks, voice_confirmations,
+		listening_checks, reciter_surahs, audio_checks CASCADE`)
+}
+
+// aWorld is a random catalog in which about a third is offered: in nearly every voice, a few
+// things are not as they should be.
+func aWorld(r *rand.Rand, demo bool, voices int) *world {
+	w := &world{demo: demo, sources: map[uuid.UUID]string{}, disabled: map[string]bool{}, editions: map[uuid.UUID]*anEdition{}}
+	rarely := func() bool { return r.IntN(28) == 0 }
+	state := func() string {
+		if r.IntN(3) == 0 && demo || rarely() {
+			return "demo"
+		}
+		if rarely() {
+			return []string{"draft", "disabled"}[r.IntN(2)]
+		}
+		return "published"
+	}
+	source := func() uuid.UUID {
+		s := uuid.New()
+		w.sources[s] = "approved"
+		if rarely() {
+			w.sources[s] = []string{"proposed", "refused", "withdrawn"}[r.IntN(3)]
+		}
+		return s
+	}
+	for _, tag := range []string{"en", "fr", "fa"} {
+		w.disabled[tag] = true
+		if r.IntN(3) > 0 {
+			delete(w.disabled, tag)
+		}
+	}
+	for range voices {
+		v := &aVoice{id: uuid.New(), source: source(), kind: "hosted", state: state(), commissioned: r.IntN(3) == 0}
+		if r.IntN(3) == 0 {
+			v.kind = "streamed"
+		}
+		texts := []uuid.UUID{{}}
+		if r.IntN(4) > 0 {
+			v.edition = uuid.New()
+			e := &anEdition{source: v.source, state: state(), translatorDisabled: rarely(), language: []string{"en", "fr", "fa", "bn"}[r.IntN(4)]}
+			if r.IntN(2) == 0 {
+				e.source = source()
+			}
+			w.editions[v.edition], texts = e, nil
+			for n := range 1 + r.IntN(3) {
+				x := aText{id: uuid.New(), edition: v.edition, state: "published", released: n, words: map[int16]string{108: "same", 112: fmt.Sprint("words ", r.IntN(2))}}
+				if r.IntN(8) == 0 {
+					x.state = []string{"draft", "withdrawn", "refused"}[r.IntN(3)]
+				}
+				w.texts, texts = append(w.texts, x), append(texts, x.id)
+			}
+		}
+		w.voices = append(w.voices, v)
+		for use, source := range w.everyUse(v) {
+			for n := range 1 + r.IntN(2) {
+				p := record{id: uuid.New(), source: source, uses: []string{use}, from: inDays(-r.IntN(3)), onlyLatest: r.IntN(3) == 0, isWithdrawn: rarely()}
+				switch r.IntN(9) {
+				case 0:
+					p.until = inDays(r.IntN(3))
+				case 1:
+					p.countries = [][]string{{"DE"}, {"DE", "FR"}, {"GB"}}[r.IntN(3)]
+				case 2:
+					if p.named = true; use == "text_display" || use == "recording" || v.edition != uuid.Nil && r.IntN(2) == 0 && source == w.editions[v.edition].source {
+						p.editions = []uuid.UUID{v.edition}
+					} else {
+						p.reciters = []uuid.UUID{v.id}
+					}
+				}
+				switch r.IntN(60) {
+				case 0:
+					p.from, p.until = inDays(1), ""
+				case 1:
+					p.from, p.until = inDays(-9), inDays(-1)
+				case 2:
+					p.named, p.editions, p.reciters = true, nil, []uuid.UUID{uuid.New()}
+				case 3:
+					p.uses = []string{"storage"}
+				case 4:
+					next := p
+					next.id, next.follows, next.uses, next.from = uuid.New(), p.id, []string{"recording"}, inDays(r.IntN(2))
+					next.until = ""
+					w.records = append(w.records, next)
+				}
+				if n == 0 || r.IntN(2) == 0 {
+					w.records = append(w.records, p)
+				}
+			}
+		}
+		if !rarely() {
+			w.confirmed = append(w.confirmed, statement{v.id, rarely()})
+		}
+		for _, surah := range []int16{1, 108, 112} {
+			s := aSurah{reciter: v.id, text: texts[r.IntN(len(texts))], surah: surah, state: "published", files: fmt.Sprint("files of ", surah)}
+			if rarely() {
+				s.state = []string{"draft", "withdrawn"}[r.IntN(2)]
+			}
+			if v.edition != uuid.Nil && rarely() {
+				s.text = uuid.Nil
+			}
+			w.surahs = append(w.surahs, s)
+			if !rarely() {
+				l := listening{reciter: v.id, text: s.text, surah: surah, files: s.files, isWithdrawn: rarely(), ended: rarely()}
+				if rarely() {
+					l.files = "others"
+				}
+				w.listened = append(w.listened, l)
+			}
+		}
+		for _, b := range []block{{source: v.source}, {edition: v.edition}, {reciter: v.id}} {
+			if b != (block{}) && r.IntN(12) == 0 {
+				b.country = []string{"DE", "FR", "GB"}[r.IntN(3)]
+				w.blocks = append(w.blocks, b)
+			}
+		}
+	}
+	return w
+}
+
+// everyUse is all that may be needed, also where a demo does without.
+func (w *world) everyUse(v *aVoice) map[string]uuid.UUID {
+	real := *w
+	real.demo = false
+	return real.needs(v)
+}
+
+// The view and blocked_in against the second version above, over random catalogs of both modes.
+func TestWhatIsOfferedAgainstTheContract(t *testing.T) {
+	a := apptest.Start(t)
+	seed := uint64(time.Now().UnixNano())
+	t.Logf("seed %d", seed)
+	r := rand.New(rand.NewPCG(seed, 2))
+	countries := []string{}
+	for _, row := range a.Rows(`SELECT unnest(country_codes())`) {
+		countries = append(countries, row[0])
+	}
+	seen := map[string]int{}
+	for round := range 6 {
+		w := aWorld(r, round%2 == 1, 120)
+		w.put(t, a)
+
+		want := map[string]bool{}
+		missing := map[string]string{}
+		for _, s := range w.surahs {
+			v := w.voices[slices.IndexFunc(w.voices, func(v *aVoice) bool { return v.id == s.reciter })]
+			no := w.broken(v, s)
+			missing[fmt.Sprint(v.id, " ", s.surah)] = strings.Join(no, " ")
+			for _, what := range no {
+				if seen[what]++; len(no) == 1 {
+					seen["only "+what]++
+				}
+			}
+			if len(no) > 0 {
+				continue
+			}
+			isDemo := v.state == "demo" || v.edition != uuid.Nil && w.editions[v.edition].state == "demo"
+			want[fmt.Sprint(v.id, " ", s.surah, " ", s.text, " ", !w.disabled[w.languageOf(v)], " ", isDemo)] = true
+			seen[fmt.Sprint("offered in demo: ", w.demo, ", is demo: ", isDemo)]++
+		}
+		got := map[string]bool{}
+		for _, row := range a.Rows(`SELECT concat_ws(' ', reciter_id, surah_id, COALESCE(text_version_id, '00000000-0000-0000-0000-000000000000'), selectable::TEXT, is_demo::TEXT) FROM offered_recitation`) {
+			got[row[0]] = true
+		}
+		for x := range want {
+			if !got[x] {
+				t.Errorf("seed %d: not offered, though every point holds: %s", seed, x)
+			}
+		}
+		for x := range got {
+			if !want[x] {
+				t.Errorf("seed %d: offered, though the contract says: %s: %s", seed, x, missing[strings.Join(strings.Fields(x)[:2], " ")])
+			}
+		}
+		// And it says why, in the same words.
+		for _, row := range a.Rows(`SELECT rs.reciter_id || ' ' || rs.surah_id, array_to_string(ARRAY (SELECT m COLLATE "C" FROM unnest(a.missing || b.missing || CASE WHEN rs.state <> 'published' THEN ARRAY ['surah.published'] END) m ORDER BY 1), ' ')
+			FROM reciter_surahs rs JOIN reciters r ON r.id = rs.reciter_id CROSS JOIN LATERAL offer_of_reciter(r.id, r.state, catalog_today()) a
+			CROSS JOIN LATERAL offer_of_surah(r.id, rs.surah_id, rs.text_version_id, rs.files_sha256, a.only_latest) b`) {
+			if row[1] != missing[row[0]] {
+				t.Errorf("seed %d: %s lacks %q, want %q", seed, row[0], row[1], missing[row[0]])
+			}
+		}
+		if len(missing) != len(w.surahs) || a.Count(`SELECT COUNT(*) FROM reciter_surahs`) != len(w.surahs) {
+			t.Fatal("this proves nothing")
+		}
+
+		for _, v := range w.voices {
+			blocked := []string{}
+			for _, country := range []string{"DE", "FR", "GB", "US", "XX", "de", ""} {
+				c := &country
+				if country == "" {
+					c = nil
+				}
+				want := w.blockedIn(v, c, countries)
+				var got bool
+				if err := a.Pool.QueryRow(t.Context(), `SELECT blocked_in($1, $2)`, v.id, c).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Errorf("seed %d: %s blocked in %q: %v, want %v", seed, v.id, country, got, want)
+				}
+				seen[fmt.Sprint("blocked ", want)]++
+				if want && slices.Contains(countries, country) {
+					blocked = append(blocked, country)
+				}
+			}
+			var all []string
+			if err := a.Pool.QueryRow(t.Context(), `SELECT blocked_countries($1, catalog_today())`, v.id).Scan(&all); err != nil {
+				t.Fatal(err)
+			}
+			named := slices.DeleteFunc(slices.Clone(all), func(c string) bool { return !slices.Contains([]string{"DE", "FR", "GB", "US"}, c) })
+			if slices.Sort(blocked); !slices.Equal(named, blocked) || slices.Contains(all, "US") != slices.Contains(all, "JP") {
+				t.Errorf("seed %d: %s is blocked in %v, want %v", seed, v.id, all, blocked)
+			}
+		}
+		if t.Failed() {
+			return
+		}
+		w.emptied(t, a)
+	}
+	for _, x := range []string{
+		"offered in demo: false, is demo: false", "offered in demo: true, is demo: false", "offered in demo: true, is demo: true", "blocked true", "blocked false",
+		"only reciter.published", "only edition.published", "only translator.enabled", "only text.published", "only text.latest", "source.approval", "edition.source",
+		"only permission.text_display", "only permission.recording", "only permission.audio_hosting", "only permission.storage", "only permission.audio_streaming",
+		"only voice.confirmation", "only audio.listening", "only surah.published",
+	} {
+		if seen[x] < 2 {
+			t.Logf("seed %d: %q came up %d times", seed, x, seen[x])
+		}
+	}
+	if seen["offered in demo: false, is demo: false"] < 100 || seen["offered in demo: true, is demo: true"] < 50 || seen["blocked true"] < 300 || seen["blocked false"] < 300 {
+		t.Errorf("too much of one kind to say anything: %v", seen)
+	}
+}
