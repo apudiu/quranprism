@@ -1,4 +1,5 @@
 import type { Position } from "./contracts";
+import type { Sound } from "./plan";
 import type { State } from "./state";
 
 /** The Ayah and the file somebody is at, in the part that is playing. */
@@ -24,8 +25,17 @@ export function placeOf(
     const current = queue[at];
     // The Bismillah is no Ayah: who stops in it begins with the head of the Surah again.
     if (passage.from === 0) return startOf(part.from);
-    // Nothing of it was heard yet, whatever language comes first later.
-    if (!current || (at === 0 && state.offset_ms === 0)) return startOf(passage.from, passage);
+    // Without a file the passage starts at its beginning. So it does if nothing of it was heard,
+    // and if the order was changed since: whoever goes on in a file takes what stands before it
+    // for heard, but here some of that is still to come (S70).
+    const turnOf = (of: string): number => setup.layers.findIndex((layer) => layer.language === of);
+    const isUntouched = at === 0 && state.offset_ms === 0;
+    const isOutOfTurn = (sound: Sound): boolean =>
+      current !== undefined &&
+      turnOf(sound.language) >= 0 &&
+      turnOf(sound.language) < turnOf(current.language);
+    if (!current || isUntouched || queue.slice(at + 1).some(isOutOfTurn))
+      return startOf(passage.from, passage);
     return {
       ayah: current.from,
       language: current.language,

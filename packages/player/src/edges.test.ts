@@ -655,6 +655,14 @@ describe("coming back to a passage (S70)", () => {
     expect(listen(waiting)).toEqual(["fr 2-2", "en 2-2", "fr 3-3", "en 3-3"]);
   });
 
+  it("starts it again if the order was changed and one before the file is still to come", () => {
+    const items: Parameters<typeof setupOf>[1] = [[112, 2, 112, 3]];
+    const room = new Room(api({})).start(setupOf(["en", "fr"], items));
+    playUntil(room, "en-1/112/2");
+    switchTo(room, ["fr", "en"], items);
+    expect(reopen(room, ["fr", "en"], items)).toEqual(["fr 2-2", "en 2-2", "fr 3-3", "en 3-3"]);
+  });
+
   it("cannot be moved in while no language is left", () => {
     const room = new Room(api({})).start(setupOf(["ar"], from2));
     playUntil(room, "ar-1/112/3");

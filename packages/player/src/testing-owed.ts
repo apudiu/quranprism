@@ -25,7 +25,7 @@ interface Stretch {
   ayah: number;
   /** The languages that could be heard, and from which piece on. */
   stacks: { at: number; voices: string[] }[];
-  range: { at: number; range: Range; times: number } | null;
+  range: { at: number; range: Range; times: number; item: number; ayah: number } | null;
 }
 
 interface Whole {
@@ -70,7 +70,10 @@ export class Owed {
     return { at, item, ayah, stacks: [{ at, voices }], range: null };
   }
 
-  /** From now on these voices can be heard. None: nothing goes on until there is one again. */
+  /**
+   * From now on these voices can be heard. Everything off for a moment is not told here: nothing
+   * goes on then, and nobody is left out because of it.
+   */
   switchTo(voices: string[]): void {
     this.#stretch.stacks.push({ at: this.pieces.length, voices });
   }
@@ -82,8 +85,9 @@ export class Owed {
     return missing;
   }
 
-  repeat(range: Range, times: number): void {
-    this.#stretch.range = { at: this.pieces.length, range, times };
+  /** Chosen in this item, with this Ayah on the page. */
+  repeat(range: Range, times: number, item: number, ayah: number): void {
+    this.#stretch.range = { at: this.pieces.length, range, times, item, ayah };
   }
 
   /** The rounds cannot be counted any more: another repeat, or the page was opened again. */
@@ -138,14 +142,12 @@ export class Owed {
       if (count(language, item, ayah) === 0) missing.push(`${language} ${ayah} of item ${item}`);
     };
 
-    // A moment without any voice counts for nothing: nobody was switched off by it.
-    const some = stacks.filter(({ voices }) => voices.length > 0);
-    const languages = [...new Set(some.flatMap(({ voices }) => voices.map(languageOf)))];
+    const languages = new Set(stacks.flatMap(({ voices }) => voices.map(languageOf)));
     for (const language of languages) {
       const isOn = ({ voices }: { voices: string[] }): boolean =>
         voices.some((voice) => languageOf(voice) === language);
-      const since = some.findLastIndex((stack) => !isOn(stack)) + 1;
-      const stack = some[since];
+      const since = stacks.findLastIndex((stack) => !isOn(stack)) + 1;
+      const stack = stacks[since];
       if (!stack) continue;
       // Who comes later begins with the next passage (S61): not in the run that is being read,
       // and perhaps the one after it has begun as well.
@@ -174,14 +176,17 @@ export class Owed {
             (stacks[place + 1]?.at ?? Infinity) <= file.at,
         );
         const isDone = runOf(file.item, file.from) < end;
-        if (own && stays && isDone && (file.from < own.from || file.to > own.to) && file.from > 0)
+        const reachesOut =
+          own &&
+          file.from <= own.to &&
+          file.to >= own.from &&
+          (file.from < own.from || file.to > own.to);
+        if (reachesOut && stays && isDone)
           for (const ayah of ayahsOf(file)) need(language, file.item, ayah);
       }
 
       if (!range || !isOver) continue;
-      const place = this.pieces.slice(first, range.at).at(-1);
-      const item = place?.item ?? firstItem;
-      const at = place ? place.from : firstAyah;
+      const { item, ayah: at } = range;
       const own = this.items[item];
       for (const ayah of ayahsOf(range.range)) {
         if (!own || ayah < own.from || ayah > own.to) continue;

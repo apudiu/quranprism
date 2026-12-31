@@ -417,11 +417,16 @@ export class Model {
     // The Bismillah is no Ayah: it begins with the head of the Surah again.
     if (!file || passage.to === 0) return { item, ayah, file: null, at_ms: 0, passage: null };
     const begins_ms = Math.max(at_ms ?? 0, this.#begins_ms);
+    // A place in the middle says that all before it was heard. If that is not so, it is the start.
+    const turnOf = ({ voice }: File): number =>
+      this.stack.findIndex((of) => languageOf(of) === languageOf(voice));
+    const isInOrder = this.#todo.every(
+      (other) => turnOf(other) >= turnOf(file) || turnOf(other) < 0,
+    );
     const isUntouched = this.#done.length === 0 && begins_ms === 0;
-    return {
-      ...{ item, ayah: file.from, file: isUntouched ? null : file },
-      ...{ at_ms: begins_ms, passage },
-    };
+    if (isUntouched || !isInOrder)
+      return { item, ayah: passage.from, file: null, at_ms: 0, passage };
+    return { item, ayah: file.from, file, at_ms: begins_ms, passage };
   }
 
   go(item: number, ayah: number, at_ms: number | null): void {

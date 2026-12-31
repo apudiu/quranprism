@@ -413,7 +413,7 @@ describe("against the model that follows the PRD by hand", () => {
               for (const next of [["de-1"], after]) {
                 now = next;
                 room.send({ type: "setup", setup: setup() });
-                owed.switchTo(canBeHeard());
+                if (next === after) owed.switchTo(canBeHeard());
                 model.change(now, next === after ? null : at_ms);
               }
               return;
@@ -435,7 +435,8 @@ describe("against the model that follows the PRD by hand", () => {
               const isElsewhere = !passage || passage.to < from || passage.from > range.to;
               if (isElsewhere && room.view.passage?.from !== passage?.from)
                 expect(owed.move(at, from)).toEqual([]);
-              owed.repeat(range, times);
+              const { passage: shown, reading: file } = room.view;
+              owed.repeat(range, times, at, file?.track.ayah_from ?? shown?.from ?? from);
               return;
             }
             case "mix":

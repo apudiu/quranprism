@@ -599,8 +599,7 @@ function arrive(d: Draft): void {
         ayah <= sound.to &&
         offset_ms < sound.track.duration_ms,
     );
-    if (passage && (at > 0 || (at === 0 && offset_ms > 0)))
-      return begin(d, passage, 0, at, offset_ms);
+    if (passage && at >= 0) return begin(d, passage, 0, at, offset_ms);
   }
   if (!passage) return;
   leaveRange(d, passage);
