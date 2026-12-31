@@ -28,6 +28,12 @@
 - Speed in Chrome, Surah 2 in five languages, median (worst of 40): planning 0.2 ms (1.7) at 4 times slower, 0.1 (7.2) at 6 times; last answer until the view 0.9 (7.6); change of the setup 0.3 (9.0). The computer was busy with other work.
 - P2 can fill `AudioOutput` and a page the rest without reaching inside (read, not built). Nothing found that nobody needs.
 
-**Faults put in:** still running.
+**Faults put in: 58, noticed 49** (each alone, taken back; the unchanged code passes the same run). No test noticed these nine:
+- `prepare` is never sent. No test names it, and gapless playing on a phone depends on it (P2). The most important gap.
+- Coming back in the middle of a file of the *first* language begins it anew (`arrive`). Tested only with the second.
+- A silence that the output reports as `failed` stands still.
+- Reports that come while a command runs are not put in a row (`player.ts`).
+- "The same text" without a look at how the files are cut (`isSameText`).
+- "Previous" counts only the file that plays, not the passage; the volume is not kept within 0 to 100; the sleep timer is a second late; after the sleep timer "play" begins with a pause.
 
 **Not checked:** a real output, sound, phone or WebKit; the images; the use in `apps/web`; whether the tests themselves are well written, beyond the faults above.
