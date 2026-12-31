@@ -2,6 +2,7 @@ import { message } from "@qp/ui";
 
 /** The pages that the links in our mails lead to. */
 export const texts = {
+  late: "Part of this page may not have arrived. Reload it: the link in the email still works.",
   verify: {
     title: "Confirm your email address",
     text: "One more step: press the button, and your address is confirmed.",

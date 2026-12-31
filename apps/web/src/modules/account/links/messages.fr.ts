@@ -6,6 +6,7 @@ import type { texts as en } from "./messages.en";
 
 /** Not reviewed yet: docs/i18n-review.md. */
 export const texts: SameTexts<typeof en> = {
+  late: "Une partie de cette page n’est peut-être pas arrivée. Rechargez-la : le lien de l’e-mail reste valable.",
   verify: {
     title: "Confirmer votre adresse e-mail",
     text: "Encore une étape : appuyez sur le bouton pour confirmer votre adresse.",

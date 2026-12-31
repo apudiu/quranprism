@@ -73,14 +73,16 @@ export function AccountDetails(props: { person: Me }): JSX.Element {
   );
 }
 
-/** A value, and beside it the button that changes it. */
+/** A value, and beside it the button that changes it: a long value breaks, and the button stays there. */
 function Row(props: { label: string; onChange: () => void; children: JSX.Element }): JSX.Element {
   return (
-    <div class="flex flex-wrap items-center justify-between gap-x-4">
+    <div class="flex items-center justify-between gap-x-4">
       <span class="min-w-0">{props.children}</span>
       <Button
         variant="quiet"
         size="small"
+        // Its word ends where the lines of the page end.
+        class="-me-3"
         aria-label={props.label}
         onClick={() => props.onChange()}
       >

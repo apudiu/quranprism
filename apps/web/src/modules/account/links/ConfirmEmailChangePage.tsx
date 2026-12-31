@@ -1,13 +1,12 @@
 import { confirmEmailChange } from "@qp/api-client";
 import { Button } from "@qp/ui/foundation";
-import { SkeletonLines } from "@qp/ui/feedback";
 import type { JSX } from "@solidjs/web";
 import { Match, Switch } from "solid-js";
 
 import { Page } from "~/components/Page";
 import { pathTo } from "~/lib/pages";
 
-import { Agree, Done, t } from "./parts";
+import { Agree, Done, Waiting, t } from "./parts";
 import { useLink } from "./use-link";
 
 /** Where both links lead that change the address of an account: each confirms its own side (ACC-6). */
@@ -32,7 +31,7 @@ export function ConfirmEmailChangePage(): JSX.Element {
     <Page title={title()} width="narrow">
       <Switch>
         <Match when={link.step() === "wait"}>
-          <SkeletonLines count={3} />
+          <Waiting />
         </Match>
         <Match when={link.step() === "ask"}>
           <p>{t("change.text")}</p>

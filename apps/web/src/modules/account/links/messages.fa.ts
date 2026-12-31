@@ -6,6 +6,7 @@ import type { texts as en } from "./messages.en";
 
 /** Not reviewed yet: docs/i18n-review.md. */
 export const texts: SameTexts<typeof en> = {
+  late: "شاید بخشی از این صفحه نرسیده باشد. آن را دوباره بارگذاری کنید؛ پیوند ایمیل همچنان کار می‌کند.",
   verify: {
     title: "تأیید نشانی ایمیل",
     text: "یک گام دیگر مانده است: دکمه را بزنید تا نشانی شما تأیید شود.",

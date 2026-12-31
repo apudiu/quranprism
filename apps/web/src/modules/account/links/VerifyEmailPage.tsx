@@ -2,7 +2,6 @@ import { resendVerification, verifyEmail, type Me } from "@qp/api-client";
 import { useApiMutation } from "@qp/app/api-mutation";
 import { Form, FormActions, FormErrors, SubmitButton, newRecord } from "@qp/ui/form";
 import { Button } from "@qp/ui/foundation";
-import { SkeletonLines } from "@qp/ui/feedback";
 import type { JSX } from "@solidjs/web";
 import { Match, Show, Switch, createSignal } from "solid-js";
 
@@ -15,7 +14,7 @@ import { useMe } from "~/lib/account";
 import { pathTo } from "~/lib/pages";
 import { useSession } from "~/lib/session";
 
-import { Agree, Done, t } from "./parts";
+import { Agree, Done, Waiting, t } from "./parts";
 import { useLink } from "./use-link";
 
 /**
@@ -62,7 +61,7 @@ export function VerifyEmailPage(): JSX.Element {
     <Page title={title()} width="narrow">
       <Switch>
         <Match when={step() === "wait"}>
-          <SkeletonLines count={3} />
+          <Waiting />
         </Match>
         <Match when={step() === "ask"}>
           <p>{t("verify.text")}</p>

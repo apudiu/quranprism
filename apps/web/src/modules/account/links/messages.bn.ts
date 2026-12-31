@@ -6,6 +6,7 @@ import type { texts as en } from "./messages.en";
 
 /** Not reviewed yet: docs/i18n-review.md. */
 export const texts: SameTexts<typeof en> = {
+  late: "পাতাটির একটি অংশ হয়তো আসেনি। আবার লোড করুন; ইমেইলের লিংকটি এখনও কাজ করবে।",
   verify: {
     title: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
     text: "আর একটি ধাপ: বোতামটি চাপলেই আপনার ঠিকানা নিশ্চিত হবে।",

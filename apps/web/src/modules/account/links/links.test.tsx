@@ -2,7 +2,7 @@
 import { focusManager } from "@tanstack/solid-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { keepToken, readToken } from "~/lib/mail-token";
+import { dropToken, keepToken, readToken } from "~/lib/mail-token";
 import { fakeBrowser, signedInAs, until, type FakeAPI } from "~/lib/testing";
 import {
   closeApp,
@@ -219,6 +219,32 @@ it("saves a new password once, and ends the session that is open here (ACC-3)", 
   expect(sent).toEqual([[RESET, { token: "SECRET-1", new_password: "a new password" }]]);
   await until(() => expect(find("Sign in", main())).toBeDefined());
   expect(text()).not.toContain("another account");
+});
+
+it("asks about the open session after a new password, whose access lasts some minutes more", async () => {
+  signedInAs("ann");
+  const ann = api.person("ann");
+  answers(RESET, () => {
+    api.revoked.add("ann");
+    api.routes["GET /v1/me"] = () => Response.json(ann);
+    return ok();
+  });
+  await openLink("/reset-password");
+  await until(() => expect(api.times("GET /v1/me")).toBeGreaterThan(0));
+  await settle();
+  await fill("New password", "a new password");
+  await press("Save password");
+  await title("Your new password is saved");
+  await until(() => expect(find("Sign in", main())).toBeDefined());
+});
+
+it("forgets the link when the browser brings the page back as it was left", async () => {
+  await openLink("/verify-email");
+  await shows("Confirm address");
+  dropToken();
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  await title("Look in your email");
+  expect(find("Confirm address")).toBeUndefined();
 });
 
 it("says whose password it was not", async () => {

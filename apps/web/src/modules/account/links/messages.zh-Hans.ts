@@ -6,6 +6,7 @@ import type { texts as en } from "./messages.en";
 
 /** Not reviewed yet: docs/i18n-review.md. */
 export const texts: SameTexts<typeof en> = {
+  late: "此页面可能没有完全加载。请重新加载，邮件中的链接仍然有效。",
   verify: {
     title: "确认您的电子邮箱地址",
     text: "还差一步：按下按钮即可确认您的地址。",

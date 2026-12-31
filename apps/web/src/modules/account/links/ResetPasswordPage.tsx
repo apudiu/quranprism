@@ -1,7 +1,6 @@
 import { resetPassword } from "@qp/api-client";
 import { Form, FormActions, FormErrors, SubmitButton, newRecord } from "@qp/ui/form";
 import { Button } from "@qp/ui/foundation";
-import { SkeletonLines } from "@qp/ui/feedback";
 import type { JSX } from "@solidjs/web";
 import { Match, Switch, untrack } from "solid-js";
 
@@ -11,7 +10,7 @@ import { words as w } from "~/components/account/words";
 import { pathTo } from "~/lib/pages";
 import { useSession } from "~/lib/session";
 
-import { Done, t } from "./parts";
+import { Done, Waiting, t } from "./parts";
 import { useLink } from "./use-link";
 
 /** Where the link leads that gives a new password (ACC-3). It ends every session of the account. */
@@ -40,7 +39,7 @@ export function ResetPasswordPage(): JSX.Element {
     <Page title={title()} width="narrow">
       <Switch>
         <Match when={link.step() === "wait"}>
-          <SkeletonLines count={3} />
+          <Waiting />
         </Match>
         <Match when={link.step() === "ask"}>
           <p>{t("reset.text")}</p>
