@@ -88,7 +88,10 @@ export function useTextVersion(id: () => string): ApiQuery<TextVersionView> {
     const version = id();
     return {
       queryKey: ["text-versions", version],
-      queryFn: ({ signal }) => getTextVersion(version, { signal }),
+      queryFn: async ({ signal }) => {
+        const one = await getTextVersion(version, { signal });
+        return { ...one, problems: one.problems.map((said, n) => ({ ...said, id: String(n) })) };
+      },
       pollEvery: (data) => (data && isWorking(data) ? ASK_AGAIN_MS : undefined),
     };
   });

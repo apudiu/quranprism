@@ -85,6 +85,16 @@ export function isBlockedEverywhere(edition: EditionView, ground: Ground): boole
   return grants !== undefined && grants.every((grant) => isNowhere(grant.where));
 }
 
+export const useSourceOf = (id: () => string | undefined): ApiQuery<SourceView> =>
+  useApiQuery<SourceView>(() => {
+    const source = id();
+    return {
+      queryKey: ["sources", source],
+      queryFn: ({ signal }) => getSource(source ?? "", { signal }),
+      enabled: source !== undefined,
+    };
+  });
+
 /**
  * All of it together, or nothing: a half would say that something is missing which is only not
  * read. Not everybody may see the Source: without the right nothing is asked for.
@@ -97,14 +107,7 @@ export function useGround(edition: () => EditionView | undefined): {
   const may = useMay();
   const mayRead = (): boolean => may("source:view");
   const sourceId = (): string | undefined => (mayRead() ? edition()?.source_id : undefined);
-  const source = useApiQuery<SourceView>(() => {
-    const id = sourceId();
-    return {
-      queryKey: ["sources", id],
-      queryFn: ({ signal }) => getSource(id ?? "", { signal }),
-      enabled: id !== undefined,
-    };
-  });
+  const source = useSourceOf(sourceId);
   const records = useRecordsOf(sourceId);
   const blocks = useBlocks(mayRead);
   const translator = useApiQuery<TranslatorView>(() => {

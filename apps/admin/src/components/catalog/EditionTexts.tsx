@@ -47,7 +47,7 @@ export function EditionTexts(props: { edition: EditionView; isFinal: boolean }):
     {
       id: "released",
       header: c("texts.released"),
-      cell: (row) => <DateText value={row().released_at} />,
+      cell: (row) => <DateText value={row().released_at} zone="UTC" />,
       width: "w-32",
       phone: "line",
     },

@@ -14,7 +14,7 @@ export const translators: Area = {
       href: "/translators",
       icon: CircleUser,
       group: "catalog",
-      order: 3,
+      order: 4,
       phone: 5,
       anyOf: [VIEW],
     },
