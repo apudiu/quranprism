@@ -24,7 +24,10 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 - Signing in while the job runs (4): 600 people, six rounds, each at a random moment: 96 kept their account, 504 were gone, none in between. Two administrators at the same moment, 15 rounds: always one stays.
 - The copy (2): ten people, four requests each at once: ten copies, the others 409; each compared with the database, nothing of another, no hash; the README in five languages; a second one within a day 429. 28 MB packed, with somebody writing: 6.5 s, the worker used 72 MB of memory; the older file was removed.
 - Somebody who cannot be erased (6): 59 others are, the log has an error with the id, the job is tried again. Staff see it only in the log. Redis away: tried again, and done when it is back.
+- The commands (8): a wrong id, no reason, an empty reason, no terminal, a wrong address: nothing done, code 1. The file is 0600 also with umask 000, and never written over another. The address stands neither in the shell's history nor in the log, only on the screen; after an erasing the log keeps the reason of `user.erase` and not whom.
+- Mails (9): 45 mails, all kinds in five languages, text and HTML: tokens only as `#token=`, no link to the file. Sending a change again: five an hour, the old link ends, 404 without one, 401 for a guest.
+- Cleaning (7): each term on its edge (a minute before, five seconds after): right for all nine. 397,000 of a million attempts in 14 s, 1000 at a time, each step some 35 ms (load 25).
 
 ## Not checked yet, in this order
 
-SIGKILL at each step (running now); 10,000 people (running now); cleaning with a million rows; the two commands; mails with `#token=`; the test over the schema; faults put in.
+SIGKILL at each step (running now); 10,000 people (running now: 13 a second, so about 13 minutes of the 30 that the job may take; load 28); the test over the schema; faults put in.
