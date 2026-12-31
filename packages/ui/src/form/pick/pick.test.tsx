@@ -41,6 +41,20 @@ const click = async (el: Element): Promise<void> => {
   mouse(el, "click");
   await settle();
 };
+/** Once the focus has stayed where it is: on a slow machine an opening list takes it to the first entry twice. */
+const focusRests = () =>
+  new Promise<void>((done) => {
+    const rests = () => {
+      document.removeEventListener("focusin", moved);
+      done();
+    };
+    let timer = setTimeout(rests, 400);
+    const moved = () => {
+      clearTimeout(timer);
+      timer = setTimeout(rests, 400);
+    };
+    document.addEventListener("focusin", moved);
+  });
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=option]")];
 const offered = () => rows().map((row) => row.textContent);
 const ticked = () =>
@@ -331,6 +345,7 @@ it("a few choices need no search, and are a list like the others", async () => {
   await until(() => expect(offered()).toEqual(["Choose one", "Albanian", "Chinese", "Dutch"]));
   // On an entry, not only in the list: a key before that goes to the first one.
   await until(() => expect(document.activeElement?.getAttribute("role")).toBe("option"));
+  await focusRests();
   press(document.activeElement!, "ArrowDown");
   await until(() => expect(document.activeElement?.textContent).toBe("Albanian"));
   press(document.activeElement!, "Enter");
