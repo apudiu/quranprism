@@ -480,6 +480,24 @@ it("says so when a part does not load, and tries again at the next press", async
   await until(() => expect(document.querySelector("[role=alert]")).toBeNull());
 });
 
+it("asks for the part alone, and loads no page, where that may not be", async () => {
+  let isThere = false;
+  const Late = () => {
+    const [part, get] = onDemand(() =>
+      isThere ? Promise.resolve({ text: "the menu" }) : Promise.reject(new TypeError("404")),
+    );
+    return <button onClick={() => void get()}>{part()?.text ?? "Menu"}</button>;
+  };
+  const { $, named } = show(() => <Late />, { mayReload: () => false });
+  $("button").click();
+  await until(() => expect($("[role=alert]").textContent).toContain("This did not load."));
+  expect($("[role=alert]").textContent).not.toContain("Reload the page");
+  isThere = true;
+  named("button", "Try again").click();
+  await until(() => expect($("button").textContent).toBe("the menu"));
+  await until(() => expect(document.querySelector("[role=alert]")).toBeNull());
+});
+
 it.each(["pointerdown", "keydown", "focusin"])(
   "where the app wants it so, a part comes with the first %s, and a message does not wait",
   async (sign) => {

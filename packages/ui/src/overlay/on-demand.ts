@@ -67,7 +67,7 @@ export function onDemand<T>(
       if (isAsked) ui.partFailed(false);
       return loaded;
     } catch {
-      if (isAsked && !gone) ui.partFailed(true);
+      if (isAsked && !gone) ui.partFailed(() => void bring(true));
       return undefined;
     }
   };

@@ -27,9 +27,15 @@ export function LanguageLinks(props: { class?: string; linkClass?: string }): JS
     setFailed(undefined);
     choose(language).catch((error: unknown) => setFailed({ language, error }));
   };
+  let list: HTMLUListElement | undefined;
+  const again = (language: Language): void => {
+    // The button goes with the message.
+    list?.querySelector<HTMLElement>(`a[hreflang="${language}"]`)?.focus();
+    go(language);
+  };
   return (
     <>
-      <ul aria-label={t("shell.language")} class={props.class}>
+      <ul ref={(el) => (list = el)} aria-label={t("shell.language")} class={props.class}>
         <For each={LANGUAGES}>
           {(language) => (
             <li>
@@ -51,7 +57,7 @@ export function LanguageLinks(props: { class?: string; linkClass?: string }): JS
         {(it) => (
           <ErrorNotice
             message={t("shell.languageFailed", { language: LANGUAGE_NAMES[it().language] })}
-            onRetry={() => go(it().language)}
+            onRetry={() => again(it().language)}
           />
         )}
       </Show>

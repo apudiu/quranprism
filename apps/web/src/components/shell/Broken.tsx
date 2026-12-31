@@ -1,10 +1,11 @@
 import { httpStatus, isServer, type JSX } from "@solidjs/web";
-import { createSignal, onSettled } from "solid-js";
+import { onSettled } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { Page } from "~/components/Page";
+import { headingGetsFocus } from "~/lib/focus";
 import { t } from "~/lib/i18n/t";
-import { tryAgain } from "~/lib/release";
+import { partBroke, tryAgain } from "~/lib/release";
 
 interface Failure {
   error: unknown;
@@ -14,28 +15,26 @@ interface Failure {
 
 /** In the place of a part that broke: says so, and tries again. */
 export function PartBroken(props: Failure & { message: string }): JSX.Element {
-  const [isBusy, setBusy] = createSignal(false);
-  // Caught, so the browser says nothing, and whoever looks for the reason needs it.
-  onSettled(() => console.error(props.error));
-  const again = async (): Promise<void> => {
-    setBusy(true);
-    try {
-      await tryAgain(props.error, props.reset);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return <ErrorNotice message={props.message} busy={isBusy()} onRetry={() => void again()} />;
+  onSettled(() => {
+    // Caught, so the browser says nothing, and whoever looks for the reason needs it.
+    console.error(props.error);
+    void partBroke(props.error);
+  });
+  return <ErrorNotice message={props.message} onRetry={() => tryAgain(props.error, props.reset)} />;
 }
 
 /** The same in the place of a whole page. */
 export function PageBroken(props: Failure): JSX.Element {
   // A page without what it is about is not kept by anybody, and no search engine takes it for one.
   if (isServer) httpStatus(503);
+  const reset = (): void => {
+    headingGetsFocus();
+    props.reset();
+  };
   return (
     <Page title={t("shell.pageFailedTitle")}>
       <div>
-        <PartBroken message={t("shell.pageFailed")} error={props.error} reset={props.reset} />
+        <PartBroken message={t("shell.pageFailed")} error={props.error} reset={reset} />
         {import.meta.env.DEV && (
           <pre class="mt-4 text-small whitespace-pre-wrap">{String(props.error)}</pre>
         )}

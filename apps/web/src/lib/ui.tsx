@@ -6,6 +6,7 @@ import { canRetry, errorText } from "~/lib/errors";
 import { locale, regionOf } from "~/lib/i18n";
 import { t } from "~/lib/i18n/t";
 import { guardLeave, onLayer } from "~/lib/menu";
+import { isPlaying } from "~/lib/playing";
 import { appTheme } from "~/lib/theme";
 
 /** In the language of the page, which can change under the parts. */
@@ -77,6 +78,7 @@ export function AppUi(props: { children: JSX.Element }): JSX.Element {
       onLayer={onLayer}
       // Whoever only listens never opens a menu, and every page would carry them (LSN-15).
       loadsParts="when used"
+      mayReload={() => !isPlaying()}
       zone={zone()}
       locale={regionOf(locale())}
     >

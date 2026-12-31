@@ -4,6 +4,7 @@ import { useLocation } from "@solidjs/router";
 import { getRequestEvent, isServer, type JSX } from "@solidjs/web";
 import { For, Show, createEffect } from "solid-js";
 
+import { takesFocus } from "~/lib/focus";
 import { LANGUAGES } from "~/lib/i18n/languages";
 import { t } from "~/lib/i18n/t";
 import { inLanguage, languageOf, withoutLanguage } from "~/lib/paths";
@@ -77,7 +78,9 @@ export function Page(props: {
     () => withoutLanguage(location.pathname),
     (path) => {
       const isNext = shown !== undefined && shown !== path;
-      const isLost = focused?.isConnected === false && document.activeElement === document.body;
+      const isLost =
+        takesFocus() ||
+        (focused?.isConnected === false && document.activeElement === document.body);
       shown = path;
       if (!isNext && !isLost) return;
       heading?.focus({ preventScroll: true });

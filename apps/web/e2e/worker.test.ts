@@ -9,15 +9,19 @@ type Handler = (event: object) => void;
 let handlers: Map<string, Handler>;
 let caches: Map<string, Map<string, Response>>;
 let isOnline: boolean;
+let hasClaimed = false;
 let asked: string[];
+/** What the server does not have (any more). */
+let gone: string[];
+let connection: { saveData: boolean } | undefined;
 
 const pathOf = (input: Request | string) =>
   new URL(input instanceof Request ? input.url : input, ORIGIN).pathname;
 const cacheOf = (kept: Map<string, Response>) => ({
   addAll: async (all: Request[]) =>
     all.forEach((one) => kept.set(pathOf(one), new Response(`kept ${pathOf(one)}`))),
-  match: async (one: Request) => kept.get(pathOf(one))?.clone(),
-  put: async (one: Request, answer: Response) => void kept.set(pathOf(one), answer),
+  match: async (one: Request | string) => kept.get(pathOf(one))?.clone(),
+  put: async (one: Request | string, answer: Response) => void kept.set(pathOf(one), answer),
 });
 const open = (name: string) => {
   if (!caches.has(name)) caches.set(name, new Map());
@@ -53,23 +57,32 @@ beforeEach(async () => {
   handlers = new Map();
   caches = new Map();
   asked = [];
+  gone = [];
+  connection = undefined;
   isOnline = true;
   const self = {
     location: new URL(ORIGIN),
     addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
     registration: {},
+    clients: { claim: async () => void (hasClaimed = true) },
   };
   const storage = {
     open: async (name: string) => cacheOf(open(name)),
     keys: async () => [...caches.keys()],
     delete: async (name: string) => caches.delete(name),
-    match: async (path: string, { cacheName }: { cacheName: string }) =>
-      open(cacheName).get(path)?.clone(),
+    match: async (one: Request | string, options?: { cacheName: string }) => {
+      const all = options ? [open(options.cacheName)] : [...caches.values()];
+      return all
+        .find((cache) => cache.has(pathOf(one)))
+        ?.get(pathOf(one))
+        ?.clone();
+    },
   };
-  const ask = async (request: Request) => {
+  const ask = async (request: Request | string) => {
     asked.push(pathOf(request));
     if (!isOnline) throw new TypeError("Failed to fetch");
-    return new Response(`new ${pathOf(request)}`);
+    const status = gone.includes(pathOf(request)) ? 404 : 200;
+    return new Response(`new ${pathOf(request)}`, { status });
   };
   class Relative extends Request {
     constructor(input: string, init?: RequestInit) {
@@ -77,11 +90,16 @@ beforeEach(async () => {
     }
   }
   // oxlint-disable-next-line typescript/no-implied-eval -- our own file, which has to run outside a browser
-  new Function("self", "caches", "fetch", "Request", await Bun.file(FILE).text())(
+  new Function("self", "caches", "fetch", "Request", "navigator", await Bun.file(FILE).text())(
     self,
     storage,
     ask,
     Relative,
+    {
+      get connection() {
+        return connection;
+      },
+    },
   );
   open("qp-app-of-the-last-release").set("/assets/old.js", new Response());
   open("of-somebody-else").set("/", new Response());
@@ -122,6 +140,58 @@ test("keeps the files of the app", async () => {
   isOnline = false;
   expect(await (await get("/assets/app-1.js"))!.text()).toBe("new /assets/app-1.js");
   expect(asked).toEqual(["/assets/app-1.js"]);
+});
+
+test("keeps no answer that is not the file", async () => {
+  gone = ["/assets/app-1.js"];
+  expect((await get("/assets/app-1.js"))!.status).toBe(404);
+  gone = [];
+  // Asked again, and not answered from what is kept.
+  expect((await get("/assets/app-1.js"))!.status).toBe(200);
+});
+
+const FILES = [...new Bun.Glob("assets/*.{js,css}").scanSync(join(FILE, ".."))]
+  .filter((name) => !name.includes("chinese-font"))
+  .map((name) => `/${name}`)
+  .sort();
+
+test("fetches the scripts of its release ahead, so that a release ends no sound (LSN-12)", async () => {
+  expect(hasClaimed).toBe(true);
+  await get(FILES[3]!);
+  await send("message", { data: "something else" });
+  expect(asked).toHaveLength(1);
+  await send("message", { data: "fetch ahead" });
+  expect(FILES.length).toBeGreaterThan(20);
+  // Each once: what is here already is not asked for.
+  expect(asked.toSorted()).toEqual(FILES);
+  await send("message", { data: "fetch ahead" });
+  expect(asked).toHaveLength(FILES.length);
+  gone = FILES;
+  for (const path of FILES) expect((await get(path))!.status).toBe(200);
+});
+
+test("fetches nothing ahead for whoever saves data, and stops where its release is gone", async () => {
+  connection = { saveData: true };
+  await send("message", { data: "fetch ahead" });
+  expect(asked).toEqual([]);
+  connection = { saveData: false };
+  gone = [FILES[2]!];
+  await send("message", { data: "fetch ahead" });
+  expect(asked).toEqual(FILES.slice(0, 3));
+  expect(kept()).not.toContain(FILES[2]!);
+  // Without a connection it says nothing, and goes on the next time.
+  gone = [];
+  isOnline = false;
+  await send("message", { data: "fetch ahead" });
+  isOnline = true;
+  await send("message", { data: "fetch ahead" });
+  for (const path of FILES) expect(kept()).toContain(path);
+});
+
+test("finds a file in the cache of another release, whose worker waits", async () => {
+  open("qp-app-of-the-next-release").set("/assets/next.js", new Response("ahead"));
+  expect(await (await get("/assets/next.js"))!.text()).toBe("ahead");
+  expect(asked).toEqual([]);
 });
 
 test("never touches sound, the API, texts or what is sent (S35)", async () => {

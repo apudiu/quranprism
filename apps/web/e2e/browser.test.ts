@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 
 import { BROWSERS, isReady, visit } from "./browsers";
-import { LANGUAGES, startServer, type Running } from "./run";
+import { HOME, LANGUAGES, startServer, type Running } from "./run";
 
 let web: Running;
 beforeAll(async () => {
@@ -40,6 +40,10 @@ const watchForSkeleton = (page: Page): Promise<void> =>
 const skeletons = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { skeleton: number }).skeleton);
 const SEARCH = 'a[href$="/search"]';
+/** The scripts and styles of a release that the service worker fetches ahead. */
+const SCRIPTS = [
+  ...new Bun.Glob("dist/client/assets/*.{js,css}").scanSync({ cwd: HOME, onlyFiles: true }),
+].filter((name) => !name.includes("chinese-font")).length;
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 describe.each(BROWSERS)("$name", ({ open, is }) => {
@@ -99,6 +103,53 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await page.getByRole("dialog").waitFor();
     await close();
   }, 30_000);
+
+  test("gets a page whose script did not come without loading anew, and then has the focus", async () => {
+    const first = await visit(browser, is);
+    await first.page.goto(`${web.base}/en`);
+    await isReady(first.page);
+    const asked = first.page.waitForRequest(/\/assets\/.*\.js$/);
+    await press(first.page, SEARCH);
+    const file = (await asked).url();
+    await first.close();
+
+    const { page, close } = await visit(browser, is);
+    let isGone = true;
+    await page.route(file, (route) => (isGone ? route.fulfill({ status: 404 }) : route.continue()));
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    await page.evaluate(() => Object.assign(window, { isTheSame: true }));
+    await press(page, SEARCH);
+    const again = page.getByRole("button", { name: "Try again" });
+    await again.waitFor();
+    isGone = false;
+    await again.click();
+    await page.getByRole("heading", { name: "Search", exact: true }).waitFor();
+    expect(await page.evaluate(() => "isTheSame" in window)).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("H1");
+    await close();
+  }, 30_000);
+
+  test("opens every page after a release took its files away, without loading anew (LSN-12)", async () => {
+    const mine = await startServer();
+    const { page, close } = await visit(browser, is, { serviceWorkers: "allow" });
+    await page.goto(`${mine.base}/en`);
+    await isReady(page);
+    await page.evaluate(() => Object.assign(window, { isTheSame: true }));
+    await page.mouse.click(5, 5);
+    const kept = (): Promise<number> =>
+      page.evaluate(async () => {
+        const names = (await caches.keys()).filter((name) => name.startsWith("qp-app-"));
+        const all = await Promise.all(names.map(async (one) => (await caches.open(one)).keys()));
+        return all.flat().filter((one) => /\/assets\/.*\.(js|css)$/.test(one.url)).length;
+      });
+    while ((await kept()) < SCRIPTS) await page.waitForTimeout(100);
+    mine.stop();
+    await press(page, SEARCH);
+    await page.getByRole("heading", { name: "Search", exact: true }).waitFor();
+    expect(await page.evaluate(() => "isTheSame" in window)).toBe(true);
+    await close();
+  }, 40_000);
 
   test("a Chinese page stands in the font of the device, and in 300 kB of ours without one (S56)", async () => {
     const home = await mkdtemp(join(tmpdir(), "qp-fonts-"));

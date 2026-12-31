@@ -58,9 +58,16 @@ export function serviceWorker(file: string): Plugin {
     applyToEnvironment: (environment) => environment.name === "client",
     configResolved: (config) => void (root = config.root),
     async generateBundle(_, bundle) {
-      const release = createHash("sha256").update(Object.keys(bundle).sort().join()).digest("hex");
+      const files = Object.keys(bundle).sort();
+      const release = createHash("sha256").update(files.join()).digest("hex");
       const { code } = await bundled(root, file, {
         __RELEASE__: JSON.stringify(release.slice(0, 12)),
+        // Not the list of our Chinese font, which hardly any device asks for.
+        __FILES__: JSON.stringify(
+          files
+            .filter((name) => /\.(?:js|css)$/.test(name) && !name.includes("chinese-font"))
+            .map((name) => `/${name}`),
+        ),
       });
       this.emitFile({ type: "asset", fileName: "sw.js", source: code });
     },

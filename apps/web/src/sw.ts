@@ -1,7 +1,10 @@
 /// <reference lib="webworker" />
 /**
  * Makes the app installable, and says in our own words that there is no connection (LSN-13). It
- * keeps the files of the app, whose names change with what is in them, and the offline page.
+ * keeps the files of the app, whose names change with what is in them, and the offline page. The
+ * scripts of the pages that nobody has opened yet it fetches ahead, one after the other: a release
+ * takes them from the server, and whoever listens could then open none without loading the page anew,
+ * which ends the sound (LSN-12).
  *
  * Never a page, an answer of the API, a text of a translation or sound: something withdrawn has to
  * be gone (S35), and what a person listened to is nobody's to find on the device. So it lets
@@ -9,10 +12,13 @@
  */
 import { LANGUAGES } from "~/lib/i18n/languages";
 import { inLanguage, languageOf } from "~/lib/paths";
+import { FETCH_AHEAD } from "~/lib/worker-message";
 
 declare const self: ServiceWorkerGlobalScope;
 /** Put in by the build (tools/scripts.ts). */
 declare const __RELEASE__: string;
+/** The scripts and styles of this release, by their addresses. */
+declare const __FILES__: readonly string[];
 
 const MINE = "qp-app-";
 const CACHE = MINE + __RELEASE__;
@@ -35,6 +41,8 @@ async function takeOver(): Promise<void> {
   const old = (await caches.keys()).filter((name) => name.startsWith(MINE) && name !== CACHE);
   await Promise.all(old.map((name) => caches.delete(name)));
   await self.registration.navigationPreload?.enable();
+  // The page that started the first worker gets its files from here too, without being loaded anew.
+  await self.clients.claim();
 }
 
 async function page(event: FetchEvent): Promise<Response> {
@@ -51,16 +59,44 @@ async function page(event: FetchEvent): Promise<Response> {
 }
 
 async function file(event: FetchEvent): Promise<Response> {
-  const cache = await caches.open(CACHE);
-  const kept = await cache.match(event.request);
+  // Wherever it is: a page of the new release can still have the worker of the last one, while the new
+  // worker waits and fetches ahead. The names tell the releases apart.
+  const kept = await caches.match(event.request);
   if (kept) return kept;
+  const cache = await caches.open(CACHE);
   const answer = await fetch(event.request);
   if (answer.status === 200) event.waitUntil(cache.put(event.request, answer.clone()));
   return answer;
 }
 
+let isFetching = false;
+/** What is not here yet of this release. The next page goes on where this one ends. */
+async function fetchAhead(): Promise<void> {
+  const { connection } = navigator as { connection?: { saveData?: boolean } };
+  if (isFetching || connection?.saveData) return;
+  isFetching = true;
+  try {
+    const cache = await caches.open(CACHE);
+    for (const path of __FILES__) {
+      if (await cache.match(path)) continue;
+      // One at a time, and after whatever a page or the sound asks for.
+      const answer = await fetch(path, { priority: "low" });
+      // This release is gone from the server, and the rest of it too.
+      if (answer.status !== 200) return;
+      await cache.put(path, answer);
+    }
+  } catch {
+    // No connection.
+  } finally {
+    isFetching = false;
+  }
+}
+
 self.addEventListener("install", (event) => event.waitUntil(prepare()));
 self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
+self.addEventListener("message", (event) => {
+  if (event.data === FETCH_AHEAD) event.waitUntil(fetchAhead());
+});
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
