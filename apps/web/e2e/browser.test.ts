@@ -1,0 +1,150 @@
+// The built app in real browsers: what jsdom does not have, such as a place on the page.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import type { Browser, Page } from "playwright-core";
+
+import { BROWSERS, isReady, visit } from "./browsers";
+import { LANGUAGES, startServer, type Running } from "./run";
+
+let web: Running;
+beforeAll(async () => {
+  web = await startServer();
+}, 30_000);
+afterAll(() => web?.stop());
+
+const at = (page: Page): Promise<number> => page.evaluate(() => Math.round(scrollY));
+const goTo = async (page: Page, y: number): Promise<void> => {
+  await page.evaluate((to) => scrollTo(0, to), y);
+  await page.waitForFunction((to) => Math.abs(scrollY - to) < 2, y);
+  // The event comes with the next frame.
+  await page.waitForTimeout(100);
+};
+/** Presses without moving the page to it, which a finger does not need. */
+const press = (page: Page, link: string): Promise<void> =>
+  page
+    .locator(link)
+    .first()
+    .evaluate((one: HTMLElement) => one.click());
+/** Notes from now on whether something stood in the place of the page. */
+const watchForSkeleton = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const seen = window as unknown as { skeleton: number };
+    seen.skeleton = 0;
+    new MutationObserver(() => {
+      if (document.querySelector("#main[aria-busy], [aria-busy=true]")) seen.skeleton++;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+const skeletons = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as { skeleton: number }).skeleton);
+const SEARCH = 'a[href$="/search"]';
+const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+describe.each(BROWSERS)("$name", ({ open, is }) => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await open();
+  }, 30_000);
+  afterAll(() => browser?.close());
+
+  test("takes over every page as the server wrote it", async () => {
+    const { page, complaints, close } = await visit(browser, is);
+    for (const language of LANGUAGES) {
+      for (const path of ["", "/search?q=2", "/nothing"]) {
+        await page.goto(`${web.base}/${language}${path}`);
+        const before = await page.locator("body").innerText();
+        await isReady(page);
+        expect(await page.locator("body").innerText()).toBe(before);
+        expect(complaints, `${language}${path}`).toEqual(path === "/nothing" ? [NOT_FOUND] : []);
+        complaints.length = 0;
+      }
+    }
+    await close();
+  }, 60_000);
+
+  test("Back leads to where somebody was, without a step between", async () => {
+    const { page, close } = await visit(browser, is);
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    await goTo(page, 2500);
+    await watchForSkeleton(page);
+    for (let time = 0; time < 3; time++) {
+      await press(page, SEARCH);
+      await page.waitForURL("**/en/search");
+      await page.waitForTimeout(150);
+      expect(await at(page)).toBe(0);
+      await page.goBack();
+      await page.waitForURL("**/en");
+      await page.waitForTimeout(300);
+      expect(await at(page)).toBe(2500);
+    }
+    expect(await skeletons(page)).toBe(0);
+    await close();
+  }, 30_000);
+
+  test("the same page in another language stays where it is, however long that takes", async () => {
+    const { page, close } = await visit(browser, is);
+    for (const ms of [0, 400]) {
+      await page.goto(`${web.base}/en`);
+      await isReady(page);
+      await page.route(/messages\.|\/stand-in\//, async (route) => {
+        await later(ms);
+        await route.continue();
+      });
+      await goTo(page, 2000);
+      await watchForSkeleton(page);
+      for (const language of ["fr", "fa"]) {
+        await press(page, `footer a[hreflang="${language}"]`);
+        await page.waitForURL(`**/${language}`);
+        await page.waitForTimeout(200);
+        // The browser keeps in view what was in view, and the words are not all as long.
+        expect(Math.abs((await at(page)) - 2000)).toBeLessThan(300);
+      }
+      expect(await skeletons(page)).toBe(0);
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await close();
+  }, 30_000);
+
+  test("says soon that a page is on its way, and Back finds the place on a slow line too", async () => {
+    const { page, close } = await visit(browser, is);
+    await page.clock.install();
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    await page.route(/\/assets\/search-|\/stand-in\//, async (route) => {
+      await later(700);
+      await route.continue();
+    });
+    await goTo(page, 2500);
+    await press(page, SEARCH);
+    await page.locator("[aria-busy=true]").waitFor();
+    expect(page.url()).toEndWith("/en/search");
+    await page.locator("h1").waitFor();
+    await page.goBack();
+    await page.waitForTimeout(200);
+    expect(await at(page)).toBe(2500);
+    // From a page without the Surahs, and so late that they have to be fetched again.
+    await page.evaluate(() => {
+      document.querySelector("footer p")!.innerHTML = '<a id="there" href="/en/nothing">there</a>';
+    });
+    await press(page, "#there");
+    await page.waitForURL("**/nothing");
+    await page.clock.fastForward("30:00");
+    await page.goBack();
+    await page.locator("[aria-busy=true]").waitFor();
+    await page.locator("h1").waitFor();
+    await page.waitForTimeout(200);
+    expect(await at(page)).toBe(2500);
+    // A new page begins at its top, also when it is late.
+    await press(page, "#there");
+    await page.waitForURL("**/nothing");
+    await page.clock.fastForward("30:00");
+    await press(page, "header a");
+    await page.locator("[aria-busy=true]").waitFor();
+    await page.locator("h1").waitFor();
+    await page.waitForTimeout(200);
+    expect(await at(page)).toBe(0);
+    await close();
+  }, 30_000);
+});
+
+const NOT_FOUND = "Failed to load resource: the server responded with a status of 404 (Not Found)";

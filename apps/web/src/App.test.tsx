@@ -100,7 +100,9 @@ it("shows the same page in another language, without another step in the history
   choose("Français");
   await title("Rechercher");
   await shows("La Vache");
-  expect(location.pathname + location.search + location.hash).toBe("/fr/search?q=baqarah#top");
+  await until(() =>
+    expect(location.pathname + location.search + location.hash).toBe("/fr/search?q=baqarah#top"),
+  );
   expect(history.length).toBe(steps);
   expect(localStorage.getItem("qp.web.language")).toBe("fr");
   expect(find("Français", footer())!.getAttribute("aria-current")).toBe("true");
