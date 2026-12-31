@@ -604,7 +604,7 @@ func TestTheDailyJobThatCannotCheck(t *testing.T) {
 	var log logged
 	a.Process(queue.Worker, log.option())
 	eventually(t, "the job has failed", func() bool {
-		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'content_check' AND state = 'retryable' OR attempt > 1`) == 1
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'content_check' AND (state = 'retryable' OR attempt > 1)`) == 1
 	})
 	closed(t, a)
 	if system(a, "content.check_fail") != 1 || !log.has("ERROR", "job failed") || !log.has("ERROR", "could not be checked") {
