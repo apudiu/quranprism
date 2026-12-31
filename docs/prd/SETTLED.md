@@ -59,3 +59,4 @@ rule), high (data or addresses).
 | S48 | Which schools leave out which sajdah | 22:77: Hanafi and Maliki. 38:24: Shafi'i. 53:62, 84:21 and 96:19: Maliki. Said as a fact, with "others may differ", and not confirmed by a scholar yet | From the page cited in the research notes; it says nothing of the Hanbali school. "Obligatory" and "recommended" in Tanzil's file are left out, because that is a ruling (`CMP-12`) | low |
 | S49 | Meanings of the Surah names | Drafted in five languages, each marked "not reviewed" | S4; speakers have to look at `surah-names.json` | low |
 | S50 | What happens when the Arabic text fails its check | The Quran text is closed with a message; signing in and everything else goes on | A wrong letter is worse than no text (`CON` rules) | low |
+| S51 | Changing an address that was never confirmed | Only the new address gets a link | The old one may be mistyped and proves nothing. A confirmed old address still has to agree (`ACC-10`) | low |
