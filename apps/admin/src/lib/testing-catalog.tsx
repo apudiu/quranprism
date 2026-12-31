@@ -198,7 +198,7 @@ export function serve(api: FakeAPI, world: World): void {
       return wanted === null || wanted === value;
     };
   };
-  const page = <T>(req: Request, all: T[]): Response => {
+  const page = (req: Request, all: unknown[]): Response => {
     const query = new URL(req.url).searchParams;
     const offset = Number(query.get("offset") ?? 0);
     const limit = Number(query.get("limit") ?? 50);
