@@ -1,9 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { Show, onSettled } from "solid-js";
 
 import { onDemand } from "./on-demand";
 
 const load = () => import("./live/toaster");
+/** Puts the place of the messages on the page: one can come before anybody has touched it. */
+let show: (() => void) | undefined;
 
 /**
  * Says that something is done: "Playlist shared". Never an error: those stay
@@ -11,6 +13,7 @@ const load = () => import("./live/toaster");
  * done either.
  */
 export function showToast(text: string): void {
+  show?.();
   load().then(
     (part) => part.addToast(text),
     () => undefined,
@@ -32,6 +35,7 @@ export function clearToasts(): Promise<void> {
 export function showWait(text: string): () => void {
   let isOver = false;
   let close: (() => void) | undefined;
+  show?.();
   load().then(
     (part) => {
       if (!isOver) close = part.addWait(text);
@@ -46,7 +50,13 @@ export function showWait(text: string): () => void {
 
 /** Where the messages appear. Once, around the whole app. */
 export function Toaster(): JSX.Element {
-  const [live] = onDemand(load);
+  const [live, , bring] = onDemand(load);
+  onSettled(() => {
+    show = bring;
+    return () => {
+      if (show === bring) show = undefined;
+    };
+  });
   return (
     <Show when={live()} keyed>
       {({ ToastRegion }) => <ToastRegion />}

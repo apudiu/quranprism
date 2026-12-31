@@ -1,4 +1,5 @@
 import { listGroups, type GroupView } from "@qp/api-client";
+import { useApiInfiniteQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { DataTable, type Column } from "@qp/ui/data";
 import { EmptyState } from "@qp/ui/feedback";
@@ -11,7 +12,6 @@ import { Show, createSignal } from "solid-js";
 import { Lists } from "~/components/Lists";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
-import { useApiInfiniteQuery } from "~/lib/api-query";
 import { t } from "~/lib/i18n";
 import { LARGEST_PAGE } from "~/lib/pages";
 

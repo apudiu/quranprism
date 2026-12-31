@@ -9,6 +9,7 @@ COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/admin/package.json ./apps/admin/
 COPY packages/api-client/package.json ./packages/api-client/
+COPY packages/app/package.json ./packages/app/
 COPY packages/start/package.json ./packages/start/
 COPY packages/ui/package.json ./packages/ui/
 RUN bun install --frozen-lockfile
@@ -33,4 +34,4 @@ COPY --from=build /app/apps/${APP}/dist ./dist
 
 USER bun
 EXPOSE 3000
-CMD ["bun", "--bun", "dist/server/node.js"]
+CMD ["bun", "--bun", "dist/server/start.js"]

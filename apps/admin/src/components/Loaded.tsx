@@ -1,9 +1,9 @@
 import { ApiError } from "@qp/api-client";
+import type { ApiQuery } from "@qp/app/api-query";
 import { ErrorState, NotFound, SkeletonLines } from "@qp/ui/feedback";
 import type { JSX } from "@solidjs/web";
 import { Show, type Accessor } from "solid-js";
 
-import type { ApiQuery } from "~/lib/api-query";
 import { t } from "~/lib/i18n";
 
 /** A page about a record shows nothing of one that is gone, also not what it knew before. */

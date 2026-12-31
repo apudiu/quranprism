@@ -5,6 +5,7 @@ import {
   type GroupView,
   type UserView,
 } from "@qp/api-client";
+import { useApiInfiniteQuery, useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { DataTable, type Column } from "@qp/ui/data";
 import { EmptyState } from "@qp/ui/feedback";
@@ -18,7 +19,6 @@ import { Show, createSignal, onCleanup, untrack } from "solid-js";
 import { Lists } from "~/components/Lists";
 import { useMay, useMe } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiInfiniteQuery, useApiQuery } from "~/lib/api-query";
 
 import { words } from "./messages.en";
 

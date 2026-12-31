@@ -1,2 +1,35 @@
 @import "tailwindcss";
 @import "@qp/ui/kit.css";
+
+/*
+ * What stands at the bottom of the phone keeps above the bar of the frame while
+ * there is one (above-tab-bar in the kit). On the root, for what the kit puts
+ * outside the frame.
+ */
+:root {
+  --tab-bar-height: env(safe-area-inset-bottom, 0px);
+}
+
+:root:has([data-tab-bar]) {
+  @media (width < 48rem) {
+    --tab-bar-height: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/*
+ * Chinese in the font of the device (S56), and in ours where that has none (lib/chinese.ts). Latin
+ * letters and digits stay in our own.
+ */
+[lang|="zh"] {
+  font-family:
+    "Anek", "Anek Fallback", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Noto Sans SC Variable", system-ui, sans-serif;
+}
+
+/*
+ * The names of the other languages are on every page, and no font is loaded for one word: these
+ * two stand in the one of the device.
+ */
+a:is([hreflang="bn"], [hreflang="fa"]):not([aria-current]) {
+  font-family: system-ui, sans-serif;
+}

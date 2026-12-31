@@ -9,7 +9,7 @@ import * as overlay from "@qp/ui/overlay";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { demoPart } from "~/lib/paths";
-import { FakeAPI, fakeBrowser, until } from "~/lib/testing";
+import { fakeBrowser, until } from "~/lib/testing";
 import { at, closeApp, dialogShows, main, openApp, press, shows, text } from "~/lib/testing-app";
 
 import { KINDS } from "./DesignPage";
@@ -61,7 +61,6 @@ describe("the pages with every shared part", () => {
 describe("a page of them", () => {
   beforeEach(() => {
     fakeBrowser();
-    new FakeAPI();
   });
   afterEach(closeApp);
 

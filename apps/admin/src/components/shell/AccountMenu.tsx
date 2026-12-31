@@ -1,3 +1,4 @@
+import { useMenu } from "@qp/app/menu";
 import { Skeleton } from "@qp/ui/feedback";
 import { ThemeSwitch } from "@qp/ui/foundation";
 import { ChevronDown, CircleUser, ExternalLink, LogOut } from "@qp/ui/icons";
@@ -10,7 +11,6 @@ import { NavLink } from "~/components/shell/NavLinks";
 import { useSignOut } from "~/components/shell/sign-out";
 import { useMe } from "~/lib/account";
 import { t } from "~/lib/i18n";
-import { useMenu } from "~/lib/menu";
 import { webApp } from "~/lib/paths";
 
 /**
