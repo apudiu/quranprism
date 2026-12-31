@@ -102,9 +102,14 @@ export class FakeOutput implements AudioOutput {
 
   /** The system stops the sound, as with a call. */
   interrupt(): void {
-    if (!this.#held) return;
     this.#playing = false;
-    this.#report({ type: "interrupted", n: this.#held.n });
+    this.#report({ type: "interrupted", n: this.#held?.n ?? null });
+  }
+
+  /** The file does not come fast enough. The next time that goes by ends it. */
+  wait(): void {
+    if (this.#playing && this.#held?.kind === "file")
+      this.#report({ type: "waiting", n: this.#held.n });
   }
 
   /** Lets time go by. A report comes each quarter of a second and at the end of a file. */

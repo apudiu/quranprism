@@ -88,7 +88,8 @@ function sentence(text: string): string {
   return /[.!?]$/.test(start) ? start : `${start}.`;
 }
 
-function wait(seconds: number | undefined): string {
+/** "Try again in 14 minutes." */
+export function wait(seconds: number | undefined): string {
   if (!seconds) return t("errors.waitAMoment");
   return seconds < 90
     ? t.plural("errors.waitSeconds", seconds)

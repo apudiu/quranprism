@@ -6,6 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal } from "solid-js";
 
 import { AccountMenu } from "~/components/shell/AccountMenu";
+import { ConfirmNotice } from "~/components/shell/ConfirmNotice";
 import { LanguageLinks } from "~/components/shell/LanguageLinks";
 import { EndedNotice } from "~/components/shell/EndedNotice";
 import { PageBoundary } from "~/components/shell/PageBoundary";
@@ -95,6 +96,7 @@ export function Frame(props: { children: JSX.Element }): JSX.Element {
 
       <div class={[COLUMN, "grow pt-6 md:pt-8"]}>
         <EndedNotice />
+        <ConfirmNotice />
         <PageBoundary>{props.children}</PageBoundary>
       </div>
 

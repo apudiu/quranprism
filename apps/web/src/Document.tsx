@@ -22,6 +22,8 @@ export default function Document(props: ParentProps) {
   // Read here and not in its place: the browser leaves out what is in noscript, and then counts one
   // part of the page fewer than the server did, and finds none of them.
   const noScript = untrack(() => t("shell.noScript"));
+  // Only the server writes it. In the app it would be a kilobyte for nothing: it has run by then.
+  const start = import.meta.env.SSR ? startScript : undefined;
   return (
     <html lang={locale()} dir={direction()}>
       <head>
@@ -32,7 +34,7 @@ export default function Document(props: ParentProps) {
         {/* The cover, which the bar at the top stands on by day and by night. */}
         <meta name="theme-color" content="#12382a" />
         {/* oxlint-disable-next-line solid/no-innerhtml -- our own script, put in by the build */}
-        <script nonce={nonce} innerHTML={startScript} />
+        <script nonce={nonce} innerHTML={start} />
         <For each={[FONT[locale()]].filter((href) => href !== undefined)}>
           {(href) => (
             <link rel="preload" as="font" type="font/woff2" href={href} crossorigin="anonymous" />

@@ -80,7 +80,7 @@ test("keeps languages apart that are asked for at once", async () => {
 test("gives everybody the same page, whoever they are", async () => {
   // The numbers of one render may differ from the next; what is said and loaded may not.
   const same = (html: string) => html.replace(/\b_hk="?\w+"?/g, "");
-  for (const path of ["/en", "/", "/search?q=2", "/en/nothing", "/en/offline"]) {
+  for (const path of ["/en", "/", "/search?q=2", "/en/search", "/en/offline"]) {
     // The first page after a start also loads the code of the page, and is written differently.
     await ask(path);
     const plain = await ask(path);
@@ -218,6 +218,89 @@ test("tells a search engine of all languages, and of no page that is not for it"
     const other = await textOf(path);
     expect(other).toMatch(/<meta name="robots" content="noindex"/);
     expect(other).not.toContain("canonical");
+  }
+});
+
+const MAIL_LINKS = ["/verify-email", "/reset-password", "/confirm-email-change"];
+const ACCOUNT = [...MAIL_LINKS, "/sign-in", "/sign-up", "/forgot-password", "/settings"];
+
+test("keeps a page of an account with nobody on the way, and out of every search", async () => {
+  for (const path of ACCOUNT) {
+    for (const address of [path, `/en${path}`, `/fa${path}?token=SECRET`, `/en${path}/`]) {
+      const answer = await ask(address);
+      expect(answer.headers.get("Cache-Control"), address).toBe("private, no-store");
+      expect(answer.headers.get("CDN-Cache-Control"), address).toBeNull();
+      expect(answer.headers.get("Referrer-Policy"), address).toBe("no-referrer");
+      const html = await answer.text();
+      if (answer.status === 308) continue;
+      expect(answer.status, address).toBe(200);
+      expect(html, address).toMatch(/<meta name="robots" content="noindex"/);
+      expect(html, address).not.toMatch(/canonical|hreflang="x-default"/);
+    }
+  }
+});
+
+test("knows a page of an account however it is written", async () => {
+  for (const path of ACCOUNT) {
+    for (const one of [
+      `/en${path.toUpperCase()}`,
+      `/EN${path}`,
+      path.replace(/^\/./, (first) => first.toUpperCase()),
+      `/en/%${path.charCodeAt(1).toString(16)}${path.slice(2)}`,
+      `/en/${path}/`,
+    ]) {
+      const answer = await ask(one);
+      // A link of a mail without a language is led on by its own page at once.
+      if (answer.status !== 200 || !MAIL_LINKS.includes(path)) {
+        expect(answer.status, one).toBe(308);
+        expect(answer.headers.get("Location"), one).toMatch(new RegExp(`^(/en)?${path}$`));
+      }
+      expect(answer.headers.get("Cache-Control"), one).toBe("private, no-store");
+      expect(answer.headers.get("CDN-Cache-Control"), one).toBeNull();
+    }
+  }
+});
+
+test("lets nobody keep a page that is not known to be public", async () => {
+  for (const path of [
+    "/en/nothing",
+    "/nothing",
+    "/en/settings/x",
+    "/en/settings%20x",
+    "/nothing/",
+  ]) {
+    const answer = await ask(path);
+    expect(answer.headers.get("Cache-Control"), path).toBe("private, no-store");
+    expect(answer.headers.get("CDN-Cache-Control"), path).toBeNull();
+  }
+});
+
+test("never writes the token of a link into a page, and loads nothing before it is gone", async () => {
+  for (const path of MAIL_LINKS) {
+    for (const address of [
+      `${path}?token=SECRET`,
+      `/fr${path}?token=SECRET`,
+      `/fr${path}?a=SECRET`,
+      // As others write it, and as mail programs do.
+      `/fr${path.toUpperCase()}?token=SECRET`,
+      `/fr${path}/?token=SECRET`,
+      `${path}%3Ftoken=SECRET`,
+      `/fr${path}%253Ftoken%253DSECRET`,
+      `/fr${path};token=SECRET`,
+      `${path}&token=SECRET`,
+    ]) {
+      const answer = await ask(address);
+      expect(answer.status, address).toBe(200);
+      expect(answer.headers.get("Cache-Control"), address).toBe("private, no-store");
+      const html = await answer.text();
+      expect(html, address).not.toContain("SECRET");
+      // The app is not there yet, and no file that could be told the address.
+      expect(html, address).not.toContain("/assets/");
+      for (const language of LANGUAGES) expect(html).toContain(`href="/${language}${path}"`);
+      expect(html).toContain("<noscript>");
+    }
+    // Without a token it is a page like the others.
+    expect(await textOf(`/fr${path}`)).toContain("/assets/");
   }
 });
 

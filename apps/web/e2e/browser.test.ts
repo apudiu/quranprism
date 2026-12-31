@@ -224,6 +224,10 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
       });
       await page.goto(`${web.base}/zh-Hans`);
       await isReady(page);
+      // A font is asked for after the page is drawn, and nobody says when the last one was.
+      for (let tries = 0; !has && asked.length < 3 && tries < 100; tries++) {
+        await page.waitForTimeout(100);
+      }
       await page.waitForTimeout(500);
       await Promise.all(asked);
       if (has) expect(asked).toHaveLength(0);

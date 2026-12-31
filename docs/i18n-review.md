@@ -9,9 +9,13 @@ The files are `messages.<language>.ts` in the folder of the line, under `apps/we
 | Folder | What it is | fr | zh-Hans | fa | bn |
 |---|---|---|---|---|---|
 | `lib/i18n` | The frame, the menus, errors, forms, "not found" | draft | draft | draft | draft |
-| `server` | The page without a connection, the name of the app in a store | draft | draft | draft | draft |
+| `server` | The page without a connection, a link of an email without a script, the name of the app in a store | draft | draft | draft | draft |
 | `modules/listening/home` | The first page | draft | draft | draft | draft |
 | `modules/listening/search` | The search | draft | draft | draft | draft |
+| `components/account` | What the pages of an account share: fields, passwords, sending an email again, a change of address | draft | draft | draft | draft |
+| `modules/account/entry` | Signing up with its consent, signing in, a forgotten password | draft | draft | draft | draft |
+| `modules/account/links` | The pages behind the links in emails | draft | draft | draft | draft |
+| `modules/account/settings` | The settings | draft | draft | draft | draft |
 | `server/stand-in/surahs.json` | The meanings of the names of the Surahs (`S49`), until the catalog has them | draft | draft | draft | draft |
 
 Emails, and the page behind "stop these emails". They are in Go, under `apps/api/internal/`.

@@ -48,7 +48,7 @@ const SHAPES = {
  */
 function focusInside(box: HTMLElement | undefined): void {
   const fields = box?.querySelectorAll<HTMLElement>(
-    "[autofocus], [role=gridcell][tabindex='0'], input:not([type=hidden], :disabled), select:not(:disabled), textarea:not(:disabled)",
+    "[autofocus], [role=gridcell][tabindex='0'], input:not([type=hidden], [hidden], :disabled), select:not(:disabled), textarea:not(:disabled)",
   );
   // A form that is held takes no focus, and it would stay on the page behind.
   const field = [...(fields ?? [])].find((el) => !el.closest("[inert]"));

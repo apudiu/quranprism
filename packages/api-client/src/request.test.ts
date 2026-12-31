@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ApiError, NO_ANSWER, UNREADABLE } from "./error";
-import { configure, request, restoreSession, setAccessToken } from "./request";
+import { configure, request, restoreSession, setAccessToken, takeAccessToken } from "./request";
 
 type Answer = [status: number, body?: unknown, headers?: Record<string, string>];
 interface Call {
@@ -46,7 +46,12 @@ beforeEach(() => {
   calls = [];
   signedOut = 0;
   setAccessToken(undefined);
-  configure({ baseUrl: "", fetch: undefined, onSignedOut: () => void signedOut++ });
+  configure({
+    baseUrl: "",
+    fetch: undefined,
+    onSignedOut: () => void signedOut++,
+    share: (ask) => ask(),
+  });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -400,4 +405,32 @@ test("after a new sign-in nobody waits for the refresh of the session before", a
   setAccessToken(undefined);
   expect(await mine).toBe(false);
   expect(signedOut).toBe(0);
+});
+
+test("takes the new token of another tab, and only that of the same person", async () => {
+  api({ "/v1/me": [[200, 1]] });
+  const usedNow = async () => {
+    await request("/v1/me");
+    return calls.at(-1)!.authorization;
+  };
+  // Nobody is signed in here: another tab does not change that.
+  takeAccessToken(tokenOf("ann"));
+  expect(await usedNow()).toBeNull();
+  setAccessToken(tokenOf("ann"));
+  takeAccessToken(tokenOf("ann", 2));
+  expect(await usedNow()).toBe(`Bearer ${tokenOf("ann", 2)}`);
+  takeAccessToken(tokenOf("bob"));
+  expect(await usedNow()).toBe(`Bearer ${tokenOf("ann", 2)}`);
+});
+
+test("asks for nothing when another tab has got the token, and looks whose it is", async () => {
+  api({ "/v1/me": [[401], [200, 1], [401]] });
+  let from = tokenOf("ann", 2);
+  configure({ share: () => Promise.resolve(from) });
+  setAccessToken(tokenOf("ann"));
+  expect(await request("/v1/me")).toBe(1);
+  expect(asked("/v1/auth/refresh")).toBe(0);
+  from = tokenOf("bob");
+  await expect(request("/v1/me")).rejects.toMatchObject({ status: 401 });
+  expect(signedOut).toBe(1);
 });

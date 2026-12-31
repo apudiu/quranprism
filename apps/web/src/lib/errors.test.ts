@@ -1,8 +1,12 @@
 import { ApiError, NO_ANSWER, UNREADABLE } from "@qp/api-client";
 import { NotSentError, UnclearSaveError, isUnclear } from "@qp/app/save-errors";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
 import { canRetry, errorText } from "~/lib/errors";
+import { loadTexts } from "~/lib/i18n";
+
+// In the app the way to a page waits for them.
+beforeAll(() => loadTexts());
 
 const err = (status: number, problem = {}, retryAfter?: string) =>
   new ApiError(status, problem, retryAfter);
