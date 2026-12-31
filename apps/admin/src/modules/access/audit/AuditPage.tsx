@@ -93,8 +93,9 @@ export default function AuditPage() {
     const found = log.data?.find(
       (entry) => entry[isActor ? "actor_user_id" : "subject_id"] === value,
     );
+    // The API answers "" for a name that it does not know.
     return (
-      (isActor ? found?.actor_name : (found?.subject_name ?? nameOf(value)?.name)) ??
+      (isActor ? found?.actor_name : found?.subject_name || nameOf(value)?.name) ||
       w(id === "group" ? "oneGroup" : isActor || id === "user" ? "oneUser" : "oneThing")
     );
   };

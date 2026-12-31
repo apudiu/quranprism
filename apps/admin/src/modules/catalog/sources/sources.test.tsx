@@ -163,7 +163,7 @@ describe("one Source", () => {
     expect(text()).toContain("Everything of this Source, until 31 Mar 2027");
     expect(text()).toContain("Only while our text is the newest one");
     expect(text()).toContain("Days are those of UTC.");
-    expect(main().textContent!.match(/Not allowed/g)).toHaveLength(4);
+    expect(main().textContent.match(/Not allowed/g)).toHaveLength(4);
   });
 
   it.each([
@@ -542,7 +542,7 @@ describe("a new permission", () => {
     await fillAll();
     await press("Check it");
     await dialogShows("Is this what the document says?");
-    const summary = dialog()!.textContent!;
+    const summary = dialog()!.textContent;
     for (const part of [
       "contract.pdf",
       "Show the text",
@@ -714,7 +714,7 @@ describe("deleting for good (SRC-19)", () => {
     await press("Delete for good");
     await dialogShows("This cannot be undone or stopped");
     const go = () => find("Delete for good", dialog()!) as HTMLButtonElement;
-    const label = [...dialog()!.querySelectorAll("label")][0]!.textContent!.trim();
+    const label = [...dialog()!.querySelectorAll("label")][0]!.textContent.trim();
     go().click();
     await settle();
     expect(sent).toEqual([]);
@@ -759,7 +759,7 @@ describe("deleting for good (SRC-19)", () => {
     takes(PURGE, () => noor());
     await press("Start it again");
     await dialogShows("Start the deletion of Noor House again?");
-    const label = [...dialog()!.querySelectorAll("label")][0]!.textContent!.trim();
+    const label = [...dialog()!.querySelectorAll("label")][0]!.textContent.trim();
     await fill(label, "noor-house");
     await press("Start it again");
     await noDialog();
