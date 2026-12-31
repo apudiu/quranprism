@@ -146,7 +146,9 @@ func TestBookmarkCategories(t *testing.T) {
 	}
 
 	// Somebody else may use the same name.
-	category(a.SignUp("yusuf@b.test", password), "Patience")
+	yusuf := a.SignUp("yusuf@b.test", password)
+	category(yusuf, "Patience")
+	yusuf.Send(200, "PATCH", path+"/"+category(yusuf, "Hope"), fields{"name": accent})
 
 	// BM-11: the links go, the bookmarks stay.
 	marked := mark(b, 1, 1, fields{"note_md": "n", "category_ids": []string{id}})
@@ -202,6 +204,12 @@ func TestFindingBookmarks(t *testing.T) {
 		t.Errorf("%d Ayahs in a Surah without bookmarks", n)
 	}
 	b.Refused(422, "validation_failed", "GET", "/v1/me/bookmarks/ayahs", nil)
+	// An id that nothing has finds nothing, also the one of zeros.
+	for _, unknown := range []string{uuid.NewString(), uuid.Nil.String()} {
+		if found := b.Send(200, "GET", "/v1/me/bookmarks?category="+unknown, nil)["items"].([]any); len(found) != 0 {
+			t.Errorf("category %s: %v", unknown, found)
+		}
+	}
 }
 
 // Every bookmark comes once, also when many were made in the same moment, and while others

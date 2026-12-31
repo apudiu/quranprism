@@ -24,8 +24,7 @@ func everythingPersonal(a *apptest.App) *personal.All {
 }
 
 // Whoever adds a table about people and forgets export and deletion is told here. Besides the
-// foreign keys to users it looks at what has none: columns named like an id of a user, and
-// those that hold addresses.
+// foreign keys to users it looks at what has none.
 func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 	a := apptest.Start(t)
 	claimed := map[string]personal.Fate{}
@@ -57,14 +56,57 @@ func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 		}
 	}
 
-	// What no key can tell: an address, or a list of ids.
-	for _, c := range a.Rows(`SELECT table_name::TEXT, column_name::TEXT FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name NOT LIKE 'river%'
-		  AND (column_name ~ '(^|_)user_id$' OR udt_name IN ('citext', '_uuid'))`) {
-		if _, ok := claimed[c[0]+"."+c[1]]; !ok {
-			t.Errorf("%s.%s looks like personal data, and no module claims it", c[0], c[1])
+	// What no key can tell: ids that refer to nothing the database knows, columns that sound like
+	// a person, and whatever may stand in JSON. Each is claimed, or somebody has said why not.
+	seen := map[string]bool{}
+	for _, c := range a.Rows(`SELECT c.table_name || '.' || c.column_name FROM information_schema.columns c
+		JOIN information_schema.tables t USING (table_schema, table_name)
+		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.table_name NOT LIKE 'river%'
+		  AND NOT (c.column_name = 'id' AND c.table_name <> 'users')
+		  AND (c.udt_name IN ('citext', 'json', 'jsonb')
+		    OR c.udt_name IN ('uuid', '_uuid') AND NOT EXISTS (
+		        SELECT 1 FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey)
+		        WHERE k.contype = 'f' AND k.conrelid = c.table_name::REGCLASS AND a.attname = c.column_name)
+		    OR c.column_name ~ '(owner|author|creator|email|name|address|phone|contact|user|person|people|actor|_by$)')`) {
+		seen[c[0]] = true
+		_, isClaimed := claimed[c[0]]
+		reason := nobody[c[0]]
+		switch {
+		case !isClaimed && reason == "":
+			t.Errorf("%s may be about people: a module claims it (internal/personal), or it goes into the list below with the reason why it is not", c[0])
+		case isClaimed && reason != "":
+			t.Errorf("%s is claimed, and in the list of what is about nobody", c[0])
 		}
 	}
+	for c := range nobody {
+		if !seen[c] {
+			t.Errorf("%s is in the list of what is about nobody, and is not there any more", c)
+		}
+	}
+}
+
+// nobody are the columns that look as if they were about people and are not.
+var nobody = map[string]string{
+	"audit_log.actor_kind":             "a person, the command line or the system",
+	"notifications.actor_count":        "a number",
+	"arabic_sources.name":              "of a text",
+	"country_blocks.reciter_id":        "a published voice, until the table with its key is there",
+	"permission_scope.reciter_id":      "a published voice, until the table with its key is there",
+	"permission_records.document_name": "a file that a publisher sent",
+	"languages.name_english":           "of a language",
+	"languages.name_native":            "of a language",
+	"groups.name":                      "of a group of staff, chosen by staff",
+	"permissions.name":                 "of a permission",
+	"sajdah_notes.not_counted_by":      "schools of law",
+	"sources.name":                     "of a publisher",
+	"surahs.name":                      "of a Surah",
+	"surahs.name_arabic":               "of a Surah",
+	"translators.name":                 "of a published work, as its Source prints it",
+	"bookmark_categories.name":         "what somebody chose; the row is theirs and goes with bookmark_categories.user_id",
+	"refresh_sessions.family_id":       "ties the sessions of one sign-in together; goes with refresh_sessions.user_id",
+	"refresh_sessions.user_agent":      "the browser; goes with refresh_sessions.user_id",
+	"notification_preferences.email":   "yes or no; goes with notification_preferences.user_id",
+	"users.email_verified_at":          "a time; goes with users.id",
 }
 
 // tables are all of ours.
@@ -108,6 +150,14 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 		SELECT CASE WHEN mine THEN $1 ELSE f.id END, 'playlist_shared_to_you', 'playlist', gen_random_uuid(),
 		       CASE WHEN mine THEN f.id ELSE $1 END, ARRAY[CASE WHEN mine THEN f.id ELSE $1 END]
 		FROM users f, unnest(ARRAY[TRUE, FALSE]) mine WHERE f.email = 'friend-of-' || $2::TEXT`, id, name)
+	a.Exec(`INSERT INTO audit_log (actor_kind, action, subject_type, subject_id, changes)
+		VALUES ('cli', 'group_membership.add', 'user', $1::UUID, jsonb_build_object('group_id', gen_random_uuid(), 'name', $2::TEXT, 'of', $1::UUID))`, id, name)
+	a.Exec(`WITH s AS (INSERT INTO sources (slug, name, kind, url, state, reason, decided_by, decided_at)
+		    VALUES ('of-' || $2::TEXT, 'Press', 'publisher', 'https://x.test', 'refused', 'no', $1, NOW()) RETURNING id),
+		b AS (INSERT INTO country_blocks (source_id, country, reason, created_by) SELECT id, 'FR', 'a law', $1 FROM s)
+		INSERT INTO permission_records (source_id, uses, whole_source, worldwide, countries, valid_from, credit, update_duties, only_while_text_is_latest,
+			document_key, document_name, document_type, document_bytes, document_sha256, created_by, withdrawn_at, withdrawn_reason, withdrawn_by)
+		SELECT id, '{text_display}', TRUE, TRUE, '{}', CURRENT_DATE, 'Press', '', FALSE, 'k', 'letter.pdf', 'application/pdf', 1, repeat('0', 64), $1, NOW(), 'over', $1 FROM s`, id, name)
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at) VALUES ($1, 'playlist_shared_to_you', 1, NOW())`, id)
 	a.Exec(`INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ('hash of ' || $2::TEXT, $1, 'playlist_shared_to_you')`, id, name)
 	return b, id
@@ -151,6 +201,22 @@ func TestErasingAPerson(t *testing.T) {
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log`); n != log {
 		t.Errorf("the audit log had %d rows and has %d", log, n)
 	}
+	// S76: what was done stays, and not to whom. The log of Yusuf is as it was.
+	if got := fmt.Sprint(a.Rows(`SELECT (subject_id IS NULL)::TEXT, (changes ? 'group_id')::TEXT, (changes ->> 'name') FROM audit_log WHERE action = 'group_membership.add' AND actor_kind = 'cli' AND changes ->> 'name' IS NOT NULL`)); got != "[[false true yusuf]]" {
+		t.Errorf("%s", got)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM audit_log WHERE subject_type = 'user' AND subject_id IS NULL AND changes ? 'group_id' AND (SELECT COUNT(*) FROM jsonb_object_keys(changes)) = 1`); n < 1 {
+		t.Error("the row does not say any more what was done")
+	}
+	for _, change := range []string{
+		`UPDATE audit_log SET subject_id = NULL WHERE changes ->> 'name' = 'yusuf'`, // and leaves the name
+		`UPDATE audit_log SET subject_id = NULL WHERE subject_type = 'group' AND subject_id IS NOT NULL`,
+		`UPDATE audit_log SET subject_id = gen_random_uuid() WHERE subject_type = 'user'`,
+	} {
+		if _, err := a.Pool.Exec(t.Context(), change); err == nil || !strings.Contains(err.Error(), "append-only") {
+			t.Errorf("%s: %v", change, err)
+		}
+	}
 	if err := erase(); err != nil {
 		t.Errorf("a job that runs twice: %v", err)
 	}
@@ -183,14 +249,25 @@ func TestErasingDoesNotLeanOnTheForeignKeys(t *testing.T) {
 func TestExportingAPerson(t *testing.T) {
 	a := startWithText(t)
 	_, id := leaveTraces(t, a, "amina@b.test")
-	leaveTraces(t, a, "yusuf@b.test")
-	out, err := everythingPersonal(a).Export(t.Context(), id)
-	if err != nil {
-		t.Fatal(err)
+	all := everythingPersonal(a)
+	a.StartWorker() // the line above has stopped it
+	export := func() (map[string]any, []byte) {
+		out, err := all.Export(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, raw
 	}
-	raw, err := json.Marshal(out)
-	if err != nil {
-		t.Fatal(err)
+	_, alone := export()
+	yusuf, _ := leaveTraces(t, a, "yusuf@b.test")
+	yusuf.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", fields{"email": "yusuf@b.test", "password": "wrong password"})
+	out, raw := export()
+	if string(raw) != string(alone) {
+		t.Errorf("another person changes what she gets, from\n%s\nto\n%s", alone, raw)
 	}
 	var parts []string
 	for name := range out {
@@ -205,10 +282,6 @@ func TestExportingAPerson(t *testing.T) {
 		if !strings.Contains(string(raw), needed) {
 			t.Errorf("no %s in %s", needed, raw)
 		}
-	}
-	// Yusuf and both friends have received something too.
-	if n := strings.Count(string(raw), `"actors"`); n != 1 {
-		t.Errorf("%d notifications, want her own: %s", n, raw)
 	}
 	secrets := a.Rows(`SELECT password_hash FROM users UNION ALL SELECT token_hash FROM refresh_sessions
 		UNION ALL SELECT token_hash FROM password_reset_tokens UNION ALL SELECT token_hash FROM email_verification_tokens

@@ -18,10 +18,15 @@ func TestCursor(t *testing.T) {
 	if c, err := (CursorQuery{}).From(); c != nil || err != nil {
 		t.Errorf("no cursor: %v, %v", c, err)
 	}
+	if c, err := (CursorQuery{Cursor: Cursor{At: at, ID: uuid.New()}.String()}).From(); err != nil || !c.Began.IsZero() {
+		t.Errorf("a list that does not say when it began: %+v, %v", c, err)
+	}
 	encode := base64.RawURLEncoding.EncodeToString
 	for name, bad := range map[string]string{
 		"no base64": "###", "short": encode(make([]byte, 31)), "long": encode(make([]byte, 33)),
-		"year 1970": encode(make([]byte, 32)), "far future": encode([]byte("abcdefghijklmnopqrstuvwxyzabcdef")),
+		"began long before Christ": Cursor{At: at, ID: uuid.New(), Began: time.UnixMicro(-1 << 62)}.String(),
+		"began in 1970":            Cursor{At: at, ID: uuid.New(), Began: time.UnixMicro(1)}.String(),
+		"year 1970":                encode(make([]byte, 32)), "far future": encode([]byte("abcdefghijklmnopqrstuvwxyzabcdef")),
 	} {
 		if c, err := (CursorQuery{Cursor: bad}).From(); err == nil {
 			t.Errorf("%s: %+v", name, c)

@@ -35,9 +35,9 @@ type post struct {
 }
 
 // startPost has a worker, unless it is stopped.
-func startPost(t *testing.T) (*apptest.App, post) {
+func startPost(t *testing.T, options ...fx.Option) (*apptest.App, post) {
 	t.Helper()
-	a := apptest.Start(t)
+	a := apptest.Start(t, options...)
 	p := post{t: t, a: a}
 	a.Process(fx.Populate(&p.svc))
 	a.StartWorker()
@@ -131,6 +131,12 @@ func TestNotifications(t *testing.T) {
 	if l := lines(bob, "")[0]; l["seen_at"] == nil || l["read_at"] != nil || unread(bob) != 1 {
 		t.Errorf("after opening the bell: %v", l)
 	}
+	p.send(shared(carolID, bobID, second)) // after the bell was opened
+	bob.Send(204, "POST", inbox+"/mark-all-seen", upTo(l))
+	if l := lines(bob, "")[0]; names(l) != "Carol" || l["seen_at"] != nil {
+		t.Errorf("seen, and never shown: %v", l)
+	}
+	a.Exec(`DELETE FROM notifications WHERE entity_id = $1`, second)
 	path := inbox + "/" + l["id"].(string) + "/read"
 	bob.Send(204, "POST", path, nil)
 	read := lines(bob, "")[0]["read_at"]
@@ -149,6 +155,13 @@ func TestNotifications(t *testing.T) {
 	}
 	if s := got[1]; len(s["actors"].([]any)) != 0 || s["actor_count"] != 1.0 || fmt.Sprint(s["data"]) != "map[reciter:somebody]" {
 		t.Errorf("from the system: %v", s)
+	}
+	// What the last event carries is what stands there.
+	again := withdrawn(bobID, second)
+	again.Data.Reciter = "another"
+	p.send(again)
+	if s := lines(bob, "")[0]; fmt.Sprint(s["data"]) != "map[reciter:another]" {
+		t.Errorf("old data: %v", s)
 	}
 	// Carol has her own, and Bob's does not change.
 	before := fmt.Sprint(lines(bob, ""))
@@ -174,7 +187,7 @@ func TestNotifications(t *testing.T) {
 func TestNotificationsOfSomebodyElse(t *testing.T) {
 	a, p := startPost(t)
 	bob, bobID := join(a, "bob@b.test", "Bob")
-	eve, _ := join(a, "eve@b.test", "Eve")
+	eve, eveID := join(a, "eve@b.test", "Eve")
 	_, alice := join(a, "alice@b.test", "Alice")
 	p.send(shared(alice, bobID, uuid.New()))
 	p.send(shared(alice, bobID, uuid.New()))
@@ -194,6 +207,11 @@ func TestNotificationsOfSomebodyElse(t *testing.T) {
 		if l["read_at"] != nil || l["seen_at"] != nil {
 			t.Errorf("Eve has changed %v", l)
 		}
+	}
+	// What Eve gets meanwhile is nothing newer for Bob.
+	p.send(shared(alice, eveID, uuid.New()))
+	if next := bob.Send(200, "GET", inbox+"?limit=1&cursor="+page["next_cursor"].(string), nil); next["newer"] != false {
+		t.Errorf("%v", next)
 	}
 	if unread(bob) != 2 || fmt.Sprint(bob.Send(200, "GET", "/v1/me/notification-preferences", nil)["items"].([]any)[0]) != "map[email:true type:playlist_shared_to_you]" {
 		t.Error("Eve has changed something of Bob's")
@@ -428,6 +446,230 @@ func TestErasingWaitsForWhatIsBeingSent(t *testing.T) {
 	}
 }
 
+// held runs something in a transaction that stays open until commit is called.
+func held(t *testing.T, a *apptest.App, fn func(tx db.Tx) error) (commit func()) {
+	t.Helper()
+	ready, goOn, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	ctx := context.WithoutCancel(t.Context())
+	go func() {
+		done <- db.InTx(ctx, a.Pool, func(tx db.Tx) error {
+			err := fn(tx)
+			close(ready)
+			<-goOn
+			return err
+		})
+	}()
+	<-ready
+	return func() {
+		t.Helper()
+		close(goOn)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// later does something beside the test, and waits until it is done or stands before a lock.
+func later(t *testing.T, a *apptest.App, fn func() error) (wait func() error) {
+	t.Helper()
+	done := make(chan error, 1)
+	over := atomic.Bool{}
+	go func() { err := fn(); over.Store(true); done <- err }()
+	eventually(t, "it is done or waits", func() bool {
+		return over.Load() || a.Count(`SELECT COUNT(*) FROM pg_locks WHERE NOT granted`) > 0
+	})
+	return func() error { return <-done }
+}
+
+// NOT-9 under senders that overlap: what commits last is never older than what was already
+// there to be seen, so "all up to here" marks nothing that nobody has shown.
+func TestNothingIsReadThatWasNeverShown(t *testing.T) {
+	for name, changed := range map[string]bool{"a new line": false, "a line that changes again": true} {
+		a, p := startPost(t)
+		bob, bobID := join(a, "bob@b.test", "Bob")
+		_, alice := join(a, "alice@b.test", "Alice")
+		_, carol := join(a, "carol@b.test", "Carol")
+		slowly := uuid.New()
+		p.send(shared(alice, bobID, uuid.New()))
+		p.send(shared(alice, bobID, uuid.New()))
+		if changed {
+			p.send(shared(carol, bobID, slowly))
+		}
+		bob.Send(204, "POST", inbox+"/mark-all-read", fields{"up_to": lines(bob, "")[0]["updated_at"]})
+
+		commit := held(t, a, func(tx db.Tx) error { return p.svc.Send(t.Context(), tx, shared(alice, bobID, slowly)) })
+		quick := later(t, a, func() error { return p.try(shared(carol, bobID, uuid.New())) })
+		page := bob.Send(200, "GET", inbox+"?limit=1", nil)
+		shown := page["items"].([]any)[0].(fields)
+		commit()
+		if err := quick(); err != nil {
+			t.Fatal(err)
+		}
+		if next := bob.Send(200, "GET", inbox+"?limit=1&cursor="+page["next_cursor"].(string), nil); next["newer"] != true {
+			t.Errorf("%s came, and no page says so", name)
+		}
+		for _, all := range []string{"/mark-all-read", "/mark-all-seen"} {
+			bob.Send(204, "POST", inbox+all, fields{"up_to": shown["updated_at"]})
+		}
+		for _, l := range lines(bob, "") {
+			if l["entity_id"] == slowly.String() && (l["read_at"] != nil || l["seen_at"] != nil) {
+				t.Errorf("%s is read and was never shown: %v", name, l)
+			}
+		}
+	}
+}
+
+// Marking waits for a line that is just changing, and then leaves it alone.
+func TestMarkingBesideAChange(t *testing.T) {
+	a, p := startPost(t)
+	bob, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	playlist := uuid.New()
+	p.send(shared(alice, bobID, playlist))
+	shown := lines(bob, "")[0]
+	commit := held(t, a, func(tx db.Tx) error { return p.svc.Send(t.Context(), tx, shared(alice, bobID, playlist)) })
+	marking := later(t, a, func() error {
+		bob.Send(204, "POST", inbox+"/mark-all-read", fields{"up_to": shown["updated_at"]})
+		return nil
+	})
+	commit()
+	if err := marking(); err != nil {
+		t.Fatal(err)
+	}
+	if unread(bob) != 1 {
+		t.Error("the change is read and was never shown")
+	}
+}
+
+// Somebody is erased while others write about them. Whoever comes later finds nobody, and
+// goes on with what else there was to do.
+func TestSendingWhileSomebodyIsErased(t *testing.T) {
+	for _, gone := range []string{"Bob", "Alice"} {
+		a, p := startPost(t)
+		bob, bobID := join(a, "bob@b.test", "Bob")
+		_, alice := join(a, "alice@b.test", "Alice")
+		_, carol := join(a, "carol@b.test", "Carol")
+		playlist := uuid.New()
+		// Alice is among the five of the line, and not the last: the erasing changes that row too.
+		p.send(shared(alice, bobID, playlist))
+		p.send(shared(carol, bobID, playlist))
+		id := map[string]uuid.UUID{"Bob": bobID, "Alice": alice}[gone]
+		all := everythingPersonal(a)
+		goOn := make(chan struct{})
+		erased := make(chan error, 1)
+		locked := make(chan struct{})
+		go func() {
+			ctx := context.WithoutCancel(t.Context())
+			erased <- db.InTx(ctx, a.Pool, func(tx db.Tx) error {
+				if err := tx.LockUserToErase(ctx, id); err != nil {
+					return err
+				}
+				close(locked)
+				<-goOn
+				return all.Erase(ctx, tx, id)
+			})
+		}()
+		<-locked
+		sending := later(t, a, func() error {
+			ctx := context.WithoutCancel(t.Context())
+			return db.InTx(ctx, a.Pool, func(tx db.Tx) error {
+				if err := p.svc.Send(ctx, tx, shared(alice, bobID, playlist)); err != nil {
+					return err
+				}
+				_, err := tx.Pgx.Exec(ctx, `UPDATE users SET name = 'It went on' WHERE id = $1`, carol)
+				return err
+			})
+		})
+		var choosing func() error
+		status := 0
+		if gone == "Bob" {
+			choosing = later(t, a, func() error { status, _ = bob.Do("PUT", sharedEmails, fields{"email": false}); return nil })
+		}
+		close(goOn)
+		if err := <-erased; err != nil {
+			t.Errorf("erasing %s: %v", gone, err)
+		}
+		if err := sending(); err != nil {
+			t.Errorf("sending while %s is erased: %v", gone, err)
+		}
+		if a.Count(`SELECT COUNT(*) FROM users WHERE name = 'It went on'`) != 1 {
+			t.Errorf("%s is gone, and the sender's own work with them", gone)
+		}
+		if choosing != nil {
+			if err := choosing(); err != nil || status != 401 {
+				t.Errorf("choosing emails after the account is gone: %d, %v", status, err)
+			}
+		}
+		if left := traces(a, id.String()); len(left) != 0 {
+			t.Errorf("%s still stands in %v", gone, left)
+		}
+	}
+}
+
+// The worker holds the turn of an hour and the erasing deletes it: both begin with the person.
+func TestErasingBesideTheEmailWorker(t *testing.T) {
+	a, p := startPost(t)
+	a.StopWorker()
+	_, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	p.send(shared(alice, bobID, uuid.New()))
+	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at, sent_at) VALUES ($1, 'playlist_shared_to_you', -1, NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`, bobID)
+	all := everythingPersonal(a)
+	err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
+		if err := tx.LockUserToErase(t.Context(), bobID); err != nil {
+			return err
+		}
+		a.StartWorker()
+		eventually(t, "the worker waits", func() bool { return a.Count(`SELECT COUNT(*) FROM pg_locks WHERE NOT granted`) > 0 })
+		return all.Erase(t.Context(), tx, bobID)
+	})
+	if err != nil {
+		t.Errorf("the erasing lost: %v", err)
+	}
+	p.emailsDone()
+	a.Mail.None(t, "bob@b.test")
+	if n := a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'notify.email' AND attempt > 1`); n != 0 {
+		t.Error("the worker lost")
+	}
+}
+
+// Two that wait for each other: PostgreSQL ends one of them, and it is run again.
+func TestTwoThatWaitForEachOther(t *testing.T) {
+	a, _ := startPost(t)
+	_, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	var both sync.WaitGroup
+	both.Add(2)
+	runs := atomic.Int32{}
+	cross := func(first, second uuid.UUID) error {
+		meet := sync.OnceFunc(func() { both.Done(); both.Wait() })
+		return db.Again(t.Context(), func() error {
+			runs.Add(1)
+			return db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
+				if _, err := tx.LockUser(t.Context(), first); err != nil {
+					return err
+				}
+				meet()
+				_, err := tx.LockUser(t.Context(), second)
+				return err
+			})
+		})
+	}
+	other := make(chan error, 1)
+	go func() { other <- cross(alice, bobID) }()
+	if err := errors.Join(cross(bobID, alice), <-other); err != nil {
+		t.Error(err)
+	}
+	if runs.Load() != 3 {
+		t.Errorf("%d runs, want 3", runs.Load())
+	}
+	no := errors.New("no")
+	runs.Store(0)
+	if err := db.Again(t.Context(), func() error { runs.Add(1); return no }); !errors.Is(err, no) || runs.Load() != 1 {
+		t.Errorf("another error: %v after %d runs", err, runs.Load())
+	}
+}
+
 const sharedEmails = "/v1/me/notification-preferences/playlist_shared_to_you"
 
 // NOT-13: ten playlists, ten lines, one email, whatever the number of workers.
@@ -477,12 +719,16 @@ type flaky struct {
 	refuse atomic.Int32
 	tries  atomic.Int32
 	ids    sync.Map
+	then   func() // what happens before the answer to a refused mail
 }
 
 func (f *flaky) Send(ctx context.Context, m mailer.Mail) error {
 	f.tries.Add(1)
 	f.ids.Store(m.ID, true)
 	if f.refuse.Add(-1) >= 0 {
+		if f.then != nil {
+			f.then()
+		}
 		return errors.New("451 try again later")
 	}
 	return f.Mailer.Send(ctx, m)
@@ -513,6 +759,88 @@ func TestAnEmailThatFailed(t *testing.T) {
 	server.ids.Range(func(id, _ any) bool { one++; return id != "" })
 	if server.tries.Load() != 3 || one != 1 {
 		t.Errorf("%d tries of %d mails", server.tries.Load(), one)
+	}
+}
+
+// A mail was refused, and before the second try there is no reason left to send it. The job is
+// over, and does not keep the hour for itself.
+func TestAJobThatEndsWithoutSending(t *testing.T) {
+	a, p := startPost(t)
+	a.StopWorker()
+	_, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	server := &flaky{}
+	a.Process(queue.Worker, server.in())
+	for name, change := range map[string][2]string{
+		"read":            {`UPDATE notifications SET read_at = NOW()`, `SELECT 1`},
+		"switched off":    {`INSERT INTO notification_preferences (user_id, type, email) SELECT id, 'playlist_shared_to_you', FALSE FROM users`, `DELETE FROM notification_preferences`},
+		"sender disabled": {`UPDATE users SET is_disabled = TRUE WHERE name = 'Alice'`, `UPDATE users SET is_disabled = FALSE`},
+		"line deleted":    {`DELETE FROM notifications`, `SELECT 1`},
+	} {
+		a.Exec(`DELETE FROM notification_emails`)
+		server.then = func() { a.Exec(change[0]) }
+		server.refuse.Store(1)
+		p.send(shared(alice, bobID, uuid.New()))
+		p.emailsDone()
+		a.Mail.None(t, "bob@b.test")
+		if n := a.Count(`SELECT COUNT(*) FROM notification_emails`); n != 0 {
+			t.Errorf("%s: %d turns are still held", name, n)
+		}
+		a.Exec(change[1])
+		p.send(shared(alice, bobID, uuid.New()))
+		a.Mail.Next(t, "bob@b.test")
+	}
+}
+
+// The hour begins when the mail is out, not when the first try began.
+func TestTheHourCountsFromTheSending(t *testing.T) {
+	a, p := startPost(t)
+	a.StopWorker()
+	_, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	server := &flaky{then: func() { a.Exec(`UPDATE notification_emails SET claimed_at = NOW() - INTERVAL '2 hours'`) }}
+	server.refuse.Store(1)
+	a.Process(queue.Worker, server.in())
+	p.send(shared(alice, bobID, uuid.New()))
+	a.Mail.Next(t, "bob@b.test")
+	p.emailsDone()
+	p.send(shared(alice, bobID, uuid.New()))
+	p.emailsDone()
+	a.Mail.None(t, "bob@b.test")
+}
+
+// slow is a mail server that takes its time, and hears when somebody hangs up.
+type slow struct {
+	mailer.Mailer
+	began, goOn chan struct{}
+}
+
+func (s *slow) Send(ctx context.Context, m mailer.Mail) error {
+	close(s.began)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.goOn:
+		return s.Mailer.Send(ctx, m)
+	}
+}
+
+// A worker that is stopped does not cut off a mail: nobody could say whether it went out.
+func TestStoppingLetsAMailGoOut(t *testing.T) {
+	server := &slow{began: make(chan struct{}), goOn: make(chan struct{})}
+	a, p := startPost(t, fx.Decorate(func(m mailer.Mailer) mailer.Mailer { server.Mailer = m; return server }))
+	ids := a.Rows(`INSERT INTO users (email, name, password_hash, email_verified_at) VALUES ('bob@b.test', 'Bob', 'x', NOW()), ('alice@b.test', 'Alice', 'x', NOW()) RETURNING id::TEXT`)
+	bobID, alice := uuid.MustParse(ids[0][0]), uuid.MustParse(ids[1][0])
+	p.send(shared(alice, bobID, uuid.New()))
+	<-server.began
+	stopped := make(chan struct{})
+	go func() { a.StopWorker(); close(stopped) }() // cancels what runs, at once
+	time.Sleep(300 * time.Millisecond)
+	close(server.goOn)
+	<-stopped
+	a.Mail.Next(t, "bob@b.test")
+	if n := a.Count(`SELECT COUNT(*) FROM notification_emails WHERE sent_at IS NOT NULL`); n != 1 {
+		t.Errorf("%d mails are noted as sent", n)
 	}
 }
 
@@ -729,8 +1057,9 @@ func TestUnsubscribing(t *testing.T) {
 	a.Exec(`DELETE FROM notification_emails`)
 	p.send(shared(alice, bobID, uuid.New()))
 	p.send(withdrawn(bobID, uuid.New()))
-	if m := a.Mail.Next(t, "bob@b.test"); strings.Contains(m.Subject, "Alice") {
-		t.Errorf("an email of the type that is off: %s", m.Subject)
+	about := a.Mail.Next(t, "bob@b.test")
+	if strings.Contains(about.Subject, "Alice") {
+		t.Errorf("an email of the type that is off: %s", about.Subject)
 	}
 	p.emailsDone()
 	a.Mail.None(t, "bob@b.test")
@@ -753,6 +1082,14 @@ func TestUnsubscribing(t *testing.T) {
 	p.send(shared(alice, carolID, uuid.New()))
 	if form(t, "POST", link(a.Mail.Next(t, "carol@b.test").Unsubscribe)); off() != "[[Bob playlist_shared_to_you] [Carol playlist_shared_to_you]]" {
 		t.Errorf("off: %s", off())
+	}
+	// The link of another type switches off that one.
+	if form(t, "POST", link(about.Unsubscribe)); off() != "[[Bob playlist_reciter_unavailable] [Bob playlist_shared_to_you] [Carol playlist_shared_to_you]]" {
+		t.Errorf("off: %s", off())
+	}
+	bob.Send(204, "PUT", "/v1/me/notification-preferences/playlist_reciter_unavailable", fields{"email": true})
+	if res, _ := form(t, "GET", a.URL+notify.UnsubscribePath+"?token="+strings.Repeat("0", 300)); res.StatusCode != 404 {
+		t.Errorf("a token that is far too long: %d", res.StatusCode)
 	}
 	// In the settings it can be switched on again.
 	carol.Send(204, "PUT", sharedEmails, fields{"email": true})
