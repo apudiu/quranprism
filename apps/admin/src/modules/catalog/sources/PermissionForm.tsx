@@ -8,6 +8,7 @@ import {
   type PermissionRecordView,
   type SourceView,
 } from "@qp/api-client";
+import { UnclearSaveError } from "@qp/app/save-errors";
 import { createTranslator } from "@qp/ui";
 import { Note } from "@qp/ui/feedback";
 import {
@@ -231,7 +232,8 @@ export function PermissionForm(props: {
               <div class="mt-2">
                 <ErrorNotice
                   message={w("uploadFailed")}
-                  error={error()}
+                  // Sending it once more does no harm: nothing names the file yet.
+                  error={error() instanceof UnclearSaveError ? error().cause : error()}
                   codes={{ upload_broken: w("documentBroken"), source_purged: c("sourceDeleted") }}
                   busy={upload.isPending}
                   onRetry={() => {

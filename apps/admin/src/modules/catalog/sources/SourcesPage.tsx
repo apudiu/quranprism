@@ -24,9 +24,11 @@ import {
   USES,
   allowedNow,
   blockedIn,
+  isNowhere,
   permissionStanding,
   whereOf,
   type Grant,
+  type Use,
 } from "~/lib/catalog/allowed";
 import { ENDS_SOON, useBlocks, useInForce, useUtcDay } from "~/lib/catalog/queries";
 import { c, endsText, scopeText, whereText } from "~/lib/catalog/text";
@@ -249,13 +251,16 @@ function AllSources(props: {
 }
 
 /** The uses in a word each, and whether any of them has a limit that its page names. */
-function AllowedCell(props: { grants: ReadonlyMap<string, Grant[]> }): JSX.Element {
-  const uses = (): string =>
-    USES.filter((use) => props.grants.has(use))
-      .map((use) => c(`usesShort.${use}`))
-      .join(", ");
+function AllowedCell(props: { grants: ReadonlyMap<Use, Grant[]> }): JSX.Element {
+  // What is blocked in each of its countries is allowed nowhere, whatever is in force.
+  const counts = createMemo(() =>
+    USES.map((use) => ({
+      use,
+      grants: (props.grants.get(use) ?? []).filter(({ where }) => !isNowhere(where)),
+    })).filter(({ grants }) => grants.length > 0),
+  );
   const isLimited = (): boolean =>
-    [...props.grants.values()].some((grants) =>
+    counts().some(({ grants }) =>
       grants.every(
         ({ record, where }) =>
           !record.whole_source ||
@@ -265,8 +270,10 @@ function AllowedCell(props: { grants: ReadonlyMap<string, Grant[]> }): JSX.Eleme
       ),
     );
   return (
-    <Show when={props.grants.size > 0} fallback={<span class="text-ink-2">{w("nothing")}</span>}>
-      {uses()}
+    <Show when={counts().length > 0} fallback={<span class="text-ink-2">{w("nothing")}</span>}>
+      {counts()
+        .map(({ use }) => c(`usesShort.${use}`))
+        .join(", ")}
       <Show when={isLimited()}>
         <span class="block text-small text-ink-2">{w("withLimits")}</span>
       </Show>

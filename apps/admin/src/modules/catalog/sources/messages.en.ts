@@ -27,7 +27,7 @@ export const words = {
   state: "State",
   allowedToday: "Allowed today",
   nothing: "Nothing",
-  withLimits: "Not for everything, or not everywhere",
+  withLimits: "With limits",
 
   // Who it is.
   about: "About it",
@@ -144,11 +144,11 @@ export const words = {
   newPermission: "Add a permission",
   following: "This one follows an older permission",
   followingText: message<{ days: string }>(
-    "The one of {{ days }} ends for good on the day before this one begins. It does not come back, also not when this one is withdrawn or ends.",
+    "The older one ({{ days }}) ends for good on the day before this one begins. It does not come back, also not when this one is withdrawn or ends.",
   ),
   followingLoses: "Whatever the older one allows and this one does not is over then.",
   olderEnds: message<{ days: string; day: string }>(
-    "The older one of {{ days }} ends for good on {{ day }}.",
+    "The older one ({{ days }}) ends for good on {{ day }}.",
   ),
   olderLoses: message<{ uses: string }>("Then this is over: {{ uses }}."),
   followedAlready: "Another permission follows that one already. Follow the newest one.",

@@ -151,7 +151,7 @@ export interface FormProps<R extends FormRecord = FormRecord> {
   /**
    * Finds mistakes before anything is sent: messages by the name of the field.
    * An empty required field, and what an input itself cannot read, are found
-   * without it.
+   * without it; what is said here of an empty one is said instead of "Fill this in".
    */
   check?: (fields: FormData) => Problems;
   /** This screen's words for the API's codes, and the field each belongs under. */
@@ -443,7 +443,7 @@ function RecordForm<R extends FormRecord>(props: FormProps<R>): JSX.Element {
       wrong[name] = c.validity.customError
         ? c.validationMessage
         : c.validity.valueMissing
-          ? missing(c)
+          ? (own[name] ?? missing(c))
           : c.validity.typeMismatch && c.type === "email"
             ? text.invalidEmail
             : text.invalid;
