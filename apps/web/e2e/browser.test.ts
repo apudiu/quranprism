@@ -105,6 +105,22 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await close();
   }, 30_000);
 
+  test("every page follows its language, with what stands behind its address (LOC-5)", async () => {
+    const { page, close } = await visit(browser, is);
+    for (const path of ["/search?q=2#there", "/search", "/nothing", ""]) {
+      await page.goto(`${web.base}/en${path}`);
+      await isReady(page);
+      // The last one is pressed while the one before is on its way.
+      for (const language of ["fr", "bn"]) {
+        await press(page, `footer a[hreflang="${language}"]`);
+        await page.waitForTimeout(5);
+      }
+      await page.waitForURL(`${web.base}/bn${path}`);
+      expect(await page.locator("html").getAttribute("lang")).toBe("bn");
+    }
+    await close();
+  }, 30_000);
+
   test("says soon that a page is on its way, and Back finds the place on a slow line too", async () => {
     const { page, close } = await visit(browser, is);
     await page.clock.install();

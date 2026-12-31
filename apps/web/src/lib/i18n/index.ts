@@ -94,7 +94,11 @@ export async function loadTaken(names: readonly string[]): Promise<void> {
   await loadTexts();
 }
 
-/** Goes over to another language, once its texts are there and it `isWanted` still. */
+/**
+ * Goes over to another language, once its texts are there. `isWanted` is asked then, and may change
+ * what goes with it, such as the address: in the same step, or Solid waits for the one with the other
+ * for ever (solid-js 2.0.6).
+ */
 export async function showLanguage(language: Language, isWanted = () => true): Promise<void> {
   await loadTexts(language);
   if (isWanted()) setBrowserLocale(language);

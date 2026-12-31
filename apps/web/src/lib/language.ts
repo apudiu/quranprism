@@ -33,10 +33,13 @@ function useShowIn(): (language: Language) => Promise<boolean> {
   const goTo = useAddressIn();
   return async (language) => {
     const mine = ++asked;
-    await showLanguage(language, () => mine === asked);
-    if (mine !== asked) return false;
-    goTo(language);
-    return true;
+    let isWanted = false;
+    await showLanguage(language, () => {
+      isWanted = mine === asked;
+      if (isWanted) goTo(language);
+      return isWanted;
+    });
+    return isWanted;
   };
 }
 
