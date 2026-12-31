@@ -27,6 +27,22 @@ interface Values {
   description: string;
 }
 
+interface Change {
+  id: string;
+  changes: Partial<Values>;
+}
+
+/**
+ * Only what was changed: a colleague may have changed the rest since the page read it, and it would
+ * be taken back without a word. An empty description counts, or it could not be taken away.
+ */
+function changesOf(group: GroupView, now: Values): Partial<Values> {
+  return {
+    ...(now.name === group.name ? {} : { name: now.name }),
+    ...(now.description === (group.description ?? "") ? {} : { description: now.description }),
+  };
+}
+
 /** A new group, or the name and the description of the one that is given. */
 export function GroupForm(props: {
   open: boolean;
@@ -36,9 +52,9 @@ export function GroupForm(props: {
 }) {
   // A page has the one or the other, from its start on.
   const isNew = untrack(() => props.group === undefined);
-  const save = useApiMutation<Values & { id?: string }, GroupView>({
-    // An empty description is sent as well, or it could not be taken away.
-    mutationFn: ({ id, ...values }) => (id ? updateGroup(id, values) : createGroup(values)),
+  const save = useApiMutation<{ values: Values } | Change, GroupView>({
+    mutationFn: (one) =>
+      "changes" in one ? updateGroup(one.id, one.changes) : createGroup(one.values),
     permission: isNew ? "group:create" : "group:update",
     onSuccess: (group) => {
       props.onOpenChange(false);
@@ -59,13 +75,14 @@ export function GroupForm(props: {
         record={props.group ?? NEW}
         save={save}
         codes={codes}
-        onSubmit={(fields, record) =>
-          save.mutate({
-            id: "name" in record ? record.id : undefined,
-            name: text(fields, "name"),
-            description: text(fields, "description"),
-          })
-        }
+        onSubmit={(fields, record) => {
+          const values = { name: text(fields, "name"), description: text(fields, "description") };
+          if (!("name" in record)) return save.mutate({ values });
+          const changes = changesOf(record, values);
+          if (Object.keys(changes).length > 0) return save.mutate({ id: record.id, changes });
+          props.onOpenChange(false);
+          return true;
+        }}
         class="grid gap-4"
       >
         <FormErrors />

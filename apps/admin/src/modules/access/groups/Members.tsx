@@ -13,7 +13,7 @@ import { Combobox } from "@qp/ui/form/inputs";
 import { Button, PersonName, Section } from "@qp/ui/foundation";
 import { Confirm, Dialog, showToast } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
-import { Show, createSignal, untrack } from "solid-js";
+import { Show, createSignal, onCleanup, untrack } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { useMay, useMe } from "~/lib/account";
@@ -23,6 +23,7 @@ import { useApiInfiniteQuery, useApiQuery } from "~/lib/api-query";
 import { words } from "./messages.en";
 
 const w = createTranslator(words);
+const SEARCH_AFTER_MS = 250;
 const codes = { membership_not_found: w("notInIt") };
 
 const columns: Column<UserView>[] = [
@@ -121,6 +122,13 @@ export function Members(props: { group: GroupView }): JSX.Element {
 
 function AddMember(props: { group: GroupView; onDone: () => void }): JSX.Element {
   const [typed, setTyped] = createSignal<string>();
+  /** Not with each letter: only what is typed when somebody stops for a moment. */
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const search = (text: string): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => setTyped(text.trim()), text === "" ? 0 : SEARCH_AFTER_MS);
+  };
   const found = useApiQuery<{ text: string; users: UserView[] }>(() => {
     // oxlint-disable-next-line solid/reactivity -- what is asked has to be what the key says
     const text = typed();
@@ -166,7 +174,7 @@ function AddMember(props: { group: GroupView; onDone: () => void }): JSX.Element
             }))}
             choicesFor={found.data?.text}
             hasFailed={found.error !== null}
-            onSearch={(text) => setTyped(text.trim())}
+            onSearch={search}
           />
         )}
       </Field>

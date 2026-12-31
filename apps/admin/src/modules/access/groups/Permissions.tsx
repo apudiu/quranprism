@@ -8,7 +8,7 @@ import {
 import { createTranslator } from "@qp/ui";
 import { Switch } from "@qp/ui/form";
 import type { JSX } from "@solidjs/web";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 
 import { ErrorNotice } from "~/components/ErrorNotice";
 import { Loaded } from "~/components/Loaded";
@@ -36,13 +36,30 @@ const bySubject = (all: readonly PermissionView[]): [string, PermissionView[]][]
  */
 export function Permissions(props: { group: GroupView; onFailed: () => void }): JSX.Element {
   const may = useMay();
+  /** The switches go when the permission does, and this one with them before it could say why. */
+  const [refused, setRefused] = createSignal<{ group: string; error: Error }>();
   // Those who may not see the catalogue, or not change the group, get the names of what is allowed.
   return (
     <Show
       when={may("permission:view") && may("group:update")}
-      fallback={<Allowed names={props.group.permissions ?? []} />}
+      fallback={
+        <>
+          <Show when={refused()?.group === props.group.id && refused()}>
+            {(one) => (
+              <div class="mb-3">
+                <ErrorNotice message={w("notSaved")} error={one().error} codes={codes} />
+              </div>
+            )}
+          </Show>
+          <Allowed names={props.group.permissions ?? []} />
+        </>
+      }
     >
-      <Catalogue group={props.group} onFailed={props.onFailed} />
+      <Catalogue
+        group={props.group}
+        onFailed={props.onFailed}
+        onRefused={(error) => setRefused(error && { group: props.group.id, error })}
+      />
     </Show>
   );
 }
@@ -66,7 +83,14 @@ function Allowed(props: { names: readonly string[] }): JSX.Element {
   );
 }
 
-function Catalogue(props: { group: GroupView; onFailed: () => void }): JSX.Element {
+interface Watched {
+  group: GroupView;
+  onFailed: () => void;
+  /** Why the last change was not saved; undefined with the next one. */
+  onRefused: (error: Error | undefined) => void;
+}
+
+function Catalogue(props: Watched): JSX.Element {
   const permissions = useApiQuery<PermissionView[]>(() => ({
     queryKey: ["permissions"],
     queryFn: ({ signal }) =>
@@ -75,7 +99,7 @@ function Catalogue(props: { group: GroupView; onFailed: () => void }): JSX.Eleme
   return (
     <Loaded query={permissions}>
       {(all) => (
-        <div class="grid gap-6">
+        <div class="grid grid-cols-1 gap-6">
           <For each={bySubject(all())} keyed={([subject]) => subject}>
             {(entry) => (
               <div>
@@ -88,6 +112,7 @@ function Catalogue(props: { group: GroupView; onFailed: () => void }): JSX.Eleme
                           permission={one()}
                           group={props.group}
                           onFailed={props.onFailed}
+                          onRefused={props.onRefused}
                         />
                       </li>
                     )}
@@ -102,11 +127,7 @@ function Catalogue(props: { group: GroupView; onFailed: () => void }): JSX.Eleme
   );
 }
 
-function OnePermission(props: {
-  permission: PermissionView;
-  group: GroupView;
-  onFailed: () => void;
-}): JSX.Element {
+function OnePermission(props: Watched & { permission: PermissionView }): JSX.Element {
   const isOn = createMemo(() => (props.group.permissions ?? []).includes(props.permission.name));
   /** Until the group was read again: before that the switch would jump back for a moment. */
   const [isSettling, setSettling] = createSignal(false);
@@ -119,7 +140,14 @@ function OnePermission(props: {
     invalidates: ({ group }) => [["groups", group]],
     permission: "group:update",
   });
+  createEffect(
+    () => save.error,
+    (error) => {
+      if (error) props.onRefused(error);
+    },
+  );
   const change = async (on: boolean): Promise<void> => {
+    props.onRefused(undefined);
     setSettling(true);
     const isSaved = await save.mutate({
       on,

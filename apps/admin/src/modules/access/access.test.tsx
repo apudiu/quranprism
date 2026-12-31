@@ -5,6 +5,7 @@ import {
   at,
   buttons,
   closeApp,
+  comeBack,
   dialogShows,
   field,
   fill,
@@ -214,6 +215,69 @@ describe("groups", () => {
     expect(main().textContent).not.toContain("Add recordings");
   });
 
+  it("sends only what was changed, so that a colleague's change stays", async () => {
+    takes(`PATCH /v1/admin/groups/${EDITORS}`, (body: object) => {
+      Object.assign(groups[0]!, body);
+      return Response.json(dated(groups[0]!));
+    });
+    openApp(`/groups/${EDITORS}`);
+    await shows("Add recordings");
+    await press("Edit");
+    await dialogShows("Edit");
+    // Nobody here has read it again.
+    groups[0]!.name = "Recorders";
+    await fill("Description", "Something else");
+    await press("Save");
+    await noDialog();
+    expect(sent[0]!.body).toEqual({ description: "Something else" });
+    expect(groups[0]!.name).toBe("Recorders");
+    // Nothing changed is nothing to send.
+    await until(() => expect(main().querySelector("h1")?.textContent).toBe("Recorders"));
+    await press("Edit");
+    await dialogShows("Edit");
+    await press("Save");
+    await noDialog();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("asks for the permission to change one, and not for that to create one", async () => {
+    api.permissions.ann = ["group:view", "group:update"];
+    takes(`PATCH /v1/admin/groups/${EDITORS}`, () => Response.json(dated(groups[0]!)));
+    openApp(`/groups/${EDITORS}`);
+    await shows("Add recordings");
+    await press("Edit");
+    await dialogShows("Edit");
+    await fill("Name", "Recorders");
+    await press("Save");
+    await noDialog();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("creates one without the permission to change others", async () => {
+    api.permissions.ann = ["group:view", "group:create"];
+    takes("POST /v1/admin/groups", () => Response.json(dated(groups[1]!), { status: 201 }));
+    openApp("/groups");
+    await shows("Add recordings");
+    await press("New group");
+    await dialogShows("New group");
+    await fill("Name", "Support");
+    await press("Create group");
+    await until(() => expect(sent).toHaveLength(1));
+  });
+
+  it("says that a change was refused, also when the switches go with the permission", async () => {
+    openApp(`/groups/${EDITORS}`);
+    await shows("May audit_log:view");
+    api.permissions.ann = ["group:view"];
+    api.fail(`POST /v1/admin/groups/${EDITORS}/permissions`, 403, {
+      code: "insufficient_permissions",
+    });
+    switchOf("May audit_log:view")!.click();
+    await shows("You can see what it allows, and not change it.");
+    expect(text()).toContain("This was not changed. You do not have permission.");
+    expect(main().querySelector("[role=switch]")).toBeNull();
+  });
+
   it("gives and takes a permission at once (ACL-7)", async () => {
     const [audit, , view] = catalog;
     takes(`POST /v1/admin/groups/${EDITORS}/permissions`, (body: { permission_id: string }) => {
@@ -276,6 +340,44 @@ describe("groups", () => {
   });
 });
 
+describe("a question about what has changed meanwhile", () => {
+  const isStopped = async (): Promise<void> => {
+    await comeBack();
+    await dialogShows("This has changed since you opened it.");
+    expect(sent).toEqual([]);
+  };
+
+  it("does not delete a group that is another one by now", async () => {
+    takes(`DELETE /v1/admin/groups/${EDITORS}`, empty);
+    openApp(`/groups/${EDITORS}`);
+    await shows("Add recordings");
+    await menu("More");
+    await press("Delete group");
+    await dialogShows("Delete “Editors”?");
+    groups[0]!.description = "Everything about recordings";
+    await isStopped();
+  });
+
+  it("does not disable an account that is another one by now", async () => {
+    takes(`POST /v1/admin/users/${CY}/disable`, empty);
+    openApp(`/users/${CY}`);
+    await press("Disable account");
+    await dialogShows("Disable the account of Cy?");
+    cy.name = "Cyrus";
+    await isStopped();
+  });
+
+  it("does not take somebody out of a group that is called otherwise by now", async () => {
+    takes(`DELETE /v1/admin/users/${CY}/groups/${EDITORS}`, empty);
+    openApp(`/users/${CY}`);
+    await press("Remove from Editors");
+    await dialogShows("Remove Cy from “Editors”?");
+    // Two groups change their names, and the first one found is another one.
+    [groups[0]!.name, groups[1]!.name] = ["Support", "Editors"];
+    await isStopped();
+  });
+});
+
 describe("the members of a group (ACL-4, ACL-7)", () => {
   it("adds somebody by their address", async () => {
     cy.groups = [];
@@ -307,6 +409,19 @@ describe("the members of a group (ACL-4, ACL-7)", () => {
     await press("Remove from the group");
     await shows("Nobody is in it yet.");
     expect(sent).toHaveLength(1);
+  });
+
+  it("warns who takes themselves out", async () => {
+    const own = id(12);
+    api.person = ((person) => (name: string) => ({ ...person(name), id: own }))(api.person);
+    api.routes["GET /v1/admin/users"] = () =>
+      listOf([{ ...dated(cy), id: own, name: "Ann", email: "ann@example.com" }]);
+    openApp(`/groups/${EDITORS}`);
+    await until(() => expect(rows().join()).toContain("ann@example.com"));
+    const more = [...main().querySelectorAll<HTMLElement>("tbody button, [role=row] button")];
+    await press(nameOf(more.find((b) => b.getAttribute("aria-haspopup"))!));
+    await press("Remove from the group");
+    await dialogShows("This is your own account.");
   });
 
   it("shows them to nobody who may not see the users", async () => {

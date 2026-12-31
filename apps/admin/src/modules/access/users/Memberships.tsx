@@ -10,7 +10,7 @@ import { Field, Form, FormActions, FormErrors, Select, SubmitButton, newRecord }
 import { Button, Section } from "@qp/ui/foundation";
 import { Confirm, Dialog, showToast } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 
 import { AppLink } from "~/components/AppLink";
 import { Loaded } from "~/components/Loaded";
@@ -32,7 +32,7 @@ export function Memberships(props: { user: UserView; isMe: boolean }): JSX.Eleme
   const may = useMay();
   const mayChange = (): boolean => may("group:update") && may("group:view");
   const [isAdding, setAdding] = createSignal(false);
-  const [leaving, setLeaving] = createSignal<GroupView>();
+  const [leaving, setLeaving] = createSignal<Pick<GroupView, "id" | "name">>();
   const [isAsking, setAsking] = createSignal(false);
   const all = useApiQuery<GroupView[]>(() => ({
     queryKey: ["groups", "all"],
@@ -52,8 +52,10 @@ export function Memberships(props: { user: UserView; isMe: boolean }): JSX.Eleme
       showToast(w("added", { group: group.name }));
     },
   });
-  const remove = useApiMutation<{ user: string; group: GroupView }, void>({
+  const remove = useApiMutation<{ user: string; group: Pick<GroupView, "id" | "name"> }, void>({
     mutationFn: ({ user, group }) => removeUserFromGroup(user, group.id),
+    // By its id: when it is called otherwise by now, the question is not the one that was answered.
+    record: () => all.data?.find((group) => group.id === leaving()?.id),
     permission: "group:update",
     onSuccess: (_, { group }) => showToast(w("takenOut", { group: group.name })),
   });
@@ -88,7 +90,7 @@ export function Memberships(props: { user: UserView; isMe: boolean }): JSX.Eleme
                       variant="quiet"
                       aria-label={w("takeOutOf", { group: name })}
                       onClick={() => {
-                        setLeaving(group());
+                        setLeaving(untrack(() => ({ id: group().id, name: group().name })));
                         setAsking(true);
                       }}
                     >
