@@ -4,7 +4,7 @@ Reviewed: `work/v1...eca28a6`. The report is written point by point of the brief
 
 ## 1. The rule, written a third time
 
-Written from the contract alone, in Python, before the view was read: random catalogs as raw rows, `offered_recitation` and `blocked_in` compared with it, in both modes. 9,000 catalogs, about 40,000 Surahs and 200,000 answers for a country (known, unknown, `NULL`, `XX`, `UK`, lower case, empty), also with the database set to UTC+14 and UTC-11.
+Written from the contract alone, in Python, before the view was read: random catalogs as raw rows, `offered_recitation` and `blocked_in` compared with it, in both modes. 9,000 catalogs in both modes: 33,670 times a Surah was offered, 121,419 answers for a country about voices that offer something (known, unknown, `NULL`, `XX`, `UK`, lower case, empty), also with the database set to UTC+14 and UTC-11.
 **No difference**, but one that the contract leaves open: an Arabic voice under a permission that holds only for the newest text. The view says yes (there is one Arabic text), and that is right.
 
 ## 2. The view line by line
@@ -43,7 +43,7 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 - JIT off for the whole pool: right for these queries, and `SHOW jit` is tested. It is sent as a start parameter: a pooler such as PgBouncer in its standard setting refuses such a connection. Nothing here uses one; whoever puts one in has to know.
 - The queue: see point 6. A failed look that waits for its next try holds up nobody, and two at once wait for the lock `offers`.
 - `lookout.Check` runs as the last thing of a transaction of staff. Whoever is second in the same five seconds waits for the first one's commit on the unique key, and nobody holds something there that the first still needs, so no deadlock. Only the daily `NoticePermissions` calls it first; staff of that moment wait until its transaction ends.
-- `behindTheTriggers` in one statement hides nothing: a statement that fails takes the switching off back with it. It now takes the triggers off all tables, not off seven, so a test that means to go past one trigger goes past all; its users are few and mean that.
+- `behindTheTriggers` in one statement hides nothing: a statement that fails takes the switching off back with it. It now takes the triggers off all tables, not off seven, so a test that means to go past one trigger goes past all; all its users are in the tests of the Arabic text and mean a damaged database.
 - The limit from 300 to 200: counts how often a kind comes up in a random test, not what is compared. Right.
 
 ## Read against the contract: a question
