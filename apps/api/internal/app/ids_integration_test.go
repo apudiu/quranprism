@@ -70,6 +70,8 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		"upload-audio": "?surah=1&ayah_from=1&ayah_to=1", "upload-audio-zip": "?surah=1",
 		"list-reciter-surahs": "?", "get-reciter-surah": "?", // which text is asked for below
 	}
+	// Lists that are too long to be asked for as a whole.
+	needs := map[string]string{"list-audio-files": arabic, "list-audio-uploads": arabic}
 	// The other id of a path that has two.
 	real := map[string]string{"user_id": user, "id": group}
 
@@ -100,12 +102,20 @@ func TestAnIDThatNothingHas(t *testing.T) {
 					continue
 				}
 				filters++
+				all := path + "?"
+				if one := needs[op.OperationID]; one != "" {
+					all += "reciter_id=" + one + "&"
+				}
+				asked := all
+				if p.Name == "reciter_id" {
+					asked = path + "?"
+				}
 				for _, none := range []string{uuid.Nil.String(), uuid.NewString()} {
-					if found := listOf(b, path+"?"+p.Name+"="+none); len(found) != 0 {
+					if found := listOf(b, asked+p.Name+"="+none); len(found) != 0 {
 						t.Errorf("%s: %s=%s finds %v", op.OperationID, p.Name, none, found)
 					}
 				}
-				if len(listOf(b, path)) == 0 {
+				if len(listOf(b, all)) == 0 {
 					t.Errorf("%s finds nothing without a filter, so this proves nothing", op.OperationID)
 				}
 			}
@@ -170,9 +180,13 @@ func TestTextAndNumbersThatCannotBeAsked(t *testing.T) {
 		}
 	}
 	for _, list := range []string{"audit-log", "sources", "editions", "translators", "languages", "permission-records", "text-versions", "country-blocks", "reciters", "audio-files", "audio-uploads", "users", "groups"} {
-		b.Send(200, "GET", "/v1/admin/"+list+"?offset=2147483647", nil)
+		list += "?"
+		if strings.HasPrefix(list, "audio-") {
+			list += "reciter_id=" + uuid.NewString() + "&"
+		}
+		b.Send(200, "GET", "/v1/admin/"+list+"offset=2147483647", nil)
 		for _, offset := range []string{"2147483648", "4294967296", "99999999999999999999", "-1"} {
-			b.Refused(422, "validation_failed", "GET", "/v1/admin/"+list+"?offset="+offset, nil)
+			b.Refused(422, "validation_failed", "GET", "/v1/admin/"+list+"offset="+offset, nil)
 		}
 	}
 	if status, p := b.Do("POST", "/v1/admin/languages", json.RawMessage(`{"tag":"de","name_native":"`+"\xff"+`","name_english":"German","direction":"ltr"}`)); status != 422 || p["code"] != "invalid_text" {
