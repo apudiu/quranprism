@@ -443,7 +443,9 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 	}
 
 	counted := map[string]int{}
-	for range 6000 {
+	// By chance a catalog can have few of a kind: then more questions are asked.
+	enough := func() bool { return min(counted["true true"], counted["false true"], counted["false false"]) >= 300 }
+	for n := 0; n < 6000 || !enough() && n < 60000; n++ {
 		s := sources[r.IntN(len(sources))]
 		q := question{use: uses[r.IntN(5)], source: s, day: date()}
 		if i := r.IntN(4); i < 3 {
@@ -520,7 +522,7 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 	if !maps.Equal(got, want) || len(want) < 20 {
 		t.Errorf("seed %d: %d endings, want %d:\n%v\n%v", seed, len(got), len(want), got, want)
 	}
-	if len(counted) != 3 || counted["true true"] < 300 || counted["false true"] < 300 {
+	if len(counted) != 3 || !enough() {
 		t.Errorf("too much of one kind to say anything: %v", counted)
 	}
 }
