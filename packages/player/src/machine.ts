@@ -1,0 +1,880 @@
+import { faultIn, readSetup } from "./check";
+import type { Position, Setup, SurahAnswer } from "./contracts";
+import { gainOf } from "./gain";
+import { partsOf, pauseBetween, planOf, soundsIn, voiceOf, whole } from "./plan";
+import type { Part, Passage, Sound } from "./plan";
+import { positionOf } from "./position";
+import { EFFORT } from "./state";
+import type {
+  AskCommand,
+  Command,
+  Event,
+  NoAnswer,
+  Repeat,
+  RepeatChoice,
+  Slot,
+  State,
+  Surah,
+  Target,
+  Trouble,
+} from "./state";
+import { isSettled, keyFor, reciterFor, slotsOf, voicesOf } from "./surah";
+
+/** Before a file is tried again, and before the API is asked again without a network. */
+const FILE_WAITS_MS = [1_000, 3_000];
+const NETWORK_WAITS_MS = [2, 4, 8, 15, 30, 30, 30, 60, 60, 60].map((seconds) => seconds * 1_000);
+/** A file that came this much further since it failed gets all its tries again. */
+const CAME_FURTHER_MS = 1_000;
+/** So long before the end of a Surah the next one is asked for. */
+const ASK_AHEAD_MS = 120_000;
+/** `PB-13`. */
+const WRITE_EVERY_MS = 5_000;
+/** After so long "previous" starts the passage again, as players do. */
+const AGAIN_AFTER_MS = 3_000;
+
+/** A copy of the state that one event works on. Its values are replaced, never changed inside. */
+interface Draft extends State {
+  setup: Setup;
+  io: { now: number; out: Command[] };
+}
+
+/**
+ * One event in, the next state and what is to be done out. `now` is the time in milliseconds
+ * since 1970; the player has no other clock.
+ */
+export function step(
+  state: State,
+  event: Event,
+  now: number,
+): { state: State; commands: Command[] } {
+  if (event.type === "volume") return setVolume(state, event.volume);
+  if (event.type !== "open" && !state.setup) return { state, commands: [] };
+  const setup =
+    event.type === "open" || event.type === "setup" ? checked(event.setup) : state.setup;
+  if (!setup) return { state, commands: [] };
+
+  const d: Draft = { ...state, setup, io: { now, out: [] } };
+  if (!handle(d, event, state.setup ?? setup)) return { state, commands: [] };
+  if (event.type !== "time") prepare(d);
+  const { io, ...next } = d;
+  return { state: next, commands: io.out };
+}
+
+function checked(setup: Setup): Setup {
+  const read = readSetup(setup);
+  // Whoever sends a setup has read it with readSetup. What plays goes on.
+  if (!read) throw new Error("this setup cannot be played");
+  return read;
+}
+
+/** False if the event has nothing to say to this state, such as an answer to an old number. */
+function handle(d: Draft, event: Event, before: Setup): boolean {
+  switch (event.type) {
+    case "open":
+      open(d, event.position ?? null, event.reciter ?? null);
+      return true;
+    case "setup":
+      changeSetup(d, before);
+      return true;
+    case "play":
+      return play(d);
+    case "pause":
+      return pause(d);
+    case "next":
+      return goNext(d);
+    case "previous":
+      return goPrevious(d);
+    case "go":
+      return go(d, event.item, event.surah, event.ayah);
+    case "seek_surah":
+      return seekSurah(d, event.ms);
+    case "seek_file":
+      return seekFile(d, event.ms);
+    case "repeat":
+      return setRepeat(d, event.repeat);
+    case "sleep":
+      return setSleep(d, event.sleep);
+    case "retry":
+      return retry(d);
+    case "online":
+      return d.trouble?.kind === "network" && retry(d);
+    case "skip":
+      return skip(d);
+    case "anew":
+      if (!d.here) return false;
+      d.here = null;
+      enterPart(d, d.part, startOf());
+      return true;
+    case "answer":
+      return answered(d, event.n, event.answer);
+    case "no_answer":
+      return answered(d, event.n, event.why);
+    case "time":
+      return heardUntil(d, event.n, event.offset_ms);
+    case "ended":
+      return ended(d, event.n);
+    case "failed":
+      return failed(d, event.n);
+    case "interrupted":
+      return "n" in d.doing && d.doing.n === event.n && pause(d);
+    case "volume":
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------- what the listener does
+
+const startOf = (pause_ms = 0): Target => ({
+  ayah: "first",
+  language: null,
+  offset_ms: 0,
+  pause_ms,
+});
+
+function open(d: Draft, position: Position | null, reciter: string | null): void {
+  d.parts = partsOf(d.setup);
+  d.here = null;
+  d.ahead = null;
+  d.playing = false;
+  if (d.repeat.mode === "range") d.repeat = { mode: "off", left: null };
+  const part = position
+    ? findPart(d.parts, position.item_index, position.surah, position.ayah, position.ayah)
+    : -1;
+  if (!position || part < 0) return enterPart(d, 0, startOf());
+  // The offset is only good for the file it was taken from (`PB-12`).
+  const same =
+    reciter !== null && reciter === reciterFor(d.setup, position.surah, position.language);
+  enterPart(d, part, {
+    ayah: position.ayah,
+    language: same ? position.language : null,
+    offset_ms: same ? position.offset_ms : 0,
+    pause_ms: 0,
+  });
+}
+
+/** The part with these Ayahs, in this item if it has them. */
+function findPart(parts: Part[], item: number, surah: number, from: number, to: number): number {
+  const has = (part: Part): boolean => part.surah === surah && part.from <= to && part.to >= from;
+  const inItem = parts.findIndex((part) => part.item === item && has(part));
+  return inItem >= 0 ? inItem : parts.findIndex(has);
+}
+
+/** The setup was changed while it is in use: the player stays at the passage. */
+function changeSetup(d: Draft, before: Setup): void {
+  const old = d.parts[d.part];
+  d.parts = partsOf(d.setup);
+  if (!old || !d.here) return enterPart(d, 0, startOf());
+  const ayah = d.target?.ayah;
+  const from = Math.max(1, d.passage?.from ?? (typeof ayah === "number" ? ayah : old.from));
+  const to = Math.max(1, d.passage?.to ?? (typeof ayah === "number" ? ayah : old.to));
+  const part = findPart(d.parts, old.item, old.surah, from, to);
+  if (part < 0) {
+    // What was playing is not in it any more.
+    const item = d.parts.findIndex(({ item: of }) => of === old.item);
+    return enterPart(d, Math.max(0, item), startOf());
+  }
+  if (d.doing.kind === "finished") return enterPart(d, 0, startOf());
+
+  d.part = part;
+  const current = d.queue[d.at];
+  if (current && d.can_set_volume && d.doing.kind === "sound") {
+    const gain = gainFor(d, current);
+    const was = gainFor({ ...d, setup: before }, current);
+    if (gain !== null && gain !== was) d.io.out.push({ type: "gain", gain });
+  }
+  if (!d.passage) return hold(d);
+  ask(d, d.here);
+  if (isSettled(d.setup, d.here)) return settle(d);
+  const goesOn =
+    current !== undefined &&
+    d.setup.layers.some(({ language }) => language === current.language) &&
+    reciterFor(d.setup, old.surah, current.language) ===
+      reciterFor(before, old.surah, current.language) &&
+    (d.doing.kind === "sound" || d.doing.kind === "silence");
+  if (goesOn) askAhead(d);
+  else hold(d);
+}
+
+function setVolume(state: State, volume: number): { state: State; commands: Command[] } {
+  if (!Number.isFinite(volume)) return { state, commands: [] };
+  const next = { ...state, volume: Math.min(100, Math.max(0, volume)) };
+  const current = next.queue[next.at];
+  const gain =
+    next.setup && current && next.doing.kind === "sound"
+      ? gainFor({ ...next, setup: next.setup }, current)
+      : null;
+  return { state: next, commands: gain === null ? [] : [{ type: "gain", gain }] };
+}
+
+function play(d: Draft): boolean {
+  if (d.playing && !d.trouble) return false;
+  d.playing = true;
+  // Somebody who starts again after the time is up wants to listen.
+  if (typeof d.sleep === "object" && d.sleep && d.io.now >= d.sleep.until_ms) d.sleep = null;
+  d.io.out.push({ type: "play" });
+  if (d.doing.kind === "finished") enterPart(d, 0, startOf());
+  else if (d.trouble) retry(d);
+  return true;
+}
+
+function pause(d: Draft): boolean {
+  if (!d.playing) return false;
+  d.playing = false;
+  d.io.out.push({ type: "pause" });
+  write(d);
+  return true;
+}
+
+/** The listener jumps to a passage of this part. */
+function jump(d: Draft, passage: Run): boolean {
+  againFromHere(d);
+  // While an answer is missing, the plan still has the languages of before.
+  if (d.here && isSettled(d.setup, d.here)) begin(d, passage, 0);
+  else enterPart(d, d.part, { ...startOf(), ayah: passage.from || "first" });
+  return true;
+}
+
+/** After a jump the passage counts anew. */
+function againFromHere(d: Draft): void {
+  if (d.repeat.mode === "passage") d.repeat = { ...d.repeat, left: d.repeat.times };
+}
+
+function goNext(d: Draft): boolean {
+  const { passage } = d;
+  const next = passage && d.plan?.passages.find(({ from }) => from > passage.to);
+  if (next) return jump(d, next);
+  const part = partAfter(d);
+  if (part === null) return false;
+  againFromHere(d);
+  enterPart(d, part, startOf());
+  return true;
+}
+
+function goPrevious(d: Draft): boolean {
+  const { passage, plan } = d;
+  if (passage && plan) {
+    let heard = d.offset_ms;
+    for (const { track } of d.queue.slice(0, d.at)) heard += track.duration_ms;
+    const previous = plan.passages.findLast(({ from }) => from < passage.from);
+    if (heard >= AGAIN_AFTER_MS || (!previous && d.part === 0))
+      return jump(d, wholeRun(d, passage));
+    if (previous) return jump(d, previous);
+  }
+  if (d.part === 0) return false;
+  againFromHere(d);
+  enterPart(d, d.part - 1, { ...startOf(), ayah: "last" });
+  return true;
+}
+
+function go(d: Draft, item: number, surah: number, ayah: number): boolean {
+  const inPart = findPart(d.parts, item, surah, ayah, ayah);
+  // An Ayah that only the extension brought in is on the page too.
+  const part =
+    d.parts[inPart]?.item === item
+      ? inPart
+      : d.parts.findIndex((other) => other.item === item && other.surah === surah);
+  if (part < 0) return false;
+  againFromHere(d);
+  enterPart(d, part, { ...startOf(), ayah });
+  return true;
+}
+
+/** `PB-5`: always the start of a passage, first language, offset 0. */
+function seekSurah(d: Draft, ms: number): boolean {
+  if (!d.plan || !Number.isFinite(ms)) return false;
+  let nearest: Passage | undefined;
+  for (const passage of d.plan.passages) {
+    if (!nearest || Math.abs(passage.start_ms - ms) < Math.abs(nearest.start_ms - ms))
+      nearest = passage;
+  }
+  return nearest !== undefined && jump(d, nearest);
+}
+
+function seekFile(d: Draft, ms: number): boolean {
+  const current = d.queue[d.at];
+  if (!current || !d.here || !Number.isFinite(ms)) return false;
+  if (d.doing.kind !== "sound" && !isSettled(d.setup, d.here)) return false;
+  d.offset_ms = Math.min(current.track.duration_ms, Math.max(0, ms));
+  start(d, 0);
+  return true;
+}
+
+function setRepeat(d: Draft, repeat: RepeatChoice): boolean {
+  if (repeat.mode === "off" || repeat.mode === "all") {
+    d.repeat = { mode: repeat.mode, left: null };
+    return true;
+  }
+  const { times } = repeat;
+  if (times !== null && !(Number.isInteger(times) && times >= 1 && times <= 99)) return false;
+  if (repeat.mode === "passage") {
+    d.repeat = { mode: "passage", times, left: times };
+    return true;
+  }
+  const { from, to } = repeat;
+  const run = rangeIn(d, repeat);
+  if (!(from <= to) || !run || !d.passage) return false;
+  d.repeat = { mode: "range", from, to, times, left: times };
+  if (d.passage.to < run.first.from || d.passage.from > run.last.to) jump(d, run.first);
+  return true;
+}
+
+/** The first and the last passage of a range, of what this part has of it. */
+function rangeIn(
+  d: Draft,
+  range: { from: number; to: number },
+): { first: Passage; last: Passage } | null {
+  const inside = (d.plan?.passages ?? []).filter(
+    ({ from, to }) => from > 0 && to >= range.from && from <= range.to,
+  );
+  const first = inside[0];
+  const last = inside.at(-1);
+  return first && last ? { first, last } : null;
+}
+
+function setSleep(d: Draft, sleep: { minutes: number } | "surah" | null): boolean {
+  if (sleep === null || sleep === "surah") d.sleep = sleep;
+  else if (sleep.minutes >= 5 && sleep.minutes <= 120)
+    d.sleep = { until_ms: d.io.now + sleep.minutes * 60_000 };
+  else return false;
+  return true;
+}
+
+function retry(d: Draft): boolean {
+  if (!d.trouble || !d.here) return false;
+  d.effort = { ...EFFORT, from_ms: d.offset_ms };
+  if (d.trouble.kind === "nothing_to_play") {
+    d.here = null;
+    enterPart(d, d.part, d.target ?? startOf());
+  } else if (!isSettled(d.setup, d.here)) hold(d);
+  else start(d, 0);
+  return true;
+}
+
+/** The listener goes on without what does not come. Nobody else skips an Ayah (`PB-31`). */
+function skip(d: Draft): boolean {
+  if (!d.trouble || !d.here) return false;
+  if (d.trouble.kind === "nothing_to_play") leavePart(d);
+  else if (!isSettled(d.setup, d.here)) {
+    for (const { language, reciter, slot } of slotsOf(d.setup, d.here)) {
+      if (reciter !== null && slot?.state !== "ready" && slot?.state !== "missing")
+        setSlot(d, keyFor(language, reciter), { state: "missing", why: "skipped" });
+    }
+    settle(d);
+  } else {
+    d.at += 1;
+    d.offset_ms = 0;
+    onward(d);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- the answers of a Surah
+
+/** Goes to a part and begins there as soon as its answers are here. */
+function enterPart(d: Draft, part: number, target: Target): void {
+  const surah = d.parts[part]?.surah;
+  if (surah === undefined) return;
+  if (part !== d.part && d.repeat.mode === "range") d.repeat = { mode: "off", left: null };
+  d.part = part;
+  if (d.here?.surah !== surah) {
+    d.here = d.ahead?.surah === surah ? d.ahead : { surah, slots: {} };
+    d.ahead = null;
+  }
+  d.target = target;
+  d.plan = null;
+  d.passage = null;
+  d.queue = [];
+  d.at = 0;
+  d.offset_ms = 0;
+  d.effort = EFFORT;
+  d.trouble = null;
+  hold(d);
+}
+
+/** Waits until every language has its answer. Nothing sounds meanwhile. */
+function hold(d: Draft): void {
+  if (!d.here) return;
+  ask(d, d.here);
+  if (isSettled(d.setup, d.here)) return settle(d);
+  stop(d);
+  d.doing = { kind: "answers" };
+  // It is being tried: nobody has to do anything now.
+  if (d.trouble) d.trouble = d.trouble.kind === "network" ? { ...d.trouble, stuck: false } : null;
+}
+
+function stop(d: Draft): void {
+  if (d.doing.kind === "sound" || d.doing.kind === "silence") d.io.out.push({ type: "stop" });
+  d.prepared = null;
+}
+
+/** Asks for every language of a Surah that has no answer and is not being asked for. */
+function ask(d: Draft, surah: Surah): void {
+  const slots = { ...surah.slots };
+  for (const { language, reciter, slot } of slotsOf(d.setup, surah)) {
+    if (reciter === null || (slot && slot.state !== "unanswered")) continue;
+    const command = askFor(d, surah.surah, language, reciter);
+    slots[keyFor(language, reciter)] = { state: "asked", n: command.n };
+  }
+  if (surah === d.here) d.here = { ...surah, slots };
+  else d.ahead = { ...surah, slots };
+}
+
+function askFor(d: Draft, surah: number, language: string, reciter: string): AskCommand {
+  const command: AskCommand = { type: "ask", n: ++d.n, surah, language, reciter };
+  d.io.out.push(command);
+  return command;
+}
+
+function setSlot(d: Draft, key: string, slot: Slot): void {
+  if (d.here) d.here = { ...d.here, slots: { ...d.here.slots, [key]: slot } };
+}
+
+function answered(d: Draft, n: number, answer: SurahAnswer | NoAnswer): boolean {
+  if (d.doing.kind === "asking_again" && d.doing.n === n) {
+    answeredAgain(d, answer);
+    return true;
+  }
+  for (const surah of [d.here, d.ahead]) {
+    const found = Object.entries(surah?.slots ?? {}).find(
+      ([, slot]) => slot.state === "asked" && slot.n === n,
+    );
+    if (!surah || !found) continue;
+    const [key] = found;
+    const next = { ...surah, slots: { ...surah.slots, [key]: read(surah.surah, key, answer) } };
+    if (surah === d.ahead) {
+      d.ahead = next;
+      return true;
+    }
+    const wasSettled = isSettled(d.setup, surah);
+    d.here = next;
+    if (wasSettled) return true;
+    if (isSettled(d.setup, next)) settle(d);
+    else if (
+      d.doing.kind === "answers" &&
+      !slotsOf(d.setup, next).some(({ slot }) => slot?.state === "asked")
+    )
+      waitForNetwork(d, "answers");
+    return true;
+  }
+  return false;
+}
+
+function read(surah: number, key: string, answer: SurahAnswer | NoAnswer): Slot {
+  if (answer === "network") return { state: "unanswered" };
+  if (typeof answer === "string") return { state: "missing", why: answer };
+  const [language = "", slug = ""] = key.split("/");
+  const why = faultIn(answer, { surah, language, slug });
+  if (why) return { state: "missing", why };
+  return { state: "ready", answer, voice: voiceOf(language, answer) };
+}
+
+/** All answers of this Surah are here: begin, or fit what is playing to them. */
+function settle(d: Draft): void {
+  const part = d.parts[d.part];
+  if (!d.here || !part) return;
+  const voices = voicesOf(d.setup, d.here);
+  if (voices.length === 0) {
+    // The Surah is not left out in silence: the listener says how to go on.
+    stop(d);
+    d.plan = null;
+    d.passage = null;
+    d.queue = [];
+    d.at = 0;
+    d.offset_ms = 0;
+    d.doing = { kind: "stuck" };
+    d.trouble = trouble(d, "nothing_to_play", true);
+    return;
+  }
+  d.plan = planOf(voices, part, d.setup);
+  if (d.passage) refit(d);
+  else arrive(d);
+}
+
+function arrive(d: Draft): void {
+  const { ayah, language, offset_ms, pause_ms } = d.target ?? startOf();
+  const passages = d.plan?.passages ?? [];
+  const inside =
+    typeof ayah === "number"
+      ? passages.find(({ from, to }) => from > 0 && to >= ayah)
+      : passages.at(ayah === "last" ? -1 : 0);
+  const passage = inside ?? passages.at(-1);
+  if (!passage) return;
+  const at = passage.sounds.findIndex(
+    (sound) =>
+      sound.language === language && sound.from <= Number(ayah) && Number(ayah) <= sound.to,
+  );
+  const fits = (passage.sounds[at]?.track.duration_ms ?? 0) > offset_ms;
+  if (at >= 0 && fits && (at > 0 || offset_ms > 0)) begin(d, passage, 0, at, offset_ms);
+  // Who begins with Ayah 1 begins with the head of the Surah (`PB-21`).
+  else begin(d, (passage.from === 1 && passages[0]) || passage, pause_ms);
+}
+
+/**
+ * Fits the passage that is playing to other voices: a language came, went, or has another
+ * Reciter. What was heard is not heard again, and what is playing goes on if it is still there.
+ * The passage never becomes smaller: if the translation that joined 26 and 27 goes, the Arabic of
+ * both was heard already.
+ */
+function refit(d: Draft): void {
+  const old = d.passage;
+  if (!old || !d.here) return;
+  const voices = voicesOf(d.setup, d.here);
+  const run = old.from === 0 ? old : whole(voices, old.from, old.to);
+  const heard = d.queue.slice(0, d.at);
+  const before = new Set(d.queue.map(({ language }) => language));
+  const wasHeard = (sound: Sound): boolean => {
+    for (let ayah = sound.from; ayah <= sound.to; ayah++) {
+      const earlier = ayah < old.from && before.has(sound.language);
+      const now = heard.some(
+        (other) => other.language === sound.language && other.from <= ayah && ayah <= other.to,
+      );
+      if (!earlier && !now) return false;
+    }
+    return true;
+  };
+
+  const all = soundsIn(voices, run.from, run.to);
+  const current = d.queue[d.at];
+  const isCurrent = (sound: Sound | undefined): boolean =>
+    sound !== undefined &&
+    sound.language === current?.language &&
+    sound.track.url === current.track.url;
+  const unheard = all.filter((sound) => !wasHeard(sound));
+  // What is being read goes on. A language that was just switched on and whose turn is over
+  // begins with the next passage; one that was there before is still heard, whatever the order.
+  const begun = d.offset_ms > 0 || (d.playing && d.doing.kind === "sound");
+  const place = begun ? unheard.findIndex(isCurrent) : -1;
+  const rest =
+    place < 0
+      ? unheard
+      : [
+          ...unheard.slice(place, place + 1),
+          ...unheard.filter(
+            (sound, at) => at > place || (at < place && before.has(sound.language)),
+          ),
+        ];
+
+  d.passage = run;
+  d.queue = [...heard, ...rest];
+  const goesOn = isCurrent(rest[0]);
+  if (!goesOn) {
+    d.offset_ms = 0;
+    d.trouble = null;
+  }
+  askAhead(d);
+  if (d.doing.kind === "silence" && d.doing.then === "sound" && rest.length > 0) return;
+  if (d.doing.kind === "sound" && goesOn) return;
+  if (goesOn) start(d, 0);
+  else onward(d);
+}
+
+/** While a passage plays, the answers for the next Surah are fetched, and only for that one. */
+function askAhead(d: Draft): void {
+  const { plan, passage } = d;
+  const next = partAfter(d);
+  const surah = next === null ? undefined : d.parts[next]?.surah;
+  if (surah === undefined || surah === d.here?.surah || !plan || !passage) return;
+  const at = plan.passages.findIndex(({ to }) => to >= passage.from);
+  const left = plan.length_ms - (plan.passages[at]?.start_ms ?? 0);
+  if (left > ASK_AHEAD_MS && at < plan.passages.length - 1) return;
+  ask(d, d.ahead?.surah === surah ? d.ahead : { surah, slots: {} });
+}
+
+// ---------------------------------------------------------------- one sound after the other
+
+type Run = Pick<Passage, "from" | "to" | "sounds">;
+
+/** A run of Ayahs with all its files, also if it is more than one passage by now. */
+const wholeRun = (d: Draft, { from, to }: { from: number; to: number }): Run => ({
+  from,
+  to,
+  sounds: d.here ? soundsIn(voicesOf(d.setup, d.here), from, to) : [],
+});
+
+function begin(d: Draft, { from, to, sounds }: Run, pause_ms: number, at = 0, offset_ms = 0): void {
+  d.target = null;
+  d.passage = { from, to };
+  d.queue = sounds;
+  d.at = at;
+  d.offset_ms = offset_ms;
+  // Whoever leaves the range by hand is done with it.
+  if (d.repeat.mode === "range") {
+    const run = rangeIn(d, d.repeat);
+    if (!run || to < run.first.from || from > run.last.to) d.repeat = { mode: "off", left: null };
+  }
+  start(d, pause_ms);
+  askAhead(d);
+}
+
+/** Begins the file in `queue[at]` at `offset_ms`, after a silence. */
+function start(d: Draft, pause_ms: number): void {
+  d.effort = { ...EFFORT, from_ms: d.offset_ms };
+  d.trouble = null;
+  if (pause_ms > 0) silence(d, pause_ms, "sound");
+  else load(d);
+}
+
+function silence(d: Draft, ms: number, then: "sound" | "answers"): void {
+  const n = ++d.n;
+  d.doing = { kind: "silence", n, then };
+  d.io.out.push({ type: "silence", n, ms });
+  if (d.playing) d.io.out.push({ type: "play" });
+}
+
+function load(d: Draft): void {
+  const current = d.queue[d.at];
+  if (!current) return;
+  const { url, duration_ms } = current.track;
+  const n = ++d.n;
+  d.doing = { kind: "sound", n, started: false };
+  d.prepared = null;
+  d.io.out.push({
+    type: "load",
+    n,
+    url,
+    offset_ms: d.offset_ms,
+    duration_ms,
+    gain: gainFor(d, current),
+  });
+  if (d.playing) d.io.out.push({ type: "play" });
+}
+
+function gainFor(
+  d: Pick<Draft, "setup" | "volume" | "can_set_volume">,
+  sound: Sound,
+): number | null {
+  if (!d.can_set_volume) return null;
+  const layer = d.setup.layers.find(({ language }) => language === sound.language);
+  return gainOf(sound.track.loudness_lufs, layer?.volume_pct ?? 100, d.volume);
+}
+
+/** Tells the output which file probably comes next. */
+function prepare(d: Draft): void {
+  if (d.doing.kind !== "sound" || !d.here || !isSettled(d.setup, d.here)) return;
+  const url = (d.queue[d.at + 1] ?? firstAfter(d))?.track.url;
+  if (url === undefined || url === d.prepared) return;
+  d.prepared = url;
+  d.io.out.push({ type: "prepare", url });
+}
+
+function firstAfter(d: Draft): Sound | undefined {
+  const { run, part } = whatFollows(d);
+  if (run) return run.sounds[0];
+  const next = part === null ? undefined : d.parts[part];
+  const surah = [d.here, d.ahead].find((known) => known?.surah === next?.surah);
+  if (!next || !surah || !isSettled(d.setup, surah)) return undefined;
+  return planOf(voicesOf(d.setup, surah), next, d.setup).passages[0]?.sounds[0];
+}
+
+function heardUntil(d: Draft, n: number, offset_ms: number): boolean {
+  const current = d.queue[d.at];
+  if (d.doing.kind !== "sound" || d.doing.n !== n || !current) return false;
+  if (!Number.isFinite(offset_ms)) return false;
+  d.offset_ms = Math.min(current.track.duration_ms, Math.max(0, offset_ms));
+  d.doing = { kind: "sound", n, started: true };
+  d.trouble = null;
+  if (d.playing && Math.abs(d.io.now - d.written_ms) >= WRITE_EVERY_MS) write(d);
+  return true;
+}
+
+function ended(d: Draft, n: number): boolean {
+  if ((d.doing.kind !== "sound" && d.doing.kind !== "silence") || d.doing.n !== n) return false;
+  if (d.doing.kind === "silence") {
+    if (d.doing.then === "sound") load(d);
+    else hold(d);
+    return true;
+  }
+  d.at += 1;
+  d.offset_ms = 0;
+  d.trouble = null;
+  // Another language is on its way, perhaps for this very passage.
+  if (d.here && !isSettled(d.setup, d.here)) hold(d);
+  else onward(d);
+  return true;
+}
+
+/** Goes to the file in `queue[at]`, or past the passage if all of it was heard. */
+function onward(d: Draft): void {
+  const next = d.queue[d.at];
+  if (next) return start(d, pauseBetween(d.queue[d.at - 1], next, d.setup));
+  const { run, part, repeat, leavesSurah } = whatFollows(d);
+  d.repeat = repeat;
+  const stops = fallAsleep(d, leavesSurah);
+  const pause_ms = stops ? 0 : d.setup.pause_passage_ms;
+  if (run) begin(d, run, pause_ms);
+  else if (part !== null) enterPart(d, part, startOf(pause_ms));
+  else finish(d);
+  if (stops) write(d);
+}
+
+/** Past a Surah of which nothing can be heard. */
+function leavePart(d: Draft): void {
+  const part = partAfter(d);
+  const stops = fallAsleep(d, true);
+  if (part === null) finish(d);
+  else enterPart(d, part, startOf());
+  if (stops) write(d);
+}
+
+/** `PB-30`, `CMP-17`: only ever asked between two passages. */
+function fallAsleep(d: Draft, leavesSurah: boolean): boolean {
+  const { sleep } = d;
+  if (sleep === null || !(sleep === "surah" ? leavesSurah : d.io.now >= sleep.until_ms))
+    return false;
+  d.sleep = null;
+  d.playing = false;
+  d.io.out.push({ type: "pause" });
+  return true;
+}
+
+function finish(d: Draft): void {
+  stop(d);
+  d.doing = { kind: "finished" };
+  d.at = Math.max(0, d.queue.length - 1);
+  d.playing = false;
+  d.sleep = null;
+  d.trouble = null;
+  write(d);
+}
+
+/** The part after this one, or the first again if everything repeats. */
+function partAfter(d: Draft): number | null {
+  if (d.part + 1 < d.parts.length) return d.part + 1;
+  return d.repeat.mode === "all" ? 0 : null;
+}
+
+/** What comes when this passage is over, by the repeat that is chosen (`PB-8` to `PB-10`). */
+function whatFollows(d: Draft): {
+  run: Run | null;
+  part: number | null;
+  repeat: Repeat;
+  leavesSurah: boolean;
+} {
+  const { passage, plan } = d;
+  let { repeat } = d;
+  if (!passage || !plan) return { run: null, part: null, repeat, leavesSurah: true };
+  const inside = (run: Run): ReturnType<typeof whatFollows> => ({
+    run,
+    part: null,
+    repeat,
+    leavesSurah: false,
+  });
+
+  // The Bismillah is read once: what repeats is the first Ayah after it.
+  const range = repeat.mode === "range" ? rangeIn(d, repeat) : null;
+  const isOver =
+    (repeat.mode === "passage" && passage.from > 0) || (range && passage.to >= range.last.to);
+  if (isOver) {
+    if (repeat.left === null || repeat.left > 1) {
+      repeat = { ...repeat, left: repeat.left === null ? null : repeat.left - 1 };
+      return inside(range ? range.first : wholeRun(d, passage));
+    }
+    repeat = { mode: "off", left: null };
+  }
+  const next = plan.passages.find(({ from }) => from > passage.to);
+  if (next) return inside(next);
+  const part = partAfter(d);
+  const after = part === null ? undefined : d.parts[part];
+  const goesOn = after?.surah === d.here?.surah && (after?.from ?? 0) > passage.to;
+  return { run: null, part, repeat, leavesSurah: !goesOn };
+}
+
+function write(d: Draft): void {
+  const written = positionOf(d, d.io.now);
+  if (!written) return;
+  d.written_ms = d.io.now;
+  d.io.out.push({ type: "write", ...written });
+}
+
+// ---------------------------------------------------------------- what fails
+
+function trouble(d: Draft, kind: Trouble["kind"], stuck: boolean): Trouble {
+  const unanswered =
+    d.here && slotsOf(d.setup, d.here).find(({ slot }) => slot?.state === "unanswered");
+  const about = kind === "nothing_to_play" || unanswered ? undefined : d.queue[d.at];
+  return {
+    kind,
+    stuck,
+    surah: d.here?.surah ?? 0,
+    language: about?.language ?? unanswered?.language ?? null,
+    from: about?.from ?? null,
+    to: about?.to ?? null,
+  };
+}
+
+function failed(d: Draft, n: number): boolean {
+  if (d.doing.kind === "silence") return ended(d, n);
+  const current = d.queue[d.at];
+  if (d.doing.kind !== "sound" || d.doing.n !== n || !current || !d.here) return false;
+  if (d.offset_ms >= d.effort.from_ms + CAME_FURTHER_MS)
+    d.effort = { ...EFFORT, from_ms: d.offset_ms };
+  d.trouble = trouble(d, "file", false);
+  const wait = FILE_WAITS_MS[d.effort.file];
+  const reciter = reciterOfSound(d, current);
+  if (wait !== undefined) {
+    d.effort = { ...d.effort, file: d.effort.file + 1 };
+    silence(d, wait, "sound");
+  } else if (!d.effort.asked_again && reciter !== null) {
+    // The page cannot know why a file does not load. The API does.
+    d.effort = { ...d.effort, asked_again: true };
+    stop(d);
+    const { n: asked } = askFor(d, d.here.surah, current.language, reciter);
+    d.doing = { kind: "asking_again", n: asked };
+  } else getStuck(d, "file");
+  return true;
+}
+
+const reciterOfSound = (d: Draft, { language }: Sound): string | null =>
+  d.here && reciterFor(d.setup, d.here.surah, language);
+
+function getStuck(d: Draft, kind: Trouble["kind"]): void {
+  stop(d);
+  d.doing = { kind: "stuck" };
+  d.trouble = trouble(d, kind, true);
+}
+
+function waitForNetwork(d: Draft, then: "sound" | "answers"): void {
+  const wait = NETWORK_WAITS_MS[d.effort.network];
+  if (wait === undefined) return getStuck(d, "network");
+  d.effort = { ...d.effort, network: d.effort.network + 1, asked_again: false };
+  d.trouble = trouble(d, "network", false);
+  silence(d, wait, then);
+}
+
+/** The Surah was asked for again because of the file in `queue[at]` (contracts 5). */
+function answeredAgain(d: Draft, answer: SurahAnswer | NoAnswer): void {
+  const current = d.queue[d.at];
+  const reciter = current && reciterOfSound(d, current);
+  if (!current || !d.here || !reciter) return;
+  if (answer === "network") return waitForNetwork(d, "sound");
+
+  const key = keyFor(current.language, reciter);
+  const old = d.here.slots[key];
+  let slot = read(d.here.surah, key, answer);
+  if (slot.state === "ready" && old?.state === "ready") {
+    if (!isSameText(old.answer, slot.answer)) slot = { state: "missing", why: "other_version" };
+    else if (slot.voice.files[current.from]?.url === current.track.url) return getStuck(d, "file");
+  }
+  setSlot(d, key, slot);
+  const track = slot.state === "ready" && slot.voice.files[current.from];
+  // The language is out for the rest of the Surah, and the others go on (`PB-32`).
+  if (!track) return settle(d);
+
+  const { files } = (slot as Extract<Slot, { state: "ready" }>).voice;
+  d.plan = planOf(voicesOf(d.setup, d.here), d.parts[d.part] as Part, d.setup);
+  d.queue = d.queue.map((sound) =>
+    sound.language === current.language
+      ? { ...sound, track: files[sound.from] ?? sound.track }
+      : sound,
+  );
+  // Another recording of the same words begins at its start.
+  if (track.duration_ms !== current.track.duration_ms) d.offset_ms = 0;
+  d.effort = { ...d.effort, file: 0 };
+  load(d);
+}
+
+/** Only files of one text ever sound in one Surah (`CMP-3`). */
+const isSameText = (a: SurahAnswer, b: SurahAnswer): boolean =>
+  a.text_version?.id === b.text_version?.id &&
+  a.tracks.length === b.tracks.length &&
+  a.tracks.every((track, at) => track.ayah_from === b.tracks[at]?.ayah_from);
