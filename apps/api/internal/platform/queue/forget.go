@@ -13,21 +13,21 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// Forget deletes every job that names one of the ids or the address, which may be empty: in its
+// Forget deletes every job that names one of the ids or addresses, which may be none: in its
 // arguments, or in what it failed with. River keeps jobs that are over for days, and those that
 // wait for weeks. One that runs cannot be deleted. It says how many are still there, and the
 // caller comes back until there are none. self is the job that calls, or 0: it may name them
 // itself, and would wait for its own end for ever.
-func Forget(ctx context.Context, tx pgx.Tx, self int64, ids []uuid.UUID, address string) (left int, err error) {
+func Forget(ctx context.Context, tx pgx.Tx, self int64, ids []uuid.UUID, addresses ...string) (left int, err error) {
 	texts := make([]string, len(ids))
 	for i, id := range ids {
 		texts[i] = id.String()
 	}
-	whole := texts
-	if address != "" {
-		whole = append(slices.Clone(texts), strings.ToLower(address))
+	whole := slices.Clone(texts)
+	for _, address := range addresses {
+		whole = append(whole, strings.ToLower(address))
 	}
-	// The address has to be the whole of a value: "b@x.test" also stands in "ab@x.test". One
+	// An address has to be the whole of a value: "b@x.test" also stands in "ab@x.test". One
 	// pass, since nothing leads to these jobs but reading them all. One that ran when it began
 	// is counted, also if it has ended since.
 	const sql = `WITH named AS MATERIALIZED (

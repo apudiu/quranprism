@@ -109,8 +109,12 @@ func (s *Service) erase(ctx context.Context, id uuid.UUID, e erasing) (done bool
 			for i, x := range exports {
 				ids[i] = x.ID
 			}
-			// By the address only here, while nobody else can have it.
-			if _, err := queue.Forget(ctx, tx.Pgx, 0, append(ids, id), account.Email); err != nil {
+			// By their addresses only here, while nobody else can have them.
+			addresses, err := tx.ListAddressesOfUser(ctx, id)
+			if err != nil {
+				return fmt.Errorf("privacy: list addresses: %w", err)
+			}
+			if _, err := queue.Forget(ctx, tx.Pgx, 0, append(ids, id), addresses...); err != nil {
 				return err
 			}
 			if err := s.all.Erase(ctx, tx, id); err != nil {
@@ -155,7 +159,7 @@ func (s *Service) finishErasure(ctx context.Context, self int64, id uuid.UUID) e
 	// First whoever could still write something: a copy that is just being made.
 	var left int
 	err = db.InTx(ctx, s.pool, func(tx db.Tx) (err error) {
-		left, err = queue.Forget(ctx, tx.Pgx, self, append(e.ExportIds, e.UserID), "")
+		left, err = queue.Forget(ctx, tx.Pgx, self, append(e.ExportIds, e.UserID))
 		return err
 	})
 	if err != nil {

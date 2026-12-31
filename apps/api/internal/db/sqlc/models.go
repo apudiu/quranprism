@@ -296,10 +296,11 @@ type ListeningCheckList struct {
 }
 
 type LoginAttempt struct {
-	ID        uuid.UUID `json:"id"`
-	Email     string    `json:"email"`
-	Succeeded bool      `json:"succeeded"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        uuid.UUID   `json:"id"`
+	Email     string      `json:"email"`
+	Succeeded bool        `json:"succeeded"`
+	CreatedAt time.Time   `json:"created_at"`
+	UserID    pgtype.UUID `json:"user_id"`
 }
 
 type Notification struct {

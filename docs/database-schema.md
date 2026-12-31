@@ -16,7 +16,7 @@ PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the table
 | `users` | the account | `email_verified_at` is empty until the address is confirmed. `is_disabled` closes the account and keeps the content (`ACC-7`). Erasing somebody deletes the row; `deleted_at` is not used for it, since nothing in v1 needs a row that stays |
 | `consents` | what somebody agreed to: `terms`, `privacy`, `minimum_age`, with version and time | rows are only added (`PRV-18`) |
 | `refresh_sessions` | one row for each refresh token | `family_id` is one sign-in, `rotated_at` when the next token replaced it, `revoked_at` when it was ended |
-| `login_attempts` | tries to sign in, by address | also for addresses without an account. Read backwards until the last success (`ACC-9`) |
+| `login_attempts` | tries to sign in, by address | also for addresses without an account. `user_id` says whose it was, since an address can change hands: who has it, or else who had it last (`PRV-5`). Read backwards until the last success (`ACC-9`) |
 | `email_verification_tokens`, `password_reset_tokens` | links in mails | one use, with an end |
 | `email_changes` | a new address on its way | one per user. A hash is emptied when its link was used; both empty means done (`ACC-10`). An old address that was never confirmed has no hash from the beginning |
 

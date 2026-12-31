@@ -23,6 +23,7 @@ func (personalData) Places() []personal.Place {
 		{Table: "password_reset_tokens", Column: "user_id", Fate: personal.Goes},
 		{Table: "email_changes", Column: "user_id", Fate: personal.Goes},
 		{Table: "email_changes", Column: "new_email", Fate: personal.Goes},
+		{Table: "login_attempts", Column: "user_id", Fate: personal.Goes},
 		{Table: "login_attempts", Column: "email", Fate: personal.Goes},
 	}
 }

@@ -40,6 +40,12 @@ CREATE TABLE erasures (
     erased_at   TIMESTAMPTZ NOT NULL
 );
 
+-- Whose attempt it was: an address changes hands, and somebody who has a new one still had the
+-- old. None for an address that nobody has, or had in the last weeks.
+ALTER TABLE login_attempts ADD COLUMN user_id UUID REFERENCES users (id) ON DELETE CASCADE;
+UPDATE login_attempts a SET user_id = u.id FROM users u WHERE u.email = a.email;
+CREATE INDEX idx_login_attempts_user_id ON login_attempts (user_id) WHERE user_id IS NOT NULL;
+
 -- For the cleaning of each day.
 CREATE INDEX idx_login_attempts_created_at ON login_attempts (created_at);
 CREATE INDEX idx_refresh_expires_at ON refresh_sessions (expires_at);
@@ -95,6 +101,7 @@ END
 $$;
 -- +goose StatementEnd
 DROP INDEX idx_refresh_revoked_at, idx_refresh_expires_at, idx_login_attempts_created_at;
+ALTER TABLE login_attempts DROP COLUMN user_id;
 DROP TABLE erasures, data_exports;
 DROP INDEX idx_users_leaving;
 DROP VIEW present_people;

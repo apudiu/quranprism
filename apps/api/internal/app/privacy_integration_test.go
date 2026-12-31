@@ -723,6 +723,80 @@ func TestTheWorkerDiesWhileItErases(t *testing.T) {
 	}
 }
 
+// moves gives somebody another address, as they would do it.
+func (p *home) moves(b *apptest.Browser, from, to string) {
+	p.t.Helper()
+	b.Send(202, "POST", "/v1/auth/change-email", fields{"current_password": password, "new_email": to})
+	for _, address := range []string{from, to} {
+		b.Send(200, "POST", "/v1/auth/confirm-email-change", fields{"token": p.Mail.Token(p.t, address)})
+	}
+}
+
+// PRV-1, PRV-5: what was done under an address that somebody had before is theirs as well, and
+// what others do under the same address is not.
+func TestAnAddressChangesHands(t *testing.T) {
+	p := startPlace(t)
+	amina := p.SignUp("one@b.test", password)
+	p.moves(amina, "one@b.test", "two@b.test")
+	p.Browser().SignIn("two@b.test", password)
+	p.moves(amina, "two@b.test", "three@b.test")
+	yusuf := p.SignUp("one@b.test", password) // it was free
+	for _, address := range []string{"one@b.test", "two@b.test", "three@b.test", "nobody@b.test"} {
+		p.Browser().Refused(401, "invalid_credentials", "POST", "/v1/auth/login", fields{"email": address, "password": "wrong password"})
+	}
+	attempts := func(b *apptest.Browser) string {
+		t.Helper()
+		p.copyOf(b)
+		files, _ := unpack(t, b)
+		var data struct {
+			SignIn struct {
+				Attempts []struct{ Email string }
+			} `json:"sign_in"`
+		}
+		if err := json.Unmarshal([]byte(files["data.json"]), &data); err != nil {
+			t.Fatal(err)
+		}
+		of := map[string]int{}
+		for _, a := range data.SignIn.Attempts {
+			of[a.Email]++
+		}
+		return fmt.Sprint(of)
+	}
+	if got := attempts(amina); got != "map[one@b.test:1 three@b.test:1 two@b.test:2]" {
+		t.Errorf("hers: %s", got)
+	}
+	if got := attempts(yusuf); got != "map[one@b.test:2]" {
+		t.Errorf("his: %s", got)
+	}
+	// Mails that wait: to her, under an address of before, and to him.
+	for _, address := range []string{"Two@b.test", "three@b.test", "one@b.test"} {
+		p.Exec(`INSERT INTO river_job (kind, args, max_attempts, state, scheduled_at) VALUES ('auth.link', jsonb_build_object('email', $1::TEXT), 5, 'scheduled', NOW() + INTERVAL '1 day')`, address)
+	}
+
+	amina.Send(202, "POST", deletion, fields{"current_password": password})
+	p.later(31 * aDay)
+	p.at(func(step string) {
+		if step != "copies removed" {
+			return
+		}
+		for more := true; more; { // or the link of the sign-up is looked for in an older mail
+			_, more = p.Mail.Any("three@b.test")
+		}
+		// Her address is free. Somebody tries it, and then takes it.
+		p.Browser().Send(401, "POST", "/v1/auth/login", fields{"email": "three@b.test", "password": password})
+		p.SignUp("three@b.test", password)
+	})
+	p.do("privacy.erase")
+	p.erasuresDone()
+	if left := fmt.Sprint(p.Rows(`SELECT a.email::TEXT || ' ' || COALESCE(u.email::TEXT, '-') FROM login_attempts a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.email, u.email, a.created_at`)); left !=
+		"[[nobody@b.test -] [one@b.test one@b.test] [one@b.test one@b.test] [three@b.test three@b.test] [three@b.test -]]" {
+		t.Errorf("attempts: %s", left)
+	}
+	if left := fmt.Sprint(p.Rows(`SELECT args ->> 'email' FROM river_job WHERE state = 'scheduled' AND args ? 'email'`)); left != "[[one@b.test]]" {
+		t.Errorf("mails that wait: %s", left)
+	}
+}
+
 // The job that finishes an erasure is lost for good. The next day starts it again.
 func TestAnErasureThatWasNotFinished(t *testing.T) {
 	p := startPlace(t)

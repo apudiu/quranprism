@@ -118,7 +118,7 @@ type Querier interface {
 	// An attempt that began while its account was being erased. When somebody has the address again,
 	// the attempts are theirs.
 	DeleteLoginAttemptsOfNobody(ctx context.Context, email string) error
-	// They are kept by address, so this works only as long as the row of the user is there.
+	// Only as long as the row of the user is there.
 	DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) error
 	DeleteNotificationEmailsOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteNotificationPreferencesOfUser(ctx context.Context, userID uuid.UUID) error
@@ -244,6 +244,9 @@ type Querier interface {
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
 	// Whoever is gone, leaving or disabled has no name here.
 	ListActorNames(ctx context.Context, ids []uuid.UUID) ([]ListActorNamesRow, error)
+	// The one of now, those from before, and one that is waiting for its links; none that is
+	// somebody else's by now.
+	ListAddressesOfUser(ctx context.Context, userID uuid.UUID) ([]string, error)
 	ListAllImportChecks(ctx context.Context, textVersionID uuid.UUID) ([]ImportCheck, error)
 	ListAudioFiles(ctx context.Context, arg ListAudioFilesParams) ([]ListAudioFilesRow, error)
 	ListAudioUploads(ctx context.Context, arg ListAudioUploadsParams) ([]ListAudioUploadsRow, error)
@@ -278,6 +281,7 @@ type Querier interface {
 	ListLanguages(ctx context.Context, arg ListLanguagesParams) ([]ListLanguagesRow, error)
 	// Listening checks.
 	ListListeningChecks(ctx context.Context, arg ListListeningChecksParams) ([]ListListeningChecksRow, error)
+	// Also those under an address that they had before, and from before they had the one of now.
 	ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error)
 	// Those whose job may have got lost. One that waits in the queue is found by the queue itself.
 	ListLostUploads(ctx context.Context) ([]uuid.UUID, error)
@@ -403,6 +407,9 @@ type Querier interface {
 	PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams) (int64, error)
 	RecordAuditLog(ctx context.Context, arg RecordAuditLogParams) (AuditLog, error)
 	RecordConsents(ctx context.Context, arg RecordConsentsParams) error
+	// It belongs to whoever has the address, or else to whoever had it at the last attempt that is
+	// still there: no list of former addresses is kept only for this (PRV-15). The locks wait for an
+	// erasing, after which nobody is found.
 	RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error)
 	RefuseArabic(ctx context.Context, findings []string) error
 	RefuseRestOfBatch(ctx context.Context, arg RefuseRestOfBatchParams) (int64, error)

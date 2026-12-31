@@ -17,8 +17,9 @@ var aboutPeople = map[string]string{
 	"ListSources": "staff", "ListPermissionRecords": "staff", "ListCountryBlocks": "staff",
 	"ListTextVersions": "staff", "ListImportChecks": "staff", "ListSurahComparisons": "staff",
 	"ListAudioUploads": "staff", "ListVoiceConfirmations": "staff", "ListListeningChecks": "staff",
-	"ListLoginAttemptsOfUser": "one's own", "DeleteLoginAttemptsOfUser": "erasing", "DeleteLoginAttemptsOfNobody": "erasing",
-	"CreateUser": "signing up", "GetNotificationForEmail": "the recipient's own; asks present_people whether they are there",
+	"ListLoginAttemptsOfUser": "one's own", "DeleteLoginAttemptsOfUser": "erasing", "DeleteLoginAttemptsOfNobody": "erasing", "ListAddressesOfUser": "erasing",
+	"RecordLoginAttempt": "whose attempt it is, and tells nobody",
+	"CreateUser":         "signing up", "GetNotificationForEmail": "the recipient's own; asks present_people whether they are there",
 	"SetNotificationPreference": "one's own", "GetUnsubscribe": "one's own, by the link of a mail",
 	"ListPeopleToErase": "who is leaving", "LockUserToErase": "erasing", "EraseUser": "erasing",
 	"LockUser": "one's own", "LockPeople": "keeps somebody from being erased, and shows nothing",
@@ -34,7 +35,7 @@ func TestOthersSeeOnlyWhoIsPresent(t *testing.T) {
 	}
 	query := regexp.MustCompile(`(?s)-- name: (\w+) :\w+\n(.*?)(?:\n-- name:|\z)`)
 	comment := regexp.MustCompile(`--[^\n]*`)
-	users := regexp.MustCompile(`(?i)\b(from|join|update|into|,)\s+users\b`)
+	users := regexp.MustCompile(`(?i)\b(from|join|using|update|into|,)\s+users\b`)
 	found := map[string]bool{}
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
