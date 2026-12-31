@@ -25,8 +25,8 @@ player.send({ type: "play" });                  // inside the tap
 - `report` gets what `write`, `changed` or the output threw. The player goes on.
 - Read setups and positions from an address or the device with `readSetup` and `readPosition`. A setup that cannot be played makes `send` throw.
 - **Every change of the setup is one event**, `setup`, with the whole new one. A language that is off is not in `layers`. What was heard is not heard again.
-- `write` gets `{ position }`. Keep the position as a whole, with its Reciter, and hand it back to `open`; without the Reciter the passage starts anew (`PB-12`). It is written while playing, at `pause`, and at once for a jump while paused. Send `pause` before you open something else.
-- With no language left the place is kept, and it goes on there when one comes back.
+- `write` gets `{ position }`. Keep the position as a whole and hand it back to `open`. It goes on in the middle of a passage only if Reciter, `passage_from` and `passage_to` still fit; else, or if one of them is null, the passage starts anew (`PB-12`, S70). Null for `reciter` is on purpose: something before the place was not heard yet. It is written while playing, at `pause`, and at once for a jump while paused. Send `pause` before you open something else.
+- With no language left the passage is kept with what was heard of it, and it goes on there, in the same item, when one comes back.
 - Draw only from the `View`. `lines` hold the words of the very files that are heard; no other translation text belongs beside them. Passage 0 is the Bismillah.
 - `trouble` says why nothing is heard. While it is not `stuck`, the player tries by itself. If it is, offer `retry` and `skip`: `file` (a file), `network`, `nothing_to_play` (no language is left; `skip` goes to the next Surah).
 - `missing` names the languages that are left out of this Surah, and why. One left out with `skip` for want of a network is asked for again with the next passage, a jump, or `online`. Offer `anew` only for `other_version`: it starts the Surah from its beginning.
@@ -50,4 +50,4 @@ Fill `AudioOutput` (`src/output.ts`). It decides nothing.
 
 ## Tests
 
-`properties.test.ts` plays random setups and random listeners, and compares what is heard with `testing-model.ts`, which follows the PRD by hand. When a rule changes, change the model from the PRD, never from the machine. `testing-room.ts` checks the state after each event. `bun run test:long` runs 25 times as many cases. In `FakeOutput`, `foretold` says which files were named by `prepare` before they were loaded.
+`properties.test.ts` plays random setups and random listeners, and compares what is heard with `testing-model.ts`, which follows the PRD by hand. `testing-owed.ts` knows no rule of the player: it only says which Ayahs and rounds must have been heard. When a rule changes, change both from the PRD, never from the machine. `testing-room.ts` checks the state after each event. `bun run test:long` runs 25 times as many cases. In `FakeOutput`, `foretold` says which files were named by `prepare` before they were loaded.
