@@ -112,7 +112,7 @@ address() {
 	echo "$at"
 }
 
-unset DATABASE_URL REDIS_URL NATS_URL SMTP_HOST SMTP_PORT
+unset DATABASE_URL REDIS_URL NATS_URL SMTP_HOST SMTP_PORT S3_ENDPOINT S3_BROWSER_ENDPOINT S3_PUBLIC_URL
 for service in $needed; do
 	case $service in
 	postgres)
@@ -130,6 +130,10 @@ for service in $needed; do
 	mailpit)
 		at=$(address mailpit 1025)
 		export SMTP_HOST="${at%:*}" SMTP_PORT="${at##*:}"
+		;;
+	s3)
+		at=$(address s3 8333)
+		export S3_ENDPOINT="http://$at" S3_BROWSER_ENDPOINT="http://$at" S3_PUBLIC_URL="http://$at/${S3_PUBLIC_BUCKET:-qp-public}"
 		;;
 	*) die "on-stack.sh knows no service \"$service\"" ;;
 	esac

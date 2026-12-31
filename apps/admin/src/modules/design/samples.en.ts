@@ -7,6 +7,9 @@ export const samples = {
   verse: ["Verse", "verse"],
   meaning: ["Translation", "meaning, added-words"],
   colours: ["Colours", "bg-…, text-…"],
+  coverBar: ["Bar on the cover", "cover"],
+  coverPassage: ["What is being read", "bg-brand-soft"],
+  coverPlayer: ["Player on the cover", "cover, border-gold"],
   shapes: ["Corners and shadows", "rounded-…, shadow-…"],
   icons: ["Icons", "@qp/ui/icons"],
 

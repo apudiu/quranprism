@@ -17,6 +17,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [request-context-ends-on-half-close](memory/request-context-ends-on-half-close.md): work that must survive the request
 - [ids-compared-as-text](memory/ids-compared-as-text.md): "is this my own?"
 - [jobs-and-messages](memory/jobs-and-messages.md): a job, a timer, or something sent through NATS
+- [files-and-audio](memory/files-and-audio.md): taking, measuring, showing or playing a file
 - [bcrypt-under-the-race-detector](memory/bcrypt-under-the-race-detector.md): Go tests that are very slow
 
 **Web**
@@ -28,4 +29,5 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [bun-traps](memory/bun-traps.md): scripts, images, or a check that passes too easily
 - [node-modules-in-containers](memory/node-modules-in-containers.md): a new package or workspace
 - [docs-site-image](memory/docs-site-image.md): `make docs`
+- [measuring-audio](memory/measuring-audio.md): loudness, levels or test tones
 - [tanzil-download](memory/tanzil-download.md): importing the Arabic text

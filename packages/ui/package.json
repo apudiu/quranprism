@@ -19,7 +19,6 @@
     "./calendar": "./src/calendar/index.ts",
     "./data": "./src/data/index.ts",
     "./lint": "./lint/index.js",
-    "./palettes": "./src/palettes/palettes.ts",
     "./theme": "./src/theme.ts",
     "./theme-store": "./src/theme-store.ts"
   },

@@ -5,9 +5,12 @@ Every command is typed at the root of the repository. `make` alone lists them.
 ## Two ways, one at a time
 
 - **`make up`**: everything in Docker, with live reload: `air` rebuilds the API, vite the web apps. `make logs` follows them, `make down` stops them and keeps the data.
-- **`make dev`**: PostgreSQL, Redis, NATS and Mailpit in Docker, the API on this machine. Beside it, each in a terminal of its own: `make web`, `make admin`, `make worker`, `make cron`. Without the worker no link for a new password goes out.
+- **`make dev`**: PostgreSQL, Redis, NATS, Mailpit and the file store in Docker, the API on this machine. Beside it, each in a terminal of its own: `make web`, `make admin`, `make worker`, `make cron`. Without the worker no link for a new password goes out. It needs `ffmpeg` on this machine and does not start without it.
 
 Both use the same ports, so end one before you start the other. `make infra` starts only what the programs need.
+
+The file store is SeaweedFS, an S3 server under the Apache licence, on port 8333. Its keys are in `infra/s3/dev.json` and `apps/api/.env.dev`; `make infra` and `make up` make its
+buckets (`qp storage:setup`, safe to repeat).
 
 On this machine, the programs get their addresses from `tools/on-stack.sh`, which asks Docker for the containers of **this** checkout and refuses to run without them.
 Do not start `qp` by hand with an address you remember: port 5432 may be the database of another project, and `make fresh` empties what it is pointed at.
@@ -48,7 +51,7 @@ A new migration is a file in `apps/api/migrations`, `YYYYMMDDHHMMSS_what.sql`, w
 |---|---|
 | `make check` | everything that needs no containers: linters, types, tests, builds, and that generated files fit |
 | `make lint-api`, `make test-api`, `make test-web` | one part of it |
-| `make test-integration` | the API against a real PostgreSQL and Redis, in containers that it starts and removes itself |
+| `make test-integration` | the API against a real PostgreSQL, Redis and S3 server, in containers that it starts and removes itself, and with the `ffmpeg` of this machine |
 | `make format` | lays out all code |
 | `make drift` | only the generated files: queries and API description |
 
@@ -56,11 +59,14 @@ The linter for Go is a program of its own; `make lint-api` says how to get it. T
 
 ## Production
 
-Two images. Both take their settings from the environment.
+Three images. All take their settings from the environment.
 
-- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:worker`, `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `admin:grant`.
+- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `admin:grant`.
   Before each new version: `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`. When one of them fails, the new version must not go live: `content:ingest` fails when the stored Arabic text is not the pinned one.
   Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
+- **The same file with `--target worker`** holds the same `qp` with `ffmpeg`, for `serve:worker`. It does not start when ffmpeg does not work. The version is pinned, because another one may measure
+  a little differently. Alpine keeps only the newest: when the build no longer finds it, take the next one, and run `make test-media`.
+  Each ffmpeg may take 512 MB. API and worker need room in `/tmp` for the files they work on; what a killed process left there is removed at the next start. Let the worker reach only the store, the databases, NATS and the mail server: ffmpeg reads files of strangers there.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
   the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
   the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
@@ -78,6 +84,23 @@ What has to be right in front of them:
 **When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) say why. "The check could not run" is about the database; the API tries again every ten seconds and opens the text by itself. Otherwise
 Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts right names, meanings and sajdah notes. An Ayah or a Surah that differs is never overwritten by a program: find out who changed it, restore the tables from a backup, then run
 `qp content:ingest`, which also opens the text again. `content.check_overdue` means that no check has passed for 36 hours: `serve:worker` or `serve:cron` does not run. Caches may hold an answer for an hour: empty the CDN for `/v1/surahs*` and `/v1/juz`.
+
+**The buckets** (AWS S3 or Cloudflare R2; what development does is in `platform/storage/setup.go`)
+
+| | `private` | `public` |
+|---|---|---|
+| Keys of the API and the scheduler (`S3_ACCESS_KEY`) | list, get, put; **no delete** | list, get |
+| Keys of the worker (`S3_WORKER_ACCESS_KEY`) | list, get, put, delete | list, get, put, delete |
+| Everybody | nothing | get, no list; CORS: `GET` and `HEAD` with `Range`, any origin |
+
+- Both sets of keys need the right to list: without it S3 answers 403 for a file that is not there, and not 404.
+- **Nobody may replace a file in `private`.** The code never does, but the right to put is also the right to put over something, so the bucket has to refuse it. (The store of development does not know such a rule.)
+  - **S3**: a bucket policy denies `s3:PutObject` on `private/*` to everybody when the request has no `If-None-Match`: `"Condition": {"Null": {"s3:if-none-match": "true"}}`. Our `Put` sends it. The rule also refuses copies into `private` and uploads
+    in parts, which we do not use. Do not exempt `s3:ObjectCreationOperation`, as the examples of AWS do: we need no parts. Versioning on, as a second net.
+  - **R2** knows no such policy, and its keys cannot forbid deleting alone. A **bucket lock** without an end refuses both replacing and deleting, by prefix. Set it for the prefixes whose files must stay, and leave out those with files that a job deletes, such as exports
+    (`PRV-1`): what is locked, the worker cannot delete either, and a person has to lift the rule first. Without a lock, whoever has the keys of the API can replace and delete.
+- A file that was damaged on the way is refused by the store: `Put` sends `Content-MD5`, which S3 and R2 both compare. `Fetch` compares the SHA-256 with that of the file when it was received.
+- When the store does not answer, the API stays ready: only what needs a file fails, and says so.
 
 The manifests for Kubernetes are not written yet (`infra/k8s`).
 
