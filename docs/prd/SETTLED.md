@@ -84,4 +84,4 @@ rule), high (data or addresses).
 | S73 | A server that dies while it sends an email | The email counts as sent | Rather one mail too few than two; the inbox has it | low |
 | S74 | Limits of bookmarks | 10,000 for a person, 200 categories, 50 categories on one bookmark. The Ayah of a bookmark cannot be changed, a category can be renamed | Nobody honest reaches them | low |
 | S75 | Why a public link was disabled | Stands on the page, not in the email | Words of staff do not belong in a mailbox | low |
-| S76 | What stays of an erased account | Nothing in `users`; the audit log keeps its entries without the person, and is not part of the export | `PRV-5` allows it, and an empty row helps nobody | middle: a lawyer should look at the audit log and the export |
+| S76 | What stays of an erased account | Nothing in `users`; the audit log keeps its entries without the person, whether they acted or were acted on, and is not part of the export | `PRV-5` allows it, and an empty row helps nobody | middle: a lawyer should look at the audit log and the export |
