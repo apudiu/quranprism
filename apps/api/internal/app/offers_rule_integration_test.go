@@ -776,7 +776,8 @@ func TestEveryColumnOfTheRuleWasThoughtAbout(t *testing.T) {
 			t.Errorf("the rule reads %s, which is not in askedByTheRule", table)
 		}
 	}
-	if jit := a.Rows(`SHOW jit`)[0][0]; jit != "off" {
+	// As a parameter of the start its source would be "client".
+	if jit := a.Rows(`SELECT setting || ' by ' || source FROM pg_settings WHERE name = 'jit'`)[0][0]; jit != "off by session" {
 		t.Errorf("jit is %s: the 114 Surahs of a Reciter would take two seconds and not a tenth of one", jit)
 	}
 	if len(words) < 500 {

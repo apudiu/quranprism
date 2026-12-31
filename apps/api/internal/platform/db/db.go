@@ -31,11 +31,10 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config, log *slog.Logger) (*pgxpool.Po
 	if err != nil {
 		return nil, fmt.Errorf("db: parse config: %w", err)
 	}
-	// Compiling a query costs PostgreSQL up to two seconds, and pays off only for reports that
-	// run much longer than anything here. Version 19 has it off by default.
-	poolCfg.ConnConfig.RuntimeParams["jit"] = "off"
-
-	poolCfg.AfterConnect = inUTC
+	poolCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		inUTC(conn)
+		return withoutJIT(ctx, conn)
+	}
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
 	if err != nil {
@@ -60,7 +59,16 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config, log *slog.Logger) (*pgxpool.Po
 
 // inUTC makes every time that is read one in UTC, and so every answer and every copy of somebody's
 // data. pgx takes the zone of the machine.
-func inUTC(_ context.Context, conn *pgx.Conn) error {
+func inUTC(conn *pgx.Conn) {
 	conn.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+}
+
+// withoutJIT: compiling a query costs PostgreSQL up to two seconds, and pays off only for
+// reports that run much longer than anything here. Version 19 has it off by default. It is not
+// a parameter of the start, because a pooler in between refuses those that it does not know.
+func withoutJIT(ctx context.Context, conn *pgx.Conn) error {
+	if _, err := conn.Exec(ctx, "SET jit = off"); err != nil {
+		return fmt.Errorf("db: turn jit off: %w", err)
+	}
 	return nil
 }
