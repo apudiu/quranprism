@@ -1763,3 +1763,23 @@ it("a choice that was taken out and saved follows the record again", async () =>
   expect($<HTMLInputElement>("[name=who]").value).toBe("p9");
   expect(isUnsaved()).toBe(false);
 });
+
+it("puts the text of a search field where the page begins", async () => {
+  const { input } = form(() => (
+    <Field name="who" label="Who">
+      {(c) => <Combobox {...c} label="Who" choices={PEOPLE} />}
+    </Field>
+  ));
+  // In the direction of what is typed, and at the edge of the page in both fields (LOC-3).
+  const isAtEdge = () => {
+    expect(input("who").dir).toBe("auto");
+    expect(input("who").classList).toContain("from-page-edge");
+  };
+  isAtEdge();
+  input("who").focus();
+  type(input("who"), "Ri");
+  await until(() => expect(document.querySelector("[role=listbox]")).not.toBeNull());
+  await settle();
+  isAtEdge();
+  expect(input("who").value).toBe("Ri");
+});

@@ -297,7 +297,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
               spellcheck="false"
               dir="auto"
               defaultValue={label()}
-              class={BARE}
+              class={[BARE, "from-page-edge"]}
               onInput={(e) => typed(e.currentTarget.value)}
               onClick={openAll}
               // Also when the full field takes the place of this one, while somebody types in

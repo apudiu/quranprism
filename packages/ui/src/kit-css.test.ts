@@ -71,3 +71,10 @@ test("a verse runs from right to left on every page, in its own font and no othe
   );
   expect(block("@keyframes verse-late", tokens)).toMatch(/from \{\s+opacity: 0;/);
 });
+
+test("what is typed in its own direction stands at the edge of the page (LOC-3)", () => {
+  // Chrome knows it by the first name alone.
+  expect(block("@utility from-page-edge ")).toMatch(
+    /text-align: -webkit-match-parent;\s+text-align: match-parent;/,
+  );
+});

@@ -99,6 +99,8 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
   /** The mouse is on the row already: scrolling to it would move it away. */
   let isByMouse = false;
   let isReset = false;
+  /** Puts what should stand in the field there. */
+  let agree: (() => void) | undefined;
 
   const rowId = (key: string): string => `${own}-${encodeURIComponent(key)}`;
   /** The one that stands in the field. */
@@ -218,16 +220,17 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
     const isLong = createMemo(() => nodes().length > LONG);
     const at = (): number => nodes().findIndex((node) => node.key === keys().focusedKey());
 
-    createEffect(
-      () => [text(), box.inputValue()] as const,
-      ([wanted, now]) => {
-        if (now !== wanted) box.setInputValue(wanted);
+    agree = () =>
+      untrack(() => {
+        const wanted = text();
+        // Setting it comes back here, once the field has it.
+        if (box.inputValue() !== wanted) return void box.setInputValue(wanted);
         // The browser puts this into the field at a reset, before anybody hears of it.
         if (input) input.defaultValue = wanted;
         // Chosen, or back after a search: the next letter takes its place, and is not added to it.
-        if (now === wanted && untrack(single) && document.activeElement === input) input?.select();
-      },
-    );
+        if (single() && document.activeElement === input) input?.select();
+      });
+    createEffect(text, () => agree?.());
     createEffect(
       () => (props.isWaiting ? keys().focusedKey() : undefined),
       (key) => {
@@ -338,7 +341,11 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
             autocapitalize="none"
             dir="auto"
             placeholder={inShort() ?? (props.chosen.length === 0 ? props.placeholder : undefined)}
-            class={[BARE, "text-ellipsis", { "placeholder:text-ink!": inShort() !== undefined }]}
+            class={[
+              BARE,
+              "from-page-edge text-ellipsis",
+              { "placeholder:text-ink!": inShort() !== undefined },
+            ]}
             onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) => {
               isByMouse = false;
               opened = undefined;
@@ -511,6 +518,8 @@ export function SearchBox(props: SearchBoxProps): JSX.Element {
       return !isReset;
     },
     closeOnSelection: false,
+    // After what was typed has reached us: until then the two differ by right.
+    onInputChange: () => queueMicrotask(() => agree?.()),
     allowsEmptyCollection: true,
     shouldFocusWrap: true,
     removeOnBackspace: false,

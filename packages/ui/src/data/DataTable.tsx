@@ -297,7 +297,8 @@ export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
         {
           groups: () => [...(table?.tBodies ?? [])],
           keyOf: (row) => placeOf(row)?.key,
-          rowOf: (key) => rowAt(untrack(rows)?.findIndex((row) => props.rowKey(row) === key) ?? -1),
+          rowOf: (key) =>
+            rowAt(untrack(() => rows()?.findIndex((row) => props.rowKey(row) === key)) ?? -1),
         },
       );
     },
@@ -337,8 +338,8 @@ export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
     const row = (target as Element | null)?.closest?.("tbody > tr");
     if (!row || !table?.contains(row)) return undefined;
     const index = [...table.querySelectorAll("tbody > tr")].indexOf(row);
-    const item = rows()?.[index];
-    return item === undefined ? undefined : { key: props.rowKey(item), index };
+    const item = untrack(rows)?.[index];
+    return item === undefined ? undefined : { key: untrack(() => props.rowKey(item)), index };
   };
   createEffect(rows, (now) => {
     if (!now) return;

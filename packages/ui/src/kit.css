@@ -599,6 +599,16 @@
   }
 }
 
+/*
+ * For an input with dir="auto": what is typed runs in its own direction and stands at the edge
+ * where the text of the page begins. By itself Latin text on a Persian page goes to the far end,
+ * beside the arrow.
+ */
+@utility from-page-edge {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
 @utility meaning {
   font-size: calc(1.125rem * var(--reading-scale, 1));
   line-height: 1.6;
