@@ -7,6 +7,11 @@ RETURNING *;
 -- Until the end of the transaction nobody else changes this user or their sessions.
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
+-- name: LockUserToErase :exec
+-- Stronger than LockUser: it also waits for rows being written that refer to this one, and lets
+-- no new ones begin.
+SELECT id FROM users WHERE id = $1 FOR UPDATE;
+
 -- name: GetUserByID :one
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 

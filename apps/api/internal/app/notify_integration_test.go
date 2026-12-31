@@ -399,6 +399,35 @@ func TestAnActorWhoIsGone(t *testing.T) {
 	}
 }
 
+// Somebody is erased while something they did is just being written.
+func TestErasingWaitsForWhatIsBeingSent(t *testing.T) {
+	a, p := startPost(t)
+	bob, bobID := join(a, "bob@b.test", "Bob")
+	_, alice := join(a, "alice@b.test", "Alice")
+	erased := make(chan error, 1)
+	err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
+		if err := p.svc.Send(t.Context(), tx, shared(alice, bobID, uuid.New())); err != nil {
+			return err
+		}
+		go func() {
+			erased <- db.InTx(context.WithoutCancel(t.Context()), a.Pool, func(tx db.Tx) error {
+				return everythingPersonal(a).Erase(context.WithoutCancel(t.Context()), tx, alice)
+			})
+		}()
+		eventually(t, "the erasing waits", func() bool { return a.Count(`SELECT COUNT(*) FROM pg_locks WHERE NOT granted`) > 0 })
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-erased; err != nil {
+		t.Fatal(err)
+	}
+	if left := traces(a, alice.String()); len(left) != 0 || names(lines(bob, "")[0]) != "<nil>" {
+		t.Errorf("the id still stands in %v", left)
+	}
+}
+
 const sharedEmails = "/v1/me/notification-preferences/playlist_shared_to_you"
 
 // NOT-13: ten playlists, ten lines, one email, whatever the number of workers.

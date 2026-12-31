@@ -249,6 +249,17 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
+const lockUserToErase = `-- name: LockUserToErase :exec
+SELECT id FROM users WHERE id = $1 FOR UPDATE
+`
+
+// Stronger than LockUser: it also waits for rows being written that refer to this one, and lets
+// no new ones begin.
+func (q *Queries) LockUserToErase(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUserToErase, id)
+	return err
+}
+
 const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec
 UPDATE users
 SET email_verified_at = COALESCE(email_verified_at, NOW()),

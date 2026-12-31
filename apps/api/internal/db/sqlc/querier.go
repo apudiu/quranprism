@@ -177,6 +177,9 @@ type Querier interface {
 	LockLoginAttempts(ctx context.Context, email string) error
 	// Until the end of the transaction nobody else changes this user or their sessions.
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
+	// Stronger than LockUser: it also waits for rows being written that refer to this one, and lets
+	// no new ones begin.
+	LockUserToErase(ctx context.Context, id uuid.UUID) error
 	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
