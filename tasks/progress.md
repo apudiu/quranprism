@@ -18,6 +18,8 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Sources, permissions, languages, Translators, Editions, country blocks** (`2f4dcf3`): module `catalog`, 37 operations for staff, the one rule of permission in SQL, purging, `CATALOG_MODE`. After an update: `make migrate` and `make seed`.
 - **Core of the player** (`143838d`): `packages/player`, decides what is heard next, without sound, page or network; 167 tests, `bun run test:long` for the long random ones.
 - **Personal data, bookmarks, notifications** (`c69d859`): `internal/personal` (what is kept of people, exported and erased), modules `bookmark` and `notify`, emails in five languages with one click to stop them. After an update: `make migrate`.
+- **Admin pages of the catalog** (`39bfd53`): Sources and what they allow today, permissions, purging, languages, Translators, Editions, country blocks.
+- **Import of the texts** (`b03005f`): files of publishers taken without changing a letter, questions for everything uncertain, a person compares each Surah, publishing, comparing versions, a nightly check.
 
 ## Active Tasks
 

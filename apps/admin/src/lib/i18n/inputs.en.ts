@@ -36,5 +36,14 @@ export const inputs = {
   clear: "Clear",
   clearAll: "Clear all",
   clearSearch: "Clear the search",
+  chooseOrDrop: "Choose a file, or drop it here",
+  chooseFile: "Choose a file.",
+  fileTooLarge: message<{ size: string; most: string }>(
+    "This file has {{ size }}. It can have {{ most }} at most.",
+  ),
+  fileOfOtherKind: "This kind of file cannot be used here.",
+  fileEmpty: "There is nothing in this file.",
+  removeFile: "Take the file away",
+  uploading: "The file is being uploaded.",
   reason: "Reason",
 };

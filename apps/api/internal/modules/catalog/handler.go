@@ -117,21 +117,61 @@ type (
 		pagination.Query
 		EditionFilter
 	}
+	textVersionsInput struct {
+		pagination.Query
+		TextVersionFilter
+	}
+	textFindingsInput struct {
+		IDInput
+		pagination.Query
+		TextFindingFilter
+	}
+	surahInput struct {
+		IDInput
+		Surah int16 `query:"surah" required:"true" minimum:"1" maximum:"114"`
+	}
+	compareSurahInput struct {
+		IDInput
+		Surah int16 `path:"surah" minimum:"1" maximum:"114"`
+		Body  CompareSurahRequest
+	}
+	comparedWith struct {
+		IDInput
+		Before uuid.UUID `query:"before" required:"true" format:"uuid" doc:"The version to compare with, of the same Edition."`
+	}
+	textChangesInput struct {
+		IDInput
+		pagination.Query
+		ChangeFilter
+		Before uuid.UUID `query:"before" required:"true" format:"uuid" doc:"The version to compare with, of the same Edition."`
+	}
+	textInput struct {
+		FileInput
+		TextImport
+	}
 	blocksInput struct {
 		pagination.Query
 		CountryBlockFilter
 	}
 )
 
-// documentInput only keeps the body, which the handler reads as a stream: Huma would hold
+// uploaded says that the body of an operation is a file.
+func uploaded(op huma.Operation) huma.Operation {
+	op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{
+		"application/octet-stream": {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}},
+	}}
+	return op
+}
+
+// FileInput only keeps the body, which the handler reads as a stream: Huma would hold
 // it in memory.
-type documentInput struct {
+type FileInput struct {
 	IDInput
 	stream io.Reader
 }
 
 // Resolve satisfies huma.Resolver.
-func (in *documentInput) Resolve(ctx huma.Context) []error {
+func (in *FileInput) Resolve(ctx huma.Context) []error {
 	in.stream = ctx.BodyReader()
 	return nil
 }
@@ -182,12 +222,8 @@ func (h *Handler) Register(api huma.API) {
 			return s.PurgeSource(ctx, who, id, in.Slug)
 		}))
 
-	upload := op("source:update", "upload-permission-document", post, "/sources/{id}/permission-documents",
-		"Upload the document of a permission: a PDF, a picture or a mail", created)
-	upload.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{
-		"application/octet-stream": {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}},
-	}}
-	huma.Register(api, h.guard.Uploads(upload), reads(func(ctx context.Context, in *documentInput) (PermissionDocument, error) {
+	huma.Register(api, h.guard.Uploads(uploaded(op("source:update", "upload-permission-document", post, "/sources/{id}/permission-documents",
+		"Upload the document of a permission: a PDF, a picture or a mail", created))), reads(func(ctx context.Context, in *FileInput) (PermissionDocument, error) {
 		return s.ReceiveDocument(ctx, in.ID, in.stream)
 	}))
 	huma.Register(api, op("source:view", "list-permission-records", get, "/permission-records", "List permission records", ok),
@@ -232,6 +268,8 @@ func (h *Handler) Register(api huma.API) {
 	huma.Register(api, op("translator:disable", "enable-edition", post, "/editions/{id}/enable",
 		"Make a disabled Edition a draft again", ok), changesByID(s.EnableEdition))
 
+	h.registerTexts(api, op)
+
 	huma.Register(api, op("source:view", "list-country-blocks", get, "/country-blocks", "List what is blocked where", ok),
 		reads(func(ctx context.Context, in *blocksInput) (pagination.Page[CountryBlockView], error) {
 			items, total, err := s.CountryBlocks(ctx, in.Query, in.CountryBlockFilter)
@@ -247,6 +285,76 @@ func (h *Handler) Register(api huma.API) {
 			}
 			return nil, s.UnblockCountry(ctx, who, in.ID)
 		})
+}
+
+// registerTexts are the operations on the texts of the Editions.
+func (h *Handler) registerTexts(api huma.API, op func(permission, id, method, path, summary string, status int) huma.Operation) {
+	s := h.svc
+	const get, post, ok = http.MethodGet, http.MethodPost, http.StatusOK
+
+	huma.Register(api, h.guard.Uploads(uploaded(op("edition:import_text", "import-text", post, "/editions/{id}/text-versions",
+		"Import the file of a publisher. A job reads it: ask for the text version until it is checking", ok))),
+		writes(func(ctx context.Context, who audit.Actor, in *textInput) (ImportedText, error) {
+			return s.ImportText(ctx, who, in.ID, in.TextImport, in.stream)
+		}))
+	huma.Register(api, h.guard.Uploads(uploaded(op("edition:import_text", "upload-text-mapping", post, "/editions/{id}/text-mappings",
+		"Upload how an Edition counts its Ayahs, before its text", http.StatusCreated))),
+		reads(func(ctx context.Context, in *FileInput) (TextMapping, error) {
+			return s.ReceiveMapping(ctx, in.ID, in.stream)
+		}))
+
+	huma.Register(api, op("translator:view", "list-text-versions", get, "/text-versions", "List the texts of the Editions", ok),
+		reads(func(ctx context.Context, in *textVersionsInput) (pagination.Page[TextVersionView], error) {
+			items, total, err := s.TextVersions(ctx, in.Query, in.TextVersionFilter)
+			return pageOf(in.Query, items, total, err)
+		}))
+	huma.Register(api, op("translator:view", "get-text-version", get, "/text-versions/{id}", "One text version, and how far its import is", ok), byID(s.TextVersion))
+	huma.Register(api, op("edition:import_text", "get-text-file", get, "/text-versions/{id}/file",
+		"An address of the file as it was received, for five minutes", ok), byID(s.OriginalOf))
+	huma.Register(api, op("translator:view", "list-text-segments", get, "/text-versions/{id}/segments", "The text of one Surah, from the moment the file is read", ok),
+		reads(func(ctx context.Context, in *surahInput) (SegmentList, error) {
+			return s.Segments(ctx, in.ID, in.Surah)
+		}))
+
+	huma.Register(api, op("translator:view", "list-text-findings", get, "/text-versions/{id}/findings", "What the import check found", ok),
+		reads(func(ctx context.Context, in *textFindingsInput) (pagination.Page[TextFindingView], error) {
+			items, total, err := s.TextFindings(ctx, in.ID, in.Query, in.TextFindingFilter)
+			return pageOf(in.Query, items, total, err)
+		}))
+	huma.Register(api, op("translator:view", "count-text-findings", get, "/text-versions/{id}/finding-counts",
+		"How many findings there are of each kind", ok), byID(s.CountTextFindings))
+	huma.Register(api, op("edition:import_text", "answer-text-finding", post, "/text-findings/{id}/answer", "Answer a finding", ok), changesWith(s.AnswerTextFinding))
+	huma.Register(api, op("edition:import_text", "answer-alike-text-findings", post, "/text-versions/{id}/answers",
+		"Answer all open findings of one pattern", ok), changesWith(s.AnswerAlikeTextFindings))
+	huma.Register(api, op("edition:import_text", "complete-text-check", post, "/text-versions/{id}/complete",
+		"End the questions and make the text from the answers", ok), changesByID(s.CompleteTextCheck))
+	huma.Register(api, op("edition:import_text", "refuse-text-version", post, "/text-versions/{id}/refuse",
+		"Refuse a text that is not used, so that its file can be imported anew", ok), because(s.RefuseText))
+
+	huma.Register(api, op("translator:view", "list-surahs-of-text", get, "/text-versions/{id}/surahs",
+		"How long each Surah is beside the Arabic, and which Ayahs a person has to compare with the publisher's own page", ok), byID(s.Surahs))
+	huma.Register(api, op("edition:import_text", "compare-surah-of-text", post, "/text-versions/{id}/surahs/{surah}/comparison",
+		"Say whether a Surah is the same as the publisher's. Without all 114 a text is not published", ok),
+		writes(func(ctx context.Context, who audit.Actor, in *compareSurahInput) (TextVersionView, error) {
+			return s.CompareSurah(ctx, who, in.ID, in.Surah, in.Body)
+		}))
+
+	huma.Register(api, op("edition:publish", "publish-text-version", post, "/text-versions/{id}/publish",
+		"Publish a text, or learn all that is missing", ok), changesByID(s.PublishText))
+	huma.Register(api, op("edition:publish", "withdraw-text-version", post, "/text-versions/{id}/withdraw",
+		"Take a published text out at once", ok), because(s.WithdrawText))
+
+	huma.Register(api, op("translator:view", "compare-text-versions", get, "/text-versions/{id}/comparison",
+		"How many passages differ from another version, for each Surah", ok),
+		reads(func(ctx context.Context, in *comparedWith) (TextComparison, error) {
+			return s.CompareTexts(ctx, in.ID, in.Before)
+		}))
+	huma.Register(api, op("translator:view", "list-text-changes", get, "/text-versions/{id}/changes",
+		"The passages that differ from another version", ok),
+		reads(func(ctx context.Context, in *textChangesInput) (pagination.Page[TextChange], error) {
+			items, total, err := s.TextChanges(ctx, in.ID, in.Before, in.Query, in.ChangeFilter)
+			return pageOf(in.Query, items, total, err)
+		}))
 }
 
 // switched fixes the answer of a method that disables or enables.

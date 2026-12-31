@@ -1,6 +1,7 @@
 import { message } from "@qp/ui";
 
 import { access } from "~/modules/access/messages.en";
+import { catalog } from "~/modules/catalog/messages.en";
 
 import { inputs } from "./inputs.en";
 
@@ -38,6 +39,7 @@ export const en = {
   },
   // Groups of the navigation.
   groups: {
+    catalog: "Catalog",
     access: "People and access",
   },
   states: {
@@ -167,5 +169,6 @@ export const en = {
     title: "Not found",
     home: "To the start",
   },
+  catalog,
   access,
 };

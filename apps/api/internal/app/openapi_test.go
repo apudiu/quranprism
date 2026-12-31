@@ -88,6 +88,15 @@ func TestPermissionsOfTheAdminOperations(t *testing.T) {
 		"list-editions": "translator:view", "get-edition": "translator:view", "create-edition": "translator:create",
 		"update-edition": "translator:update", "disable-edition": "translator:disable", "enable-edition": "translator:disable",
 		"publish-edition": "edition:publish", "show-edition-in-demo": "edition:publish",
+
+		"list-text-versions": "translator:view", "get-text-version": "translator:view", "list-text-segments": "translator:view",
+		"list-surahs-of-text": "translator:view", "compare-surah-of-text": "edition:import_text",
+		"list-text-findings": "translator:view", "count-text-findings": "translator:view",
+		"compare-text-versions": "translator:view", "list-text-changes": "translator:view",
+		"import-text": "edition:import_text", "upload-text-mapping": "edition:import_text", "get-text-file": "edition:import_text",
+		"answer-text-finding": "edition:import_text", "answer-alike-text-findings": "edition:import_text",
+		"complete-text-check": "edition:import_text", "refuse-text-version": "edition:import_text",
+		"publish-text-version": "edition:publish", "withdraw-text-version": "edition:publish",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
@@ -142,6 +151,9 @@ func TestEveryParameterIsDeclared(t *testing.T) {
 // The text comes from the pinned files, and no request can change it (CON-8, CMP-6).
 func TestNothingWritesToTheText(t *testing.T) {
 	for path, methods := range operations(t) {
+		if strings.HasPrefix(path, "/v1/admin/text-versions/") { // of a translation, and only what a person says about it
+			continue
+		}
 		if !strings.Contains(path, "surah") && !strings.Contains(path, "ayah") && !strings.Contains(path, "juz") {
 			continue
 		}

@@ -8,9 +8,10 @@ import type { NavGroup, NavItem, Opens } from "~/lib/registry";
 import { modules } from "~/modules";
 
 /** The groups in their order. */
-const GROUPS: NavGroup[] = ["access"];
+const GROUPS: NavGroup[] = ["catalog", "access"];
 
 export const GROUP_LABEL: Record<NavGroup, MessageKey> = {
+  catalog: "groups.catalog",
   access: "groups.access",
 };
 

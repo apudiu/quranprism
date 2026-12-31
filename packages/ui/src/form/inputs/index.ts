@@ -2,6 +2,7 @@ export { ChooseSeveral } from "./ChooseSeveral";
 export { Combobox, type Choice } from "./Combobox";
 export { DateInput } from "./DateInput";
 export { DateRangeInput, type RangeEnd } from "./DateRangeInput";
+export { FileInput, type FileInputProps } from "./FileInput";
 export { MonthInput } from "./MonthInput";
 export { NumberInput } from "./NumberInput";
 export { ReasonDialog } from "./ReasonDialog";

@@ -1,6 +1,6 @@
 # C5a · Reciters and their files
 
-Worktree `wt-content`, a new branch `work/t-004-reciters` from the trunk after C4 is merged. New module `recitation` with the tables `reciters`, `voice_confirmations`, `listening_checks`, `audio_uploads`, `audio_files`; staff routes only. What is offered to listeners, coverage, the audio check and publishing are C5b; moving to another text and the public bucket are C5c. Do not begin them, but do not build against them either.
+Worktree `wt-content`, branch `work/t-004-reciters`, which begins at the end of C4. New module `recitation` with the tables `reciters`, `voice_confirmations`, `listening_checks`, `audio_uploads`, `audio_files`; staff routes only. What is offered to listeners, coverage, the audio check and publishing are C5b; moving to another text and the public bucket are C5c. Do not begin them, but do not build against them either.
 Read `docs/prd/recitation.md`, `sources.md` (`SRC-6`, `SRC-7`, `SRC-15`), `admin.md` (`ADM-6`, `ADM-8` to `ADM-10`), `V1-CONTRACTS.md` 2, 3, 4 and 6, `SETTLED.md` (S32, S33, S54, S55, S64), `memory/files-and-audio.md`, `memory/catalog-rules.md`, `memory/jobs-and-messages.md`, `apps/api/AGENTS.md`.
 
 The rule above all: **a file is stored as it came and never changed, and nobody can put it to a text it was not read from.**
@@ -18,6 +18,8 @@ The rule above all: **a file is stored as it came and never changed, and nobody 
 7. **Streamed** Reciters: only the kind and its columns (`url` of a file, `https`, no key); registering and checking them is C6.
 8. **For staff**: a Reciter's Surahs with what is there, what is missing, what is being measured and what was refused, in one request for all 114; the files of a Surah with their measures and findings; a signed address to listen to a file, which ends soon. The audit log for each change, the zip as one entry.
 9. **Joins to others**: `reciter_id` in `permission_scope` and `country_blocks` gets its foreign key; all new tables and folders go into the purge of a Source (`hangsOnSource`), also those bound to its Editions by another Source; columns that name a person get their `personal.go`.
+
+Also read `docs/IMPORT-TEXTS.md` and `tasks/reviews/C4.md` ("After the review"): an Edition stays `published` without a text, so ask for the text yourself; no word of a text goes into the audit log or an error; what comes from a file is cut before it is repeated. Migrations later than `20261231140000`. The integration tests already take 10 minutes: new ones share an app where they can.
 
 **Test sounds are tones made by ffmpeg, never speech, and none is committed.** Permissions: those `admin.md` names, plus `reciter:view` and `audio_file:view`, seeded.
 

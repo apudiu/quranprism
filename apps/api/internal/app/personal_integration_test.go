@@ -99,6 +99,12 @@ var nobody = map[string]string{
 	"permissions.name":                 "of a permission",
 	"sajdah_notes.not_counted_by":      "schools of law",
 	"sources.name":                     "of a publisher",
+	"text_versions.about":              "what a publisher's file says of itself",
+	"text_versions.problems":           "places in a file of a publisher",
+	"import_checks.details":            "places in a text of a publisher, and that text",
+	"import_checks.answer":             "what a text of a publisher means; who said so is import_checks.answered_by",
+	"segments.runs":                    "a text of a publisher",
+	"segments.notes":                   "a text of a publisher",
 	"surahs.name":                      "of a Surah",
 	"surahs.name_arabic":               "of a Surah",
 	"translators.name":                 "of a published work, as its Source prints it",
@@ -158,6 +164,19 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 		INSERT INTO permission_records (source_id, uses, whole_source, worldwide, countries, valid_from, credit, update_duties, only_while_text_is_latest,
 			document_key, document_name, document_type, document_bytes, document_sha256, created_by, withdrawn_at, withdrawn_reason, withdrawn_by)
 		SELECT id, '{text_display}', TRUE, TRUE, '{}', CURRENT_DATE, 'Press', '', FALSE, 'k', 'letter.pdf', 'application/pdf', 1, repeat('0', 64), $1, NOW(), 'over', $1 FROM s`, id, name)
+	// Triggers off: how such a version comes about is not the point here.
+	for _, sql := range []string{
+		`WITH t AS (INSERT INTO translators (language_id, name) SELECT id, 'Translator of ' || $2::TEXT FROM languages ORDER BY tag LIMIT 1 RETURNING id),
+			e AS (INSERT INTO editions (slug, translator_id, source_id, title) SELECT 'of-' || $2::TEXT, t.id, s.id, 'T' FROM t, sources s WHERE s.slug = 'of-' || $2::TEXT RETURNING id)
+			INSERT INTO text_versions (edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, reason, created_by, decided_by, decided_at)
+			SELECT id, 'refused', 'k', 1, repeat('0', 64), CURRENT_DATE, 'of ' || $2::TEXT, 'no', $1, $1, NOW() FROM e`,
+		`INSERT INTO import_checks (text_version_id, position, kind, pattern, details, answer, reason, answered_by, answered_at)
+			SELECT id, 1, 'copy', '', '{}', '{}', 'r', $1, NOW() FROM text_versions WHERE version = 'of ' || $2::TEXT`,
+		`INSERT INTO surah_comparisons (text_version_id, surah_id, ayahs, verdict, compared_with, compared_by, compared_at)
+			SELECT id, 1, '{1,2,7}', 'same', 'the book', $1, NOW() FROM text_versions WHERE version = 'of ' || $2::TEXT`,
+	} {
+		withoutTriggers(t, a, sql, id, name)
+	}
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at) VALUES ($1, 'playlist_shared_to_you', 1, NOW())`, id)
 	a.Exec(`INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ('hash of ' || $2::TEXT, $1, 'playlist_shared_to_you')`, id, name)
 	return b, id

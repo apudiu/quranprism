@@ -51,9 +51,9 @@ func startWithText(t *testing.T) *apptest.App {
 // behindTheTriggers is somebody with full rights on the database, or a disk that fails.
 func behindTheTriggers(a *apptest.App, statement string) {
 	for _, s := range []string{
-		`ALTER TABLE ayahs DISABLE TRIGGER USER`, `ALTER TABLE surahs DISABLE TRIGGER USER`,
+		`ALTER TABLE ayahs DISABLE TRIGGER USER`, `ALTER TABLE surahs DISABLE TRIGGER USER`, `ALTER TABLE segments DISABLE TRIGGER USER`, `ALTER TABLE surah_comparisons DISABLE TRIGGER USER`,
 		statement,
-		`ALTER TABLE ayahs ENABLE TRIGGER USER`, `ALTER TABLE surahs ENABLE TRIGGER USER`,
+		`ALTER TABLE ayahs ENABLE TRIGGER USER`, `ALTER TABLE surahs ENABLE TRIGGER USER`, `ALTER TABLE segments ENABLE TRIGGER USER`, `ALTER TABLE surah_comparisons ENABLE TRIGGER USER`,
 	} {
 		a.Exec(s)
 	}

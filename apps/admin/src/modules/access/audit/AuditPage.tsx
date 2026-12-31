@@ -14,11 +14,25 @@ import { t } from "~/lib/i18n";
 import { Entry } from "./Entry";
 import { ACTIONS, actionOf, actorOf, detailOf, subjectOf } from "./entry-words";
 import { words } from "./messages.en";
+import { useNames } from "./names";
 
 const w = createTranslator(words);
 
+/** What a page of its own sends here with its id, and what the API calls it. */
+const SUBJECTS = {
+  user: "user",
+  group: "group",
+  source: "source",
+  permission: "permission_record",
+  language: "language",
+  translator: "translator",
+  edition: "edition",
+} as const;
+type SubjectId = keyof typeof SUBJECTS;
+const SUBJECT_IDS = Object.keys(SUBJECTS) as SubjectId[];
+
 /** What the address can say: /audit-log?group=… comes from the page of that group. */
-const FILTERS = ["action", "user", "group", "by"] as const;
+const FILTERS = ["action", "by", ...SUBJECT_IDS] as const;
 type FilterId = (typeof FILTERS)[number];
 
 /** Who changed what, newest first (ADM-12, ADM-13). */
@@ -44,37 +58,46 @@ export default function AuditPage() {
   const clear = (): void => navigate(location.pathname, { replace: true });
   const isFiltered = (): boolean => FILTERS.some((id) => set()[id] !== undefined);
 
+  /** What it was sent here for: one thing, or none. */
+  const about = createMemo(() => SUBJECT_IDS.find((id) => set()[id] !== undefined));
+
   const log = useApiInfiniteQuery<AuditEntry>(() => {
-    // oxlint-disable-next-line solid/reactivity -- what is asked has to be what the key says
-    const { action, user, group, by } = set();
+    const { action, by, ...ids } = set();
+    const type = about();
+    const asked = {
+      action,
+      actor_user_id: by,
+      subject_type: type && SUBJECTS[type],
+      subject_id: type && ids[type],
+    };
     return {
-      queryKey: ["audit-log", { action, user, group, by }],
-      queryFn: ({ signal, offset }) =>
-        listAuditLog(
-          {
-            limit: 50,
-            offset,
-            action,
-            subject_type: user ? "user" : group ? "group" : undefined,
-            subject_id: user ?? group,
-            actor_user_id: by,
-          },
-          { signal },
-        ),
+      queryKey: ["audit-log", asked],
+      queryFn: ({ signal, offset }) => listAuditLog({ limit: 50, offset, ...asked }, { signal }),
       keepPrevious: true,
     };
   });
 
-  /** What a filter by an id is called: any entry it lets through says it. */
-  const nameIn = (
-    id: string | undefined,
-    of: "subject" | "actor",
-    otherwise: "oneUser" | "oneGroup",
-  ): string => {
+  const nameOf = useNames(
+    () => log.data ?? [],
+    () => {
+      const type = about();
+      return type === undefined || type === "user" || type === "group" ? undefined : SUBJECTS[type];
+    },
+  );
+
+  /** What a filter by an id is called: any entry it lets through says it, or the catalog does. */
+  const nameIn = (id: SubjectId | "by"): string | undefined => {
+    const value = set()[id];
+    if (value === undefined) return undefined;
+    const isActor = id === "by";
     const found = log.data?.find(
-      (entry) => entry[of === "actor" ? "actor_user_id" : "subject_id"] === id,
+      (entry) => entry[isActor ? "actor_user_id" : "subject_id"] === value,
     );
-    return (of === "actor" ? found?.actor_name : found?.subject_name) ?? w(otherwise);
+    // The API answers "" for a name that it does not know.
+    return (
+      (isActor ? found?.actor_name : found?.subject_name || nameOf(value)?.name) ||
+      w(id === "group" ? "oneGroup" : isActor || id === "user" ? "oneUser" : "oneThing")
+    );
   };
 
   const filters = (): Filter[] => [
@@ -86,23 +109,12 @@ export default function AuditPage() {
       options: ACTIONS.map((value) => ({ value, label: actionOf(value) })),
     },
     {
-      id: "user",
+      id: about() ?? "user",
       label: w("subject"),
-      value: set().user,
-      valueLabel: nameIn(set().user, "subject", "oneUser"),
+      value: set()[about() ?? "user"],
+      valueLabel: nameIn(about() ?? "user"),
     },
-    {
-      id: "group",
-      label: w("subject"),
-      value: set().group,
-      valueLabel: nameIn(set().group, "subject", "oneGroup"),
-    },
-    {
-      id: "by",
-      label: w("actor"),
-      value: set().by,
-      valueLabel: nameIn(set().by, "actor", "oneUser"),
-    },
+    { id: "by", label: w("actor"), value: set().by, valueLabel: nameIn("by") },
   ];
 
   const columns: Column<AuditEntry>[] = [
@@ -128,7 +140,7 @@ export default function AuditPage() {
       header: w("subject"),
       cell: (row) => (
         <>
-          <bdi>{subjectOf(row())}</bdi>
+          <bdi>{subjectOf(row(), nameOf)}</bdi>
           <Show when={detailOf(row())}>
             {(detail) => (
               <span class="text-ink-2">
@@ -179,7 +191,7 @@ export default function AuditPage() {
           onClearFilters={isFiltered() ? clear : undefined}
         />
       </Lists>
-      <Entry entry={open()} open={isOpen()} onOpenChange={setIsOpen} />
+      <Entry nameOf={nameOf} entry={open()} open={isOpen()} onOpenChange={setIsOpen} />
     </Page>
   );
 }

@@ -18,7 +18,8 @@ package acl
 var PermissionCatalog = []Permission{
 	{Name: "audit_log:view", Subject: "audit_log", Action: "view", Description: "Read audit log entries"},
 
-	{Name: "edition:publish", Subject: "edition", Action: "publish", Description: "Publish an Edition, or show it in the demo"},
+	{Name: "edition:import_text", Subject: "edition", Action: "import_text", Description: "Import the text of an Edition, answer what is unclear in it, and get the original file"},
+	{Name: "edition:publish", Subject: "edition", Action: "publish", Description: "Publish an Edition or its text, show it in the demo, withdraw a text"},
 
 	{Name: "group:create", Subject: "group", Action: "create", Description: "Create a new group"},
 	{Name: "group:delete", Subject: "group", Action: "delete", Description: "Delete a group"},
