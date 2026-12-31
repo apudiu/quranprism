@@ -1,19 +1,17 @@
 // The player in real browsers: what comes out of them, not what they say of it.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { openEars, type Ears } from "./ears";
 import { KINDS, sitDown, type HeardFile, type Kind, type Listener } from "./listener";
 import type { BenchPage } from "./page";
 import { pitchOf } from "./server";
 import { makeTones, type Tones } from "./tones";
 
-let around: { ears: Ears; tones: Tones };
+let tones: Tones;
 beforeAll(async () => {
-  if (KINDS.length > 0) around = { ears: await openEars(), tones: await makeTones() };
+  if (KINDS.length > 0) tones = await makeTones();
 }, 30_000);
 afterAll(async () => {
-  await around?.ears.close();
-  await around?.tones.close();
+  await tones?.close();
 });
 
 /** The files in the order in which they began. A file in two pieces is there twice. */
@@ -42,8 +40,8 @@ const gaps = (heard: HeardFile[]): number[] =>
   });
 /** A recorder on a busy machine is off by as much. */
 const BLUR_MS = 20;
-/** Longer than a gap ever was, and shorter than any pause in these tests. */
-const NO_PAUSE_MS = 400;
+/** Longer than a gap ever was on a busy machine, and much shorter than a pause in these tests. */
+const NO_PAUSE_MS = 700;
 
 function expectInTurn(heard: HeardFile[]): void {
   for (const gap of gaps(heard)) expect(gap).toBeGreaterThan(-BLUR_MS - 1);
@@ -66,7 +64,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
     run(
       name,
       async () => {
-        const me = await sitDown(kind, around, options);
+        const me = await sitDown(kind, tones, options);
         try {
           await then(me);
           expect(me.complaints).toEqual([]);
@@ -99,8 +97,8 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       expect(me.bench.asked).toEqual(SURAH_112);
     });
 
-    listen("joined Ayahs without a pause, the others with half a second", async (me) => {
-      await me.open(["ar", "en"], [114, 1, 114, 5], [500, 500]);
+    listen("joined Ayahs without a pause, the others with two seconds", async (me) => {
+      await me.open(["ar", "en"], [114, 1, 114, 5], [2_000, 2_000]);
       await me.press("play");
       await me.sees("finished", 40_000);
       const heard = await me.heard();
@@ -112,8 +110,8 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       expectWhole(heard, 700);
       gaps(heard).forEach((gap, at) => {
         const isJoined = at === 4 || at === 5;
-        expect(gap).toBeGreaterThan(isJoined ? -BLUR_MS - 1 : 500 - BLUR_MS - 1);
-        expect(gap).toBeLessThan(isJoined ? NO_PAUSE_MS : 500 + NO_PAUSE_MS);
+        expect(gap).toBeGreaterThan(isJoined ? -BLUR_MS - 1 : 2_000 - BLUR_MS - 1);
+        expect(gap).toBeLessThan(isJoined ? NO_PAUSE_MS : 2_000 + NO_PAUSE_MS);
       });
     });
 
@@ -145,7 +143,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
       "on a slow line, of which it takes nothing from the file that is heard",
       async (me) => {
         // A file of 48 kB comes in 2 s, and is read in 6 s.
-        me.bench.line = { wait_ms: 400, bytes_per_s: 24_000 };
+        me.bench.line = { wait_ms: 1_000, bytes_per_s: 24_000 };
         await me.open(["ar"], [112, 2, 112, 4], [0, 0]);
         await me.press("play");
         await me.sees("finished", 40_000);

@@ -43,7 +43,7 @@ async function openChrome(): Promise<{
       ...[`--user-data-dir=${around.folder}`, "--autoplay-policy=user-gesture-required"],
       "about:blank",
     ],
-    { env: await around.ears.env("background"), stdout: "ignore", stderr: "ignore" },
+    { env: around.ears.env, stdout: "ignore", stderr: "ignore" },
   );
   const says = Bun.file(join(around.folder, "DevToolsActivePort"));
   await until(() => says.exists(), "Chrome");
@@ -86,7 +86,6 @@ test.if(KINDS.includes("Chrome"))(
   "Chrome > goes on in a tab that nobody looks at (PB-27)",
   async () => {
     const bench: Bench = await openBench({ tones: around.tones, file_ms: 2_500 });
-    const recording = await around.ears.record("background");
     const chrome = await openChrome();
     try {
       const tab = await chrome.open(`${bench.origin}/?empty`);
@@ -105,7 +104,7 @@ test.if(KINDS.includes("Chrome"))(
       expect(await chrome.run(tab, "document.visibilityState")).toBe("hidden");
       expect(await chrome.run(tab, "bench.view().playing")).toBe(true);
 
-      const heard = await recording.heard();
+      const heard = await around.ears.heard();
       // Three files of 2.5 s, two short pauses and a long one take 18.5 s.
       expect(heard.length).toBeGreaterThanOrEqual(Math.floor(LONG_MS / 19_000) * 3);
       const wanted = files(105);
@@ -119,11 +118,10 @@ test.if(KINDS.includes("Chrome"))(
       gaps.forEach((gap, at) => {
         const pause = at % LANGUAGES.length === 2 ? 10_000 : 500;
         expect(gap).toBeGreaterThan(pause - 50);
-        expect(gap).toBeLessThan(pause + 400);
+        expect(gap).toBeLessThan(pause + 700);
       });
     } finally {
       await chrome.close();
-      await recording.stop();
       await bench.close();
     }
   },

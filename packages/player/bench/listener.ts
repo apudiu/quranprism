@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 
 import { chromium, webkit, type Browser, type Page } from "playwright-core";
 
-import { missingPrograms, type Ears } from "./ears";
+import { missingPrograms, openEars } from "./ears";
 import type { PageEvent, View } from "../src/index";
 import type { BenchPage } from "./page";
 import { openBench, pitchOf, type Bench } from "./server";
@@ -65,17 +65,14 @@ export interface Listener {
 type Items = [surah_from: number, ayah_from: number, surah_to: number, ayah_to: number];
 export type HeardFile = HeardTone & { name: string };
 
-let listeners = 0;
-
 export async function sitDown(
   kind: Kind,
-  { ears, tones }: { ears: Ears; tones: Tones },
+  tones: Tones,
   { file_ms = 700, init }: { file_ms?: number; init?: () => void } = {},
 ): Promise<Listener> {
-  const name = `${kind}-${++listeners}`;
   const bench = await openBench({ tones, file_ms });
-  const recording = await ears.record(name);
-  const browser = await launch(kind, await ears.env(name));
+  const ears = await openEars();
+  const browser = await launch(kind, ears.env);
   const page = await browser.newPage();
   page.setDefaultTimeout(15_000);
   const complaints: string[] = [];
@@ -103,7 +100,7 @@ export async function sitDown(
       ),
     async heard() {
       for (const asked of bench.asked) names.set(pitchOf(asked), asked);
-      return (await recording.heard()).map((tone) => ({
+      return (await ears.heard()).map((tone) => ({
         ...tone,
         name: names.get(tone.pitch) ?? `pitch ${tone.pitch}`,
       }));
@@ -131,7 +128,7 @@ export async function sitDown(
     },
     async close() {
       await browser.close();
-      await recording.stop();
+      await ears.close();
       await bench.close();
     },
   };

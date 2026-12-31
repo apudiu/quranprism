@@ -1,6 +1,6 @@
 # @qp/player
 
-What is heard next, and why. No DOM, no network, no clock, no framework: events go in, a new state and commands come out (`src/machine.ts`). It works on the shapes of
+What is heard next, and why. Outside `src/browser` there is no DOM, no network and no clock, and nowhere a framework: events go in, a new state and commands come out (`src/machine.ts`). It works on the shapes of
 `src/contracts.ts` and on nothing else from the API. The rules are in `docs/prd/playback.md`.
 
 | File | What |

@@ -1,4 +1,5 @@
 // Test sounds: tones made by ffmpeg when they are needed, never speech, and none is kept.
+import { rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,8 @@ export interface Tones {
 
 export async function makeTones(): Promise<Tones> {
   const folder = await mkdtemp(join(tmpdir(), "qp-tones-"));
+  const leave = (): void => rmSync(folder, { recursive: true, force: true });
+  process.once("exit", leave);
   const made = new Map<string, Promise<Uint8Array>>();
 
   async function make(pitch: number, ms: number): Promise<Uint8Array> {
@@ -43,7 +46,10 @@ export async function makeTones(): Promise<Tones> {
       made.set(key, tone);
       return tone;
     },
-    close: () => rm(folder, { recursive: true, force: true }),
+    async close() {
+      process.off("exit", leave);
+      await rm(folder, { recursive: true, force: true });
+    },
   };
 }
 

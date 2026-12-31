@@ -1,6 +1,6 @@
 // What a browser really plays, written down by a sound server of our own that has no loudspeaker.
 // It is apart from the one of this machine: nothing is heard, and nobody else's sound is recorded.
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,22 +8,22 @@ import { join } from "node:path";
 import { tonesIn, type HeardTone } from "./tones";
 
 const RATE = 16_000;
+const SINK = "ears";
 const NEEDS = ["pipewire", "pipewire-pulse", "wireplumber", "pw-cli", "pw-record", "ffmpeg"];
 
 /** The programs that are not on this machine. */
 export const missingPrograms = (): string[] => NEEDS.filter((name) => Bun.which(name) === null);
 
+/**
+ * One pair of ears for one browser. With several on one server, a stream that began while the
+ * machine was busy could end up with the neighbour.
+ */
 export interface Ears {
-  /** The surroundings of a browser that is to be heard here. */
-  env: (name: string) => Promise<Record<string, string>>;
-  record: (name: string) => Promise<Recording>;
-  close: () => Promise<void>;
-}
-
-export interface Recording {
+  /** The surroundings of the browser that is to be heard. */
+  env: Record<string, string>;
   /** Everything so far. */
   heard: () => Promise<HeardTone[]>;
-  stop: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 export async function openEars(): Promise<Ears> {
@@ -61,59 +61,40 @@ export async function openEars(): Promise<Ears> {
   process.once("exit", leave);
   const breakOff = (): never => process.exit(1);
   process.once("SIGINT", breakOff).once("SIGTERM", breakOff);
-  const servers = [start("pipewire")];
+  start("pipewire");
   const socket = join(folder, "pipewire-0");
-  await until(() => Bun.spawnSync(["test", "-S", socket]).success, "pipewire");
+  await until(() => existsSync(socket), "pipewire");
   // Only joins what plays to our recorder. The profile leaves the devices of the machine alone.
-  servers.push(start("wireplumber", "--profile=policy"), start("pipewire-pulse"));
-  await until(
-    () => Bun.spawnSync(["test", "-S", join(folder, "pulse", "native")]).success,
-    "pipewire-pulse",
-  );
+  start("wireplumber", "--profile=policy");
+  start("pipewire-pulse");
+  await until(() => existsSync(join(folder, "pulse", "native")), "pipewire-pulse");
 
-  const nodes = (): string =>
-    Bun.spawnSync(["pw-cli", "ls", "Node"], { env, timeout: 5_000 }).stdout.toString();
-  const made = new Set<string>();
-  async function sink(name: string): Promise<void> {
-    if (made.has(name)) return;
-    made.add(name);
-    const is = `factory.name=support.null-audio-sink node.name=${name} media.class=Audio/Sink`;
-    const has = `object.linger=true audio.rate=48000 audio.position=[FL FR]`;
-    await start("pw-cli", "create-node", "adapter", `{ ${is} ${has} }`).exited;
-    await until(() => nodes().includes(`"${name}"`), name);
-  }
+  const known = (kind: "Node" | "Link"): Promise<string> =>
+    new Response(Bun.spawn(["pw-cli", "ls", kind], { env, stderr: "ignore" }).stdout).text();
+  const is = `factory.name=support.null-audio-sink node.name=${SINK} media.class=Audio/Sink`;
+  const has = `object.linger=true audio.rate=48000 audio.position=[FL FR]`;
+  await start("pw-cli", "create-node", "adapter", `{ ${is} ${has} }`).exited;
+  await until(async () => (await known("Node")).includes(`"${SINK}"`), "the sound output");
+
+  const path = join(folder, "heard.raw");
+  start(
+    ...["pw-record", "--raw", "--target", SINK, "-P", "stream.capture.sink=true"],
+    ...["--rate", `${RATE}`, "--channels", "1", "--format", "f32", path],
+  );
+  await until(async () => (await known("Link")).includes("id "), "the recorder");
+  await until(() => Bun.file(path).size > 0, "the recording");
 
   return {
-    async env(name) {
-      await sink(name);
-      return { ...env, PULSE_SINK: name };
-    },
-    async record(name) {
-      await sink(name);
-      const path = join(folder, `${name}-${Date.now()}.raw`);
-      const recorder = start(
-        ...["pw-record", "--raw", "--target", name, "-P", "stream.capture.sink=true"],
-        ...["--rate", `${RATE}`, "--channels", "1", "--format", "f32", path],
-      );
-      await until(() => Bun.file(path).size > 0, "the recorder");
-      return {
-        async heard() {
-          const bytes = await Bun.file(path).arrayBuffer();
-          return tonesIn(new Float32Array(bytes.slice(0, bytes.byteLength & ~3)), RATE);
-        },
-        async stop() {
-          recorder.kill();
-          await recorder.exited;
-          await rm(path, { force: true });
-        },
-      };
+    env: { ...env, PULSE_SINK: SINK },
+    async heard() {
+      const bytes = await Bun.file(path).arrayBuffer();
+      return tonesIn(new Float32Array(bytes.slice(0, bytes.byteLength & ~3)), RATE);
     },
     async close() {
       process.off("exit", leave).off("SIGINT", breakOff).off("SIGTERM", breakOff);
-      for (const server of servers.toReversed()) {
-        server.kill();
-        await server.exited;
-      }
+      const all = [...running];
+      for (const one of all) one.kill();
+      await Promise.all(all.map((one) => one.exited));
       await rm(folder, { recursive: true, force: true });
     },
   };

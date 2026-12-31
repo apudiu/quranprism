@@ -204,6 +204,7 @@ function trickle(bytes: Uint8Array, { kind, bytes_per_s = 0 }: Fault): ReadableS
 }
 
 if (import.meta.main) {
+  process.once("SIGINT", () => process.exit()).once("SIGTERM", () => process.exit());
   const { origin } = await openBench({
     tones: await makeTones(),
     port: 8790,
