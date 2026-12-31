@@ -5,6 +5,7 @@ package app_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -205,6 +206,37 @@ func zipped(t *testing.T, names []string, files ...[]byte) []byte {
 	return b.Bytes()
 }
 
+// meanwhile sends a request that has begun when somebody else changes a row, and can only go
+// on once that is done.
+func (s studio) meanwhile(change string, id any, send func(b *apptest.Browser) (int, fields)) (int, fields) {
+	s.t.Helper()
+	tx, err := s.a.Pool.Begin(s.t.Context())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(s.t.Context())) }()
+	if _, err := tx.Exec(s.t.Context(), change, id); err != nil {
+		s.t.Fatal(err)
+	}
+	type answer struct {
+		status int
+		body   fields
+	}
+	came := make(chan answer, 1)
+	go func() {
+		one := s.a.Browser()
+		one.ActAs(s.Browser)
+		status, body := send(one)
+		came <- answer{status, body}
+	}()
+	eventually(s.t, "it waits for the row", func() bool { return s.a.Count(`SELECT COUNT(*) FROM pg_locks WHERE NOT granted`) > 0 })
+	if err := tx.Commit(s.t.Context()); err != nil {
+		s.t.Fatal(err)
+	}
+	a := <-came
+	return a.status, a.body
+}
+
 // fails is a statement that the database has to refuse, whoever sends it.
 func (s studio) fails(why, sql string, args ...any) {
 	s.t.Helper()
@@ -291,7 +323,16 @@ func TestARecitationFromItsFilesToTheListening(t *testing.T) {
 	for _, bad := range []fields{{"is_not_the_narrator": false}, {"listened_to_all": false}, {"listened_by": " "}, {"files_sha256": "x"}, {"surah": 115}} {
 		s.Refused(422, "validation_failed", "POST", checks, with(heard, bad))
 	}
-	s.Refused(422, "listened_by_narrator", "POST", checks, with(heard, fields{"listened_by": " voice of  A-VOICE"}))
+	s.fails("published, without a voice that is human", `UPDATE reciters SET state = 'published', reading_fixed_at = NOW() WHERE id = $1`, fr)
+	doc := s.Upload(201, "/v1/admin/sources/"+s.source+"/permission-documents", letter)["document"]
+	confirm := func(by string) fields {
+		t.Helper()
+		return s.Send(201, "POST", "/v1/admin/reciters/"+fr+"/voice-confirmations", fields{"confirmed_by": by, "confirmed_on": inDays(-3), "document": doc, "document_name": "Letter.pdf"})
+	}
+	letterOf := confirm("Head Example")["id"].(string)
+	for _, name := range []string{" voice of  A-VOICE", "Voice of a-voice.", "Voice\u200b of a\u2011voice", "head example", "H.e.a.d Example"} {
+		s.Refused(422, "listened_by_narrator", "POST", checks, with(heard, fields{"listened_by": name}))
+	}
 	s.Refused(409, "surah_not_whole", "POST", checks, with(heard, fields{"text_version_id": nil}))
 	check := s.Send(201, "POST", checks, heard)
 	if check["holds"] != true || check["listened_by"] != "Yusuf Example" || check["created_by_name"] != "Amina" || check["ended_at"] != nil {
@@ -332,6 +373,29 @@ func TestARecitationFromItsFilesToTheListening(t *testing.T) {
 		t.Errorf("%v", c)
 	}
 	s.Refused(409, "already_withdrawn", "POST", "/v1/admin/listening-checks/"+last+"/withdraw", fields{"reason": "r"})
+	// Who listened turns out to be the narrator, by the name of the Reciter or by who signed. A
+	// letter that was withdrawn says nothing any more.
+	s.Send(200, "POST", "/v1/admin/voice-confirmations/"+letterOf+"/withdraw", fields{"reason": "r"})
+	listens := func(name string) {
+		t.Helper()
+		s.Send(201, "POST", checks, with(heard, fields{"listened_by": name}))
+	}
+	holding := func() int { return s.a.Count(`SELECT COUNT(*) FROM listening_check_list WHERE holds`) }
+	listens("Head Example")
+	listens("Maryam Example")
+	s.Send(200, "PATCH", "/v1/admin/reciters/"+fr, fields{"name": "Maryam Example."})
+	if holding() != 1 {
+		t.Errorf("%d checks hold after the Reciter got the name of one who listened", holding())
+	}
+	confirm("Somebody Else")
+	if holding() != 1 {
+		t.Errorf("%d checks hold after somebody else signed", holding())
+	}
+	confirm("HEAD EXAMPLE")
+	if holding() != 0 {
+		t.Errorf("%d checks hold of one who signed for the voice", holding())
+	}
+
 	// Whatever the rows say, a check only holds for the files that are there.
 	withoutTriggers(t, s.a, `UPDATE listening_checks SET ended_at = NULL WHERE id = $1`, second)
 	if s.a.Count(`SELECT COUNT(*) FROM listening_check_list WHERE holds`) != 0 {
@@ -389,6 +453,61 @@ func TestARecitationFromItsFilesToTheListening(t *testing.T) {
 
 	// What the database itself refuses, whoever asks.
 	id, upload := f["id"], up["id"]
+	for why, sql := range map[string]string{
+		"a file steps back for nothing": `UPDATE audio_files SET is_current = FALSE, superseded_at = NOW() WHERE is_current AND reciter_id = $1`,
+		"it stepped back long ago":      `UPDATE audio_files SET is_current = FALSE, superseded_at = NOW() - INTERVAL '1 day' WHERE is_current AND reciter_id = $1`,
+		"a Reciter is deleted":          `DELETE FROM reciters WHERE id = $1`,
+		"published by hand":             `UPDATE reciters SET state = 'published' WHERE id = $1`,
+		"read otherwise since long ago": `UPDATE audio_files SET is_current = FALSE, superseded_at = (SELECT read_since FROM reciters WHERE id = $1) WHERE is_current AND reciter_id = $1`,
+	} {
+		s.fails(why, sql, fr)
+		s.fails(why, sql, ar)
+	}
+	empty := s.arabic("empty", nil)
+	s.fails("an empty Reciter is deleted", `DELETE FROM reciters WHERE id = $1`, empty)
+	s.fails("one without a whole Surah was published", `UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, empty)
+	s.fails("one begins published", `INSERT INTO reciters SELECT (jsonb_populate_record(NULL::reciters, to_jsonb(r) || '{"slug": "x", "state": "published"}' || jsonb_build_object('id', gen_random_uuid()))).* FROM reciters r WHERE id = $1`, empty)
+	if tag, err := s.a.Pool.Exec(t.Context(), `UPDATE reciters SET read_since = NOW() - INTERVAL '1 day' WHERE id = $1`, fr); err != nil || s.a.Count(`SELECT COUNT(*) FROM reciters WHERE read_since < NOW() - INTERVAL '1 hour'`) != 0 {
+		t.Errorf("read_since is written by hand: %s, %v", tag, err)
+	}
+	// This much C5b needs, and the database lets it.
+	s.a.Exec(`UPDATE reciters SET state = 'published', reading_fixed_at = NOW() WHERE id = $1 AND name = 'Maryam Example.'`, fr)
+	if s.a.Count(`SELECT COUNT(*) FROM reciters WHERE state = 'published'`) != 1 {
+		t.Error("a Reciter with a voice and a whole Surah cannot be published")
+	}
+
+	// A file is put where its upload says, and nowhere else.
+	again := func(change string) error {
+		t.Helper()
+		tx, err := s.a.Pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		for _, sql := range []string{
+			`SET LOCAL session_replication_role = replica`, `CREATE TEMP TABLE was ON COMMIT DROP AS SELECT * FROM audio_files WHERE upload_id = '` + upload.(string) + `'`,
+			`DELETE FROM audio_files WHERE id IN (SELECT id FROM was)`, `UPDATE audio_uploads SET state = 'measured', finished_at = NULL WHERE id IN (SELECT upload_id FROM was)`,
+			`SET LOCAL session_replication_role = origin`,
+		} {
+			if _, err := tx.Exec(t.Context(), sql); err != nil {
+				t.Fatal(sql, err)
+			}
+		}
+		_, err = tx.Exec(t.Context(), `INSERT INTO audio_files SELECT (jsonb_populate_record(NULL::audio_files, to_jsonb(was) || `+change+`)).* FROM was`)
+		return err
+	}
+	if err := again(`'{}'`); err != nil {
+		t.Fatalf("this proves nothing: %v", err)
+	}
+	for why, change := range map[string]string{
+		"another Surah": `'{"surah_id": 110}'`, "another Ayah": `'{"ayah_from": 3, "ayah_to": 3}'`, "another Reciter": `jsonb_build_object('reciter_id', '` + ar + `'::UUID)`,
+		"other words": `jsonb_build_object('text_sha256', repeat('0', 64))`, "another text": `'{"text_version_id": null, "evidence": "", "evidence_note": ""}'`,
+		"another length": `'{"duration_ms": 5}'`, "other findings of the file": `'{"findings": ["cover"]}'`, "the file of another": `jsonb_build_object('upload_id', (SELECT id FROM audio_uploads WHERE reciter_id = '` + ar + `' LIMIT 1))`,
+	} {
+		if again(change) == nil {
+			t.Errorf("a file is put somewhere else than its upload says: %s", why)
+		}
+	}
 	for why, sql := range map[string]string{
 		"another file":           `UPDATE audio_files SET sha256 = repeat('0', 64), object_key = 'audio/' || reciter_id || '/' || repeat('0', 64) || '.mp3' WHERE id = $1`,
 		"another Ayah":           `UPDATE audio_files SET ayah_from = 2, ayah_to = 2 WHERE id = $1`,
@@ -460,6 +579,9 @@ func TestReciters(t *testing.T) {
 	}
 	one := s.Send(201, "POST", at, good)
 	id := one["id"].(string)
+	// Hundreds of thousands of rows are only listed for one Reciter, or one upload.
+	s.Refused(422, "validation_failed", "GET", "/v1/admin/audio-files", nil)
+	s.Refused(422, "reciter_or_batch_missing", "GET", "/v1/admin/audio-uploads", nil)
 	if one["state"] != "draft" || one["language"] != "fr" || one["source_slug"] != "example-press" || one["edition_title"] != "The meanings" || one["is_confirmed"] != false ||
 		one["reading_is_fixed"] != false || one["style"] != nil || one["reads_added"] != false {
 		t.Errorf("%v", one)
@@ -523,6 +645,20 @@ func TestReciters(t *testing.T) {
 	s.refuses(409, "reciter_is_streamed", audioAt(streamed, 1, 1, 1, stated(uuid.NewString())), tone(t, 1))
 	s.refuses(409, "reciter_is_streamed", zipAt(streamed, 1, stated(uuid.NewString())), tone(t, 1))
 
+	arabicStream := s.arabic("arabic-stream", fields{"kind": "streamed"})
+	stream := func(change string) string {
+		return `INSERT INTO audio_files SELECT (jsonb_populate_record(NULL::audio_files, jsonb_build_object('id', gen_random_uuid(), 'reciter_id', $1::UUID, 'kind', 'streamed', 'surah_id', 112,
+			'ayah_from', 1, 'ayah_to', 1, 'url', 'https://example.org/112001.mp3', 'sha256', repeat('0', 64), 'bytes', 1000, 'duration_ms', 1000, 'loudness_lufs', -18, 'true_peak_db', -3, 'bit_rate', 128000,
+			'sample_rate', 44100, 'channels', 1, 'silence_start_ms', 0, 'silence_end_ms', 0, 'silence_inside_ms', 0, 'full_scale_samples', 0, 'noise_db', -60, 'abrupt_end', FALSE, 'tag_bytes', 0, 'stray_bytes', 0,
+			'findings', '[]'::JSONB, 'evidence', '', 'evidence_note', '', 'text_sha256', (SELECT sha256 FROM ayahs WHERE surah_id = 112 AND number = 1), 'is_current', TRUE, 'created_at', NOW()) || ` + change + `)).*`
+	}
+	for why, change := range map[string]string{
+		"for other words": `jsonb_build_object('text_sha256', repeat('0', 64))`, "for another Ayah": `'{"ayah_from": 2, "ayah_to": 2}'`, "for two": `'{"ayah_to": 2}'`, "for a voice that is hosted": `jsonb_build_object('reciter_id', '` + recitation["id"].(string) + `'::UUID)`,
+	} {
+		s.fails("a streamed file "+why, stream(change), arabicStream)
+	}
+	s.a.Exec(stream(`'{}'`), arabicStream)
+
 	// While the Edition has no text there is nothing to record, and that is no error to look at.
 	if all := s.Send(200, "GET", path+"/surahs", nil); len(all["items"].([]any)) != 0 || all["text_version_id"] != nil {
 		t.Errorf("%v", all)
@@ -580,11 +716,17 @@ func TestVoiceConfirmations(t *testing.T) {
 		}
 		names = append(names, take["take"].(string))
 	}
-	s.Refused(422, "validation_failed", "POST", at(ours), good)
 	s.Refused(422, "take_missing", "POST", at(voice), with(good, fields{"takes": names}))
-	s.Refused(422, "take_missing", "POST", at(other), with(good, fields{"takes": names[:1]})) // of another Reciter
-	s.Refused(422, "take_missing", "POST", at(ours), with(good, fields{"takes": []string{"../x.wav"}}))
-	own := s.Send(201, "POST", at(ours), with(good, fields{"takes": names}))
+	for _, day := range []string{"1066-10-14", "1999-12-31"} {
+		s.Refused(422, "validation_failed", "POST", at(voice), with(good, fields{"confirmed_on": day}))
+	}
+	// Ours is signed by the narrator, by name.
+	s.Refused(422, "signed_by_another", "POST", at(ours), with(good, fields{"takes": names}))
+	signed := with(good, fields{"confirmed_by": "voice of OURS."})
+	s.Refused(422, "validation_failed", "POST", at(ours), signed)
+	s.Refused(422, "take_missing", "POST", at(other), with(good, fields{"confirmed_by": "Voice of also-ours", "takes": names[:1]})) // of another Reciter
+	s.Refused(422, "take_missing", "POST", at(ours), with(signed, fields{"takes": []string{"../x.wav"}}))
+	own := s.Send(201, "POST", at(ours), with(signed, fields{"takes": names}))
 	if len(own["takes"].([]any)) != 3 {
 		t.Errorf("%v", own)
 	}
@@ -596,6 +738,34 @@ func TestVoiceConfirmations(t *testing.T) {
 		if got := own["takes"].([]any)[i].(string); !strings.HasPrefix(got, shaOf(bytesAt(t, take.(fields)["url"]))) {
 			t.Errorf("%s is another sample", got)
 		}
+	}
+
+	// After another name the narrator signs anew; another way to write it is none. What a
+	// publisher signed for goes on.
+	rename := func(reciter, name string) {
+		t.Helper()
+		s.Send(200, "PATCH", "/v1/admin/reciters/"+reciter, fields{"name": name})
+	}
+	if rename(ours, "Voice of Ours"); confirmed(ours) != true {
+		t.Error("the same name ends a confirmation")
+	}
+	if rename(ours, "Bilal Example"); confirmed(ours) != false {
+		t.Error("what one narrator signed counts for another one")
+	}
+	if l := listOf(s.Browser, at(ours)); l[0]["withdrawn_at"] == nil || l[0]["withdrawn_by_name"] != "Amina" || l[0]["withdrawn_reason"] == "" {
+		t.Errorf("%v", l)
+	}
+	s.Refused(422, "signed_by_another", "POST", at(ours), with(signed, fields{"takes": names}))
+	if s.Send(201, "POST", at(ours), with(signed, fields{"confirmed_by": "Bilal Example", "takes": names})); confirmed(ours) != true {
+		t.Error("signed anew, and it does not count")
+	}
+	if status, p := s.meanwhile(`UPDATE reciters SET name = 'Maryam Example' WHERE id = $1`, ours, func(b *apptest.Browser) (int, fields) {
+		return b.Do("POST", at(ours), with(signed, fields{"confirmed_by": "Bilal Example", "takes": names}))
+	}); status != 422 || p["code"] != "signed_by_another" {
+		t.Errorf("renamed while the statement came in: %d %v", status, p)
+	}
+	if rename(voice, "Somebody Else"); confirmed(voice) != true {
+		t.Error("the letter of a publisher ends with another name")
 	}
 
 	// It is withdrawn and never changed or deleted.
@@ -628,11 +798,13 @@ func TestVoiceConfirmations(t *testing.T) {
 func TestWhichTextWasRead(t *testing.T) {
 	s := atStudio(t)
 	rows := recited()
+	textstest.Set(rows, 1, 1, func(r *textstest.Ayah) { r.Text, r.Notes = "Belo[1] doru vanika.", "[1] Kelu nori." })
 	v1 := s.text("1.0.0", "2020-01-10", rows)
 	textstest.Set(rows, 108, 1, func(r *textstest.Ayah) { r.Text = "Zanu korvi delta fomi." })
 	textstest.Set(rows, 110, 1, func(r *textstest.Ayah) { r.Text, r.Notes = "Zanu korvi delta[1].", "[1] Mora beno." })
 	v2 := s.text("2.0.0", "2024-01-10", rows)
 	textstest.Set(rows, 110, 1, func(r *textstest.Ayah) { r.Notes = "[1] Mora sefi." })
+	textstest.Set(rows, 1, 1, func(r *textstest.Ayah) { r.Notes = "[1] Kelu saro." })
 	v3 := s.text("3.0.0", "2025-01-10", rows)
 	voice, notes, added := s.reciter("a-voice", nil), s.reciter("with-notes", fields{"reads_notes": true}), s.reciter("with-added", fields{"reads_added": true, "reads_bismillah": false})
 	ours := s.reciter("ours", fields{"commissioned": true})
@@ -691,6 +863,7 @@ func TestWhichTextWasRead(t *testing.T) {
 		"and in another Ayah of it":       {voice, 108, 3, 3, since("2023-01-01", "1.0.0 2.0.0 3.0.0"), "words_changed"},
 		"read from one that came later":   {voice, 112, 1, 1, reading(since("2023-01-01", "1.0.0 2.0.0 3.0.0"), "read_from", v2), "validation_failed"},
 		"a note that is read has changed": {notes, 110, 2, 2, reading(since("2024-05-01", "2.0.0 3.0.0"), "read_from", v2), "words_changed"},
+		"or that of the Bismillah":        {notes, 112, 1, 1, since("2023-01-01", "1.0.0 2.0.0 3.0.0"), "words_changed"},
 	} {
 		if p := s.Upload(422, audioAt(c.reciter, c.surah, c.from, c.to, c.read), file); p["code"] != c.code {
 			t.Errorf("%s: %v, want %s", name, p, c.code)
@@ -706,6 +879,54 @@ func TestWhichTextWasRead(t *testing.T) {
 	}
 	s.takes(voice, 110, 2, 2, reading(since("2024-05-01", "2.0.0 3.0.0"), "read_from", v2), tone(t, 2)) // the notes are not read
 	s.takes(added, 108, 2, 2, stated(v1), tone(t, 3))
+
+	// S87: what a voice reads that reads the notes is another thing after another note, and it
+	// does not move to the new text by itself. Without a note it is the fingerprint of the words.
+	s.takes(notes, 110, 1, 1, stated(v2), tone(t, 7))
+	s.takes(notes, 110, 2, 2, stated(v2), tone(t, 8))
+	s.takes(notes, 112, 0, 0, stated(v2), tone(t, 9))
+	s.takes(voice, 110, 1, 1, stated(v2), tone(t, 7))
+	s.takes(voice, 112, 0, 0, stated(v2), tone(t, 9))
+	for _, c := range []struct {
+		reciter, version string
+		first, bismillah []byte
+	}{{notes, v2, tone(t, 7), tone(t, 9)}, {notes, v3, nil, nil}, {voice, v2, tone(t, 7), tone(t, 9)}, {voice, v3, tone(t, 7), tone(t, 9)}, {notes, v1, nil, tone(t, 9)}} {
+		if got := places(s.surah(c.reciter, 110, c.version)); got[1] != place(1, 1, c.first) {
+			t.Errorf("110:1 of the text %s: %s", c.version, got[1])
+		}
+		if got := places(s.surah(c.reciter, 112, c.version)); got[0] != place(0, 0, c.bismillah) {
+			t.Errorf("the Bismillah of 112 in the text %s: %s", c.version, got[0])
+		}
+	}
+	// A Surah is whole for the words that its files were read from, and for no others.
+	s.takes(notes, 110, 3, 3, stated(v2), tone(t, 10))
+	if one, two := s.surah(notes, 110, v2)["files_sha256"], s.surah(notes, 110, v3)["files_sha256"]; one == nil || two != nil {
+		t.Errorf("110 as a whole: %v in the text that was read, %v in the other", one, two)
+	}
+	for _, c := range []struct {
+		surah, from int
+		notes       string
+	}{{110, 1, "[1] Mora beno."}, {112, 1, ""}, {112, 0, "[1] Kelu nori."}} {
+		of, at := c.surah, c.from
+		if at == 0 {
+			of, at = 1, 1
+		}
+		var words, got string
+		if err := s.a.Pool.QueryRow(t.Context(), `SELECT g.spoken_without_added_sha256, p.text_sha256 FROM segments g, reciter_passages($1, $2, $3) p
+			WHERE g.text_version_id = $2 AND g.surah_id = $4 AND g.ayah_from = $5 AND p.ayah_from = $6`, notes, v2, c.surah, of, at, c.from).Scan(&words, &got); err != nil {
+			t.Fatal(err)
+		}
+		if c.notes != "" {
+			words = shaOf([]byte(words + "\x00" + c.notes))
+		}
+		if got != words {
+			t.Errorf("%d:%d: %s, want %s", c.surah, c.from, got, words)
+		}
+	}
+	// Only added words, and a note: with the words left out nothing is read there (S88).
+	if n := s.a.Count(`SELECT COUNT(*) FROM reciter_passages($1, $2, 108::SMALLINT) p WHERE ayah_from = 2 AND NOT is_read(text_sha256)`, notes, v2); n != 1 {
+		t.Error("108:2 counts as read")
+	}
 	s.takes(ours, 112, 1, 1, but("evidence", "own_recording"), file)
 
 	// Where the words are the same, a file is good for every text. Where not, it is not shown for
@@ -749,17 +970,17 @@ func TestWhichTextWasRead(t *testing.T) {
 	s.fails("another way of reading with files", `UPDATE reciters SET reads_added = TRUE WHERE id = $1`, voice)
 	differently := fields{"reads_added": true, "name": "Another Voice"}
 	p := s.Send(409, "PATCH", path, differently)
-	if p["code"] != "files_would_be_discarded" || p["errors"].([]any)[0].(fields)["message"] != "4" {
+	if p["code"] != "files_would_be_discarded" || p["errors"].([]any)[0].(fields)["message"] != "6" {
 		t.Errorf("%v", p)
 	}
-	s.Refused(409, "files_would_be_discarded", "PATCH", path, with(differently, fields{"discards": 3}))
+	s.Refused(409, "files_would_be_discarded", "PATCH", path, with(differently, fields{"discards": 5}))
 	s.a.StopWorker()
 	waits := s.Upload(202, audioAt(voice, 112, 2, 2, stated(v1)), tone(t, 6))["batch_id"].(string)
-	s.Refused(409, "files_would_be_discarded", "PATCH", path, with(differently, fields{"discards": 4}))
+	s.Refused(409, "files_would_be_discarded", "PATCH", path, with(differently, fields{"discards": 6}))
 	if one := s.Send(200, "GET", path, nil); one["name"] != "Voice of a-voice" || one["reads_added"] != false {
 		t.Errorf("a refusal changed something: %v", one)
 	}
-	if one := s.Send(200, "PATCH", path, with(differently, fields{"discards": 5})); one["reads_added"] != true {
+	if one := s.Send(200, "PATCH", path, with(differently, fields{"discards": 7})); one["reads_added"] != true {
 		t.Errorf("%v", one)
 	}
 	s.ended(waits, "discarded")
@@ -771,18 +992,32 @@ func TestWhichTextWasRead(t *testing.T) {
 	if got := s.surah(voice, 112, v1); slices.ContainsFunc(places(got), func(p string) bool { return !strings.HasSuffix(p, ":-") }) || len(got["others"].([]any)) != 0 {
 		t.Errorf("files that were read in another way still count: %v", got)
 	}
-	if n := len(listOf(s.Browser, "/v1/admin/audio-files?current=false&reciter_id="+voice)); n != 4 {
+	if n := len(listOf(s.Browser, "/v1/admin/audio-files?current=false&reciter_id="+voice)); n != 6 {
 		t.Errorf("%d files are kept", n)
 	}
 	s.takes(voice, 108, 2, 2, stated(v1), file) // now it is read
 
 	// From the first Surah that was published on, nothing of this changes any more.
-	s.a.Exec(`UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, voice)
+	withoutTriggers(t, s.a, `UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, voice)
 	s.Refused(409, "reading_is_fixed", "PATCH", path, fields{"reads_added": false, "discards": 1})
 	unused := s.reciter("without-files", nil)
-	s.a.Exec(`UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, unused)
+	withoutTriggers(t, s.a, `UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, unused)
 	s.fails("a way of reading that is fixed", `UPDATE reciters SET reads_added = TRUE WHERE id = $1`, unused)
 	s.fails("a fixed way of reading is open again", `UPDATE reciters SET reading_fixed_at = NULL WHERE id = $1`, voice)
+
+	// A version that somebody refused here was released all the same, and cannot be compared: it
+	// is named, whether the uploader knows of it or not. Once it was imported again it can be.
+	last := s.reciter("the-last", nil)
+	withoutTriggers(t, s.a, `UPDATE text_versions SET state = 'refused' WHERE id = $1`, v2)
+	for _, versions := range []string{"1.0.0 3.0.0", "1.0.0 2.0.0 3.0.0"} {
+		p := s.refuses(422, "text_version_missing", audioAt(last, 112, 1, 1, since("2023-01-01", versions)), file)
+		if !strings.Contains(p["detail"].(string), `"2.0.0", which was refused`) {
+			t.Errorf("%v", p)
+		}
+	}
+	withoutTriggers(t, s.a, `UPDATE text_versions SET version = '2.0.0' WHERE id = $1`, v3)
+	s.takes(last, 112, 1, 1, since("2023-01-01", "1.0.0 2.0.0"), file)
+	withoutTriggers(t, s.a, `UPDATE text_versions SET version = CASE id WHEN $1 THEN '3.0.0' ELSE version END, state = CASE id WHEN $2 THEN 'draft' ELSE state END WHERE id IN ($1, $2)`, v3, v2)
 
 	// A text that was changed behind our back is not recorded.
 	withoutTriggers(t, s.a, `UPDATE segments SET spoken_without_added_sha256 = repeat('0', 64) WHERE text_version_id = $1 AND surah_id = 103 AND ayah_from = 1`, v1)

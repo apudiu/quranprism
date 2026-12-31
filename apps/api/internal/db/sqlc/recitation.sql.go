@@ -55,9 +55,10 @@ func (q *Queries) CountCurrentFiles(ctx context.Context, reciterID uuid.UUID) ([
 
 const countWhatWasRead = `-- name: CountWhatWasRead :one
 SELECT ((SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = $1 AND f.is_current)
-    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = $1 AND u.state IN ('storing', 'waiting', 'measured')))::BIGINT AS files
+    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = $1 AND u.state IN ('waiting', 'measured')))::BIGINT AS files
 `
 
+// What is still being stored is no file yet: whoever sends it is told that it was overtaken.
 func (q *Queries) CountWhatWasRead(ctx context.Context, reciterID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countWhatWasRead, reciterID)
 	var files int64

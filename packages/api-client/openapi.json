@@ -1288,7 +1288,7 @@
             "type": "boolean"
           },
           "listened_by": {
-            "description": "By name.",
+            "description": "By name. Compared with the Reciter and with who signed for the voice, which only finds mistakes: ask the person as well.",
             "maxLength": 200,
             "type": "string"
           },
@@ -1592,7 +1592,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmed_by": {
-            "description": "Who confirmed it for the publisher, by name. For what was recorded for us: the narrator, who signed.",
+            "description": "Who confirmed it for the publisher, by name. For what was recorded for us: the narrator, who signed, by the name of the Reciter. Whoever stands here cannot be the one who listened.",
             "maxLength": 200,
             "type": "string"
           },
@@ -2211,7 +2211,7 @@
             ]
           },
           "ended_at": {
-            "description": "Since then there are other files.",
+            "description": "Since then there are other files, or the one who listened turned out to be the narrator, by name.",
             "format": "date-time",
             "type": [
               "string",
@@ -5345,6 +5345,7 @@
             "type": "integer"
           },
           "name": {
+            "description": "Ends the listening checks of whoever has this name. For what was recorded for us it also withdraws the voice confirmations, unless only case, blanks or signs change: the narrator signs anew.",
             "maxLength": 200,
             "type": "string"
           },
@@ -5676,6 +5677,7 @@
             "explode": false,
             "in": "query",
             "name": "reciter_id",
+            "required": true,
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5893,10 +5895,12 @@
             }
           },
           {
+            "description": "This or batch_id is needed.",
             "explode": false,
             "in": "query",
             "name": "reciter_id",
             "schema": {
+              "description": "This or batch_id is needed.",
               "format": "uuid",
               "type": "string"
             }
@@ -8551,12 +8555,12 @@
             }
           },
           {
-            "description": "For same_words only: every version that the publisher has released, from the one in force on that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+            "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
             "explode": true,
             "in": "query",
             "name": "versions",
             "schema": {
-              "description": "For same_words only: every version that the publisher has released, from the one in force on that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+              "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
               "items": {
                 "type": "string"
               },
@@ -8693,12 +8697,12 @@
             }
           },
           {
-            "description": "For same_words only: every version that the publisher has released, from the one in force on that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+            "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
             "explode": true,
             "in": "query",
             "name": "versions",
             "schema": {
-              "description": "For same_words only: every version that the publisher has released, from the one in force on that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+              "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
               "items": {
                 "type": "string"
               },

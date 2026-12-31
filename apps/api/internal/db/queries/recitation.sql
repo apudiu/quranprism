@@ -42,8 +42,9 @@ SELECT r.source_id FROM reciters r WHERE r.id = @id
 UNION SELECT e.source_id FROM reciters r JOIN editions e ON e.id = r.edition_id WHERE r.id = @id;
 
 -- name: CountWhatWasRead :one
+-- What is still being stored is no file yet: whoever sends it is told that it was overtaken.
 SELECT ((SELECT COUNT(*) FROM audio_files f WHERE f.reciter_id = @reciter_id AND f.is_current)
-    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = @reciter_id AND u.state IN ('storing', 'waiting', 'measured')))::BIGINT AS files;
+    + (SELECT COUNT(*) FROM audio_uploads u WHERE u.reciter_id = @reciter_id AND u.state IN ('waiting', 'measured')))::BIGINT AS files;
 
 -- What a change of the way of reading lets go of, in this order.
 

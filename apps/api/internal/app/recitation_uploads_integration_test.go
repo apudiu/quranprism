@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/fx"
@@ -310,6 +311,17 @@ func TestUploadsWhateverHappens(t *testing.T) {
 	s.a.Exec(`DROP TRIGGER linger ON audio_uploads`)
 	s.a.Exec(`DROP FUNCTION linger()`)
 
+	// The Reciter is disabled after the first look, while the file comes in.
+	if status, p := s.meanwhile(`UPDATE reciters SET state = 'disabled' WHERE id = $1`, voice, func(b *apptest.Browser) (int, fields) {
+		return b.DoUpload(at, tone(t, 7))
+	}); status != 409 || p["code"] != "wrong_state" {
+		t.Errorf("disabled while a file came in: %d %v", status, p)
+	}
+	if n := s.a.Count(`SELECT COUNT(*) FROM audio_uploads WHERE sha256 = $1`, shaOf(tone(t, 7))); n != 0 {
+		t.Error("a file of a disabled Reciter was taken")
+	}
+	s.Send(200, "POST", "/v1/admin/reciters/"+voice+"/enable", nil)
+
 	// Somebody changes the Reciter between the two steps of an upload: it says so, and leaves nothing.
 	s.a.Exec(`CREATE FUNCTION overtake() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 		UPDATE audio_uploads SET state = 'discarded', finished_at = NOW() WHERE state = 'storing'; RETURN NULL; END $$`)
@@ -401,6 +413,11 @@ func TestTidyingUpAudio(t *testing.T) {
 	put(key(tone(t, 4)), tone(t, 4))
 	put(key(tone(t, 5)), tone(t, 5))
 
+	// One file is there and two wait. Three more never came, and nobody is asked about those.
+	if p := s.Send(409, "PATCH", "/v1/admin/reciters/"+voice, fields{"reads_added": true}); p["errors"].([]any)[0].(fields)["message"] != "3" {
+		t.Errorf("%v", p)
+	}
+
 	var svc *recitation.Service
 	stop := s.a.Process(fx.Populate(&svc))
 	tidy := func() {
@@ -432,12 +449,33 @@ func TestTidyingUpAudio(t *testing.T) {
 	if jobs() != 2 {
 		t.Errorf("%d jobs: one was lost, and one waits in the queue", jobs())
 	}
-	older("created_at", 25, abandoned, again)
+	older("created_at", 2, abandoned, again)
 	tidy()
 	if state(abandoned) != "discarded" || state(again) != "discarded" || state(young) != "storing" || !there(tone(t, 4)) {
 		t.Errorf("%s, %s, %s", state(abandoned), state(again), state(young))
 	}
 	older("finished_at", 25, abandoned, again, refusedNow, before)
+
+	// While somebody else holds the Source nothing is deleted: the same file may just be coming in.
+	hold, err := s.a.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hold.Exec(t.Context(), `SELECT FROM sources WHERE id = $1 FOR UPDATE`, s.source); err != nil {
+		t.Fatal(err)
+	}
+	tidied := make(chan error, 1)
+	go func() { tidied <- svc.TidyUp(t.Context()) }()
+	eventually(t, "it waits for the Source", func() bool { return s.a.Count(`SELECT COUNT(*) FROM pg_locks WHERE NOT granted`) > 0 })
+	if !there(silent) || !there(tone(t, 4)) {
+		t.Error("files are deleted while nothing holds the Source")
+	}
+	if err := hold.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-tidied; err != nil {
+		t.Fatal(err)
+	}
 	tidy()
 	if state(abandoned) != "discarded, let go" || state(again) != "discarded, let go" || state(refusedNow) != "refused, let go" {
 		t.Errorf("%s, %s, %s", state(abandoned), state(again), state(refusedNow))
@@ -451,6 +489,29 @@ func TestTidyingUpAudio(t *testing.T) {
 	if !there(used) || !there(tone(t, 5)) || !there(tone(t, 2)) || !there(tone(t, 3)) {
 		t.Error("a file that is needed is gone")
 	}
+	// A sample of the raw takes that no confirmation named goes after a day.
+	ours := s.reciter("ours", fields{"commissioned": true})
+	sample := func(n byte) (string, []byte) {
+		wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), bytes.Repeat([]byte{n}, 40)...)
+		return s.Upload(201, "/v1/admin/reciters/"+ours+"/raw-takes", wav)["take"].(string), wav
+	}
+	named, _ := sample(1)
+	unnamed, _ := sample(2)
+	doc := s.Upload(201, "/v1/admin/sources/"+s.source+"/permission-documents", letter)["document"]
+	s.Send(201, "POST", "/v1/admin/reciters/"+ours+"/voice-confirmations", fields{
+		"confirmed_by": "Voice of ours", "confirmed_on": inDays(-3), "document": doc, "document_name": "Statement.pdf", "takes": []string{named},
+	})
+	kept := func(take string) bool {
+		_, err := s.a.Files.Head(t.Context(), storage.Private, catalog.RawTakes(uuid.MustParse(ours))+take)
+		return err == nil
+	}
+	if tidy(); !kept(named) || !kept(unnamed) {
+		t.Error("a sample went on the day it came")
+	}
+	if err := svc.LetTakesGo(t.Context(), uuid.MustParse(ours), time.Now().Add(time.Minute)); err != nil || !kept(named) || kept(unnamed) {
+		t.Errorf("after a day: %v, the one that is named is there: %v, the other one: %v", err, kept(named), kept(unnamed))
+	}
+
 	stop()
 	s.a.Exec(`DELETE FROM river_leader`)
 	s.a.Process(queue.Worker) // a worker as it is, which measures what was found, and tidies up by itself
@@ -493,9 +554,10 @@ func TestPurgingTakesTheRecordings(t *testing.T) {
 	s.takes(mine, 112, 1, 1, stated(v1), tone(t, 4))
 	s.takes(apart, 108, 1, 1, nil, tone(t, 1))
 	s.Send(201, "POST", "/v1/admin/reciters/"+mine+"/listening-checks", fields{"surah": 112, "text_version_id": v1, "files_sha256": s.surah(mine, 112, "")["files_sha256"],
-		"listened_by": "Yusuf", "is_not_the_narrator": true, "listened_to_all": true})
+		"listened_by": "Maryam", "is_not_the_narrator": true, "listened_to_all": true})
 	confirm := func(reciter, source string, takes ...any) string {
-		return s.Send(201, "POST", "/v1/admin/reciters/"+reciter+"/voice-confirmations", fields{"confirmed_by": "Yusuf", "confirmed_on": inDays(-1), "document_name": "x.pdf", "takes": takes,
+		by := s.Send(200, "GET", "/v1/admin/reciters/"+reciter, nil)["name"]
+		return s.Send(201, "POST", "/v1/admin/reciters/"+reciter+"/voice-confirmations", fields{"confirmed_by": by, "confirmed_on": inDays(-1), "document_name": "x.pdf", "takes": takes,
 			"document": s.Upload(201, "/v1/admin/sources/"+source+"/permission-documents", letter)["document"]})["id"].(string)
 	}
 	ours := confirm(mine, s.source, s.Upload(201, "/v1/admin/reciters/"+mine+"/raw-takes", good[0])["take"])
@@ -591,7 +653,7 @@ func TestEveryChangeOfARecitationIsToldAndLogged(t *testing.T) {
 	doc := s.Upload(201, "/v1/admin/sources/"+s.source+"/permission-documents", letter)["document"]
 	voices, checks := "/reciters/"+voice+"/voice-confirmations", "/reciters/"+voice+"/listening-checks"
 	confirmation := fields{"confirmed_by": "Yusuf", "confirmed_on": inDays(-1), "document_name": "x.pdf", "document": doc}
-	heard := fields{"surah": 112, "text_version_id": v1, "files_sha256": s.surah(voice, 112, "")["files_sha256"], "listened_by": "Yusuf", "is_not_the_narrator": true, "listened_to_all": true}
+	heard := fields{"surah": 112, "text_version_id": v1, "files_sha256": s.surah(voice, 112, "")["files_sha256"], "listened_by": "Maryam", "is_not_the_narrator": true, "listened_to_all": true}
 	confirmed := s.Send(201, "POST", "/v1/admin"+voices, confirmation)["id"].(string)
 	listened := s.Send(201, "POST", "/v1/admin"+checks, heard)["id"].(string)
 	secret := "Balo zorvanik"

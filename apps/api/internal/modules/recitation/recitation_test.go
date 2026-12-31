@@ -354,7 +354,7 @@ func TestAddingUpASurah(t *testing.T) {
 		{SurahID: 3, AyahFrom: 0, AyahTo: 0, UploadState: state(storing)},
 	})
 	for i, want := range []string{
-		"{1 5 2 [{2 4} {6 6}] none 2 1 0 false}", "{2 1 0 [{1 2}] present 0 0 0 false}", "{3 0 0 [] missing 1 0 0 false}",
+		"{1 5 2 [{2 4} {6 6}] none 2 1 0 false}", "{2 1 0 [{1 2}] present 0 0 0 false}", "{3 0 0 [] missing 0 0 0 false}",
 	} {
 		if s := fmt.Sprint(got[i]); s != want {
 			t.Errorf("got %s, want %s", s, want)

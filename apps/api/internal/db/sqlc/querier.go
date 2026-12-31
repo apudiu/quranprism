@@ -45,6 +45,7 @@ type Querier interface {
 	CountUsersWithPermissionExcludingMembership(ctx context.Context, arg CountUsersWithPermissionExcludingMembershipParams) (int64, error)
 	// Who else holds the permission. Used before a user is disabled.
 	CountUsersWithPermissionExcludingUser(ctx context.Context, arg CountUsersWithPermissionExcludingUserParams) (int64, error)
+	// What is still being stored is no file yet: whoever sends it is told that it was overtaken.
 	CountWhatWasRead(ctx context.Context, reciterID uuid.UUID) (int64, error)
 	CreateArabicSource(ctx context.Context, arg CreateArabicSourceParams) error
 	// Uploads.

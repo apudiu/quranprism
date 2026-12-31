@@ -244,7 +244,7 @@ func standings(rows []sqlcdb.ListRecordingRow) []SurahStanding {
 		at := &out[p.SurahID-1]
 		if p.UploadState != nil {
 			switch *p.UploadState {
-			case storing, waiting, measured:
+			case waiting, measured: // storing is no file yet, and may never be one
 				at.Measuring++
 			case refused:
 				at.Refused++

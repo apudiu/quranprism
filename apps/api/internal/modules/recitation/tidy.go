@@ -69,16 +69,16 @@ func (s *Service) TidyUp(ctx context.Context) error {
 	commissioned, err := s.q.ListCommissionedReciters(ctx)
 	failed = append(failed, err)
 	for _, id := range commissioned {
-		if err := s.letTakesGo(ctx, id); err != nil && !catalog.IsPurged(err) && !errors.Is(err, errReciterNotFound) {
+		if err := s.LetTakesGo(ctx, id, time.Now().Add(-takesWait)); err != nil && !catalog.IsPurged(err) && !errors.Is(err, errReciterNotFound) {
 			failed = append(failed, fmt.Errorf("recitation: takes of the reciter %s: %w", id, err))
 		}
 	}
 	return errors.Join(failed...)
 }
 
-// letTakesGo deletes the samples that nobody named. The Sources are held, so that no
+// LetTakesGo deletes the samples that came before then and that nobody named. The Sources are held, so that no
 // confirmation can name one at this moment.
-func (s *Service) letTakesGo(ctx context.Context, reciter uuid.UUID) error {
+func (s *Service) LetTakesGo(ctx context.Context, reciter uuid.UUID, before time.Time) error {
 	return db.InTx(ctx, s.pool, func(tx db.Tx) error {
 		if _, err := lockReciter(ctx, tx, reciter, catalog.OpenSources); err != nil {
 			return err
@@ -91,7 +91,7 @@ func (s *Service) letTakesGo(ctx context.Context, reciter uuid.UUID) error {
 			if err != nil {
 				return err
 			}
-			if time.Since(take.Modified) < takesWait || slices.Contains(named, take.Key) {
+			if !take.Modified.Before(before) || slices.Contains(named, take.Key) {
 				continue
 			}
 			if err := s.files.Delete(ctx, storage.Private, take.Key); err != nil {
