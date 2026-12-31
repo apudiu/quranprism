@@ -63,8 +63,8 @@ describe("passages", () => {
     expect(partsOf({ items } as Setup)).toEqual([part(2, 250), part(3), part(4, 1, 10)]);
   });
 
-  it("holds for any layers: smallest runs, nothing crossed, nothing missing", () => {
-    fc.assert(
+  it("holds for any layers: smallest runs, nothing crossed, nothing missing", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(1, 9, 67, 78, 112).chain((surah) =>
           fc.record({

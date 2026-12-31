@@ -40,6 +40,11 @@ export class FakeOutput implements AudioOutput {
     return this.#playing && this.#held?.kind === "file" ? this.#held.url : null;
   }
 
+  /** The number of what plays at this moment, a file or a silence. */
+  get busy_with(): number | null {
+    return this.#playing && this.#held ? this.#held.n : null;
+  }
+
   do(command: OutputCommand): void {
     this.commands.push(command);
     switch (command.type) {
