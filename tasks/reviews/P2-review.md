@@ -18,6 +18,8 @@ Head of the slice: `2850942`. Read whole, and tried out in Chrome and in WebKit 
 7. **Small, for the README:** a pause of 0.5 s is heard as 0.8 s in Chrome and 0.6 s in WebKit (median, load 6 to 9), 10 s as 10.2. A jump inside a file needs a server that knows `Range`; without it Chrome starts the file again. A file of variable bitrate without its header is heard whole, but a jump lands up to a second off.
 8. **The guide** (`docs/research/iphone-test.md`): the part at the phone can be followed by anybody; "Prepare" cannot (a terminal, Bun, ffmpeg, a firewall): say that a programmer does it. The rows add up to about 35 to 40 minutes. The bench prints an address for each network of the computer, also those a phone cannot reach: say to try them. Missing: a long file (1), the pause of half a second that is the default, and Wi-Fi switched off with the screen locked.
 
+9. **Small: a run of the bench with `--bail` leaves its sound servers running** (`ears.ts`, the handler of `exit` is not called then): four programs and a folder in `/tmp` for each browser. After 32 such runs there were 747 programs. The handler of a signal is there; the end of a failed run needs one too.
+
 ## The silent files in WebKit
 
 - Not ours; very sure. In a silent file **`audio.volume` is 0**: WebKit for Linux sets it itself while one sound ends and the next is made (`volumechange` with 0 in the page, "setting volume to 0.000000" in GStreamer's log, a stream with `channelVolumes` 0 in PipeWire).
