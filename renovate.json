@@ -64,8 +64,11 @@
     {
       "customType": "regex",
       "description": "The integration tests start the images that docker-compose.yml names",
-      "managerFilePatterns": ["/^apps/api/internal/apptest/apptest\\.go$/"],
-      "matchStrings": ["\"(?<depName>postgres|redis):(?<currentValue>[^\"]+)\""],
+      "managerFilePatterns": [
+        "/^apps/api/internal/apptest/apptest\\.go$/",
+        "/^apps/api/internal/platform/storage/storagetest/storagetest\\.go$/"
+      ],
+      "matchStrings": ["\"(?<depName>postgres|redis|chrislusf/seaweedfs):(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "docker"
     }
   ]

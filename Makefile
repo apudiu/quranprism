@@ -8,7 +8,8 @@ QP := $(GO) run ./cmd/qp
 # On the host, the addresses come from the containers of this checkout, and nothing runs
 # without them: localhost:5432 may be another project's database.
 ON_DB := tools/on-stack.sh postgres
-ON_ALL := tools/on-stack.sh "postgres redis nats mailpit"
+ON_S3 := tools/on-stack.sh s3
+ON_ALL := tools/on-stack.sh "postgres redis nats mailpit s3"
 
 # Password hashing is slow on purpose, and eight times slower when it is watched for races.
 # It shares nothing between goroutines, so that one package is left out.
@@ -43,8 +44,9 @@ up: claim ## build and start everything in Docker, and migrate
 	echo "  mail   $$(at mailpit 8025)"; \
 	echo
 
-infra: claim ## start only what the programs need: postgres, redis, nats, mailpit
-	docker compose up -d --wait postgres redis nats mailpit
+infra: claim ## start only what the programs need: postgres, redis, nats, mailpit, s3 with its buckets
+	docker compose up -d --wait postgres redis nats mailpit s3
+	$(ON_S3) $(QP) storage:setup
 
 claim: # refuses when the stack of this name is another checkout's
 	@tools/on-stack.sh --claim
@@ -66,7 +68,7 @@ dev: infra migrate ## the rest in Docker, the API on this machine (then: make we
 api: ## the API on this machine
 	$(ON_ALL) $(QP) serve:api
 
-worker: ## the worker on this machine
+worker: ## the worker on this machine (needs ffmpeg)
 	$(ON_ALL) $(QP) serve:worker
 
 cron: ## the scheduler on this machine
@@ -154,7 +156,7 @@ test-api:
 test-web:
 	bun run test
 
-test-integration: ## tests against a real Postgres and Redis (needs Docker)
+test-integration: ## tests against a real Postgres, Redis, S3 and ffmpeg (needs Docker and ffmpeg)
 	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
 
 build: ## production builds of everything

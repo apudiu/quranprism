@@ -14,8 +14,10 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/logger"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/media"
 	"github.com/apudiu/quranprism/api/internal/platform/pubsub"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 )
 
@@ -32,6 +34,7 @@ var Platform = fx.Options(
 	queue.Module,
 	mailer.Module,
 	jwt.Module,
+	media.Module,
 )
 
 // Domains is the registry of business modules currently in the api.
@@ -48,6 +51,7 @@ var Domains = fx.Options(
 // HTTPApp is the full fx graph behind `qp serve:api`.
 var HTTPApp = fx.Options(
 	Platform,
+	storage.Module(storage.Requests),
 	Domains,
 	fx.Provide(NewRouter),
 	fx.Invoke(contentmod.CheckOnStart), // before the listener
@@ -57,7 +61,9 @@ var HTTPApp = fx.Options(
 // WorkerApp is the graph behind `qp serve:worker`, which does the jobs of the queue.
 var WorkerApp = fx.Options(
 	Platform,
+	storage.Module(storage.Jobs),
 	Domains,
+	fx.Invoke(media.CheckOnStart), // before it takes a job
 	queue.Worker,
 )
 
@@ -65,6 +71,7 @@ var WorkerApp = fx.Options(
 // jobs. One instance is enough; a second one does no harm.
 var CronApp = fx.Options(
 	Platform,
+	storage.Module(storage.Requests), // it does no job
 	Domains,
 	queue.Cron,
 )

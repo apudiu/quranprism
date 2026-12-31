@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -18,13 +19,28 @@ import (
 const requestsUser = "arn:aws:iam::000000000000:user/requests"
 
 // Setup makes the two buckets of a development stack, who may do what in them, and who
-// may read the public one from a page. It may run again at any time. In production the
+// may read the public one from a page. It waits for the server, and may run again at any
+// time. In production the
 // buckets belong to the infrastructure, which has to come to the same (docs/RUNNING.md).
 func Setup(ctx context.Context, c config.S3Config) error {
 	s, err := newStore(c, c.SetupAccessKey, c.SetupSecretKey)
 	if err != nil {
 		return err
 	}
+	for {
+		err := s.setup(ctx)
+		if !errors.Is(err, ErrUnreachable) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func (s *Store) setup(ctx context.Context) error {
 	private, public := s.buckets[Private], s.buckets[Public]
 	for _, name := range s.buckets {
 		_, err := s.client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: &name})
@@ -45,7 +61,7 @@ func Setup(ctx context.Context, c config.S3Config) error {
 		}
 	}
 	// Any page may read the audio, by ranges too, as the player needs it.
-	_, err = s.client.PutBucketCors(ctx, &s3.PutBucketCorsInput{Bucket: &public, CORSConfiguration: &types.CORSConfiguration{
+	_, err := s.client.PutBucketCors(ctx, &s3.PutBucketCorsInput{Bucket: &public, CORSConfiguration: &types.CORSConfiguration{
 		CORSRules: []types.CORSRule{{
 			AllowedOrigins: []string{"*"},
 			AllowedMethods: []string{"GET", "HEAD"},

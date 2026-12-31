@@ -84,6 +84,11 @@ allows "only what .env sets is taken from it" "from .env " postgres "${ask[@]}"
 mkdir -p "$mine/apps/api" && echo "OTHER=of-the-api" >"$mine/apps/api/.env.dev"
 allows "the settings of the API come from its file" "from .env of-the-api" postgres "${ask[@]}"
 rm "$mine/apps/api/.env.dev"
+stack "s1 s3 running $mine 0.0.0.0:28333" && owned "$mine"
+# shellcheck disable=SC2016
+allows "the file store" "RAN http://127.0.0.1:28333 http://127.0.0.1:28333/qp-public no database" s3 sh -c 'echo "RAN $S3_ENDPOINT $S3_PUBLIC_URL ${DATABASE_URL:-no database}"'
+stack "p1 postgres running $mine 0.0.0.0:5433" && owned "$mine"
+S3_ENDPOINT=http://elsewhere allows "no file store unless it is asked for" "RAN none" postgres sh -c 'echo "RAN ${S3_ENDPOINT:-none}"'
 owned "$work/link"
 allows "a link to the checkout is the checkout" RAN postgres "${ask[@]}"
 

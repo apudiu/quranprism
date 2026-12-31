@@ -50,6 +50,7 @@ jobs:
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - run: make test-integration
 
   # In the image of Bun, which has no Node: nothing here can run on it unnoticed.
@@ -84,5 +85,6 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -f infra/docker/api.Dockerfile apps/api
+      - run: docker build -f infra/docker/api.Dockerfile --target worker apps/api
       - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=web .
       - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=admin .

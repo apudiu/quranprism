@@ -4,8 +4,8 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 ## Layout
 
-- `cmd/qp` · one command per process or job: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `admin:grant`, `openapi`. No business rules.
-- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS). Knows no module; depguard checks it.
+- `cmd/qp` · one command per process or job: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `admin:grant`, `openapi`. No business rules.
+- `internal/platform/*` · config, logger, db, cache (Redis), jwt, mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg). Knows no module; depguard checks it.
 - `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
 - `internal/db/queries/*.sql` is written by hand, `internal/db/sqlc` by `make sqlc`. `migrations/` belongs to goose.
@@ -49,6 +49,14 @@ Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-
 ## Jobs and messages
 
 **River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content (`auth.send_link` holds an address, because the request must not look it up, and deletes its job). A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`); every started process gets them all. Something for each day is `queue.Daily`. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again, and never where the answer must not tell whether an address is known.
+
+## Files and audio
+
+- `storage.Receive` takes a stream to the disk, with a limit, and gives size and SHA-256; `Put` stores it whole or not at all. **A key is written once**: the same content again is no error, other content is `ErrExists`. A file has one key in both buckets, `Copy` brings it from one to the other. Close what `Receive` and `Fetch` return: that removes it from the disk.
+- `ErrUnreachable` means later, not never: a job fails and runs again, an operation answers 503. A missing bucket or right is neither that nor `ErrNotFound`.
+- The API has keys that cannot delete from `private` nor write to `public`: such work is a job. A signed address is as good as the file: never log it.
+- `media.Measure` works only in the worker. A `*media.Refusal` is final, and its code is for staff; every other error is ours, so the job runs again. The limits of the PRD (size, bit rate, what is unusual) are for the module that asks.
+- Tests: `storagetest.Env(t)` before `apptest.Start`, or `storagetest.Open`; files come from `mediatest.Tone`, never from a recording.
 
 ## The Arabic text
 

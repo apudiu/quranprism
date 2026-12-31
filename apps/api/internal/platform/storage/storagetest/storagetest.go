@@ -44,13 +44,7 @@ var server = sync.OnceValues(func() (config.S3Config, error) {
 		return c, err
 	}
 	c.PublicURL = c.Endpoint + "/" + c.PublicBucket
-	// Healthy is not yet ready to write: the volumes come a moment later.
-	for {
-		if err = storage.Setup(ctx, c); err == nil || ctx.Err() != nil {
-			return c, err
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	return c, storage.Setup(ctx, c)
 })
 
 // Config names the server and every set of keys. All tests of a package share the server
@@ -72,4 +66,18 @@ func Open(t *testing.T, role storage.Role) *storage.Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// Env sets what a program reads from its environment, for apptest.Start.
+func Env(t *testing.T) {
+	t.Helper()
+	c := Config(t)
+	for k, v := range map[string]string{
+		"S3_ENDPOINT": c.Endpoint, "S3_REGION": c.Region, "S3_PATH_STYLE": "true",
+		"S3_PRIVATE_BUCKET": c.PrivateBucket, "S3_PUBLIC_BUCKET": c.PublicBucket, "S3_PUBLIC_URL": c.PublicURL,
+		"S3_ACCESS_KEY": c.AccessKey, "S3_SECRET_KEY": c.SecretKey,
+		"S3_WORKER_ACCESS_KEY": c.WorkerAccessKey, "S3_WORKER_SECRET_KEY": c.WorkerSecretKey,
+	} {
+		t.Setenv(k, v)
+	}
 }

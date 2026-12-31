@@ -43,7 +43,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/logger"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/media"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
 
 // Fields is a JSON object.
@@ -105,6 +107,10 @@ var containers = sync.OnceValues(func() (urls [2]string, err error) {
 	_, err = m.Migrate(ctx, rivermigrate.DirectionUp, nil)
 	return urls, err
 })
+
+// files needs an S3 server only for a test that uses one: call storagetest.Env before Start.
+// The API and the worker are one program here, so it has the keys of the worker.
+var files = fx.Options(media.Module, storage.Module(storage.Jobs))
 
 type jobsIn struct {
 	fx.In
@@ -177,7 +183,7 @@ func Start(t *testing.T) *App {
 	a := &App{t: t, Mail: &Mailbox{}}
 	var handler *chi.Mux
 	var rdb *goredis.Client
-	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
+	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module, files,
 		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains, fx.Provide(app.NewRouter),
 		fx.Populate(&handler, &a.Pool, &rdb), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
 	if err := program.Start(t.Context()); err != nil {
@@ -205,7 +211,7 @@ func Start(t *testing.T) *App {
 func (a *App) Process(options ...fx.Option) (stop func()) {
 	a.t.Helper()
 	a.StopWorker()
-	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
+	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module, files,
 		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains)...)
 	if err := program.Start(a.t.Context()); err != nil {
 		a.t.Fatal(err)
