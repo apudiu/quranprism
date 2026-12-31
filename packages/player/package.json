@@ -5,19 +5,24 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./browser": "./src/browser/index.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "bun --bun tsc --noEmit",
+    "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p src/browser && bun --bun tsc --noEmit -p bench",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
     "test": "bun --bun vitest run",
+    "test:browser": "bun test --max-concurrency 6 ./bench",
+    "bench": "bun bench/server.ts",
     "test:long": "bun --bun vitest run --config vitest.long.config.ts"
   },
   "devDependencies": {
     "@qp/ui": "workspace:*",
+    "@types/bun": "catalog:",
     "fast-check": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
+    "playwright-core": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

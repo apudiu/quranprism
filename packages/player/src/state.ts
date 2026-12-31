@@ -48,8 +48,13 @@ export type Report =
   | { type: "time"; n: number; offset_ms: number }
   | { type: "ended"; n: number }
   | { type: "failed"; n: number }
-  /** The system or the browser stopped the sound: a call, headphones, no tap yet. */
-  | { type: "interrupted"; n: number };
+  /** The sound stands still because the file does not come fast enough. The next `time` ends it. */
+  | { type: "waiting"; n: number }
+  /**
+   * The system or the browser stopped the sound: a call, headphones, no tap yet. Null if that
+   * happened while nothing was in place, such as between `stop` and the answers.
+   */
+  | { type: "interrupted"; n: number | null };
 
 /** What the output is told. It holds one sound or one silence; the next takes its place. */
 export type OutputCommand =

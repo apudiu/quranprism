@@ -6,8 +6,8 @@ import type { OutputCommand, Report } from "./state";
  * It may fetch the file of `prepare` beside it, without a sound.
  *
  * - After `play` it reports `time` a few times each second, `ended` once at the end, `failed`
- *   if a file does not come (also if it stalls for long), and `interrupted` if the system or
- *   the browser stops it.
+ *   if a file does not come (also if it stalls for long), `waiting` if it stands still until more
+ *   of it is there, and `interrupted` if the system or the browser stops it.
  * - A silence is played like a file, because browsers in the background put timers to sleep.
  * - A `load` of the file that is in place is a jump inside it.
  */

@@ -579,9 +579,8 @@ describe("whatever happens", () => {
   );
   const times = fc.option(fc.integer({ min: 1, max: 3 }), { nil: null });
   const n = fc.nat(60);
-  const events: fc.Arbitrary<
-    Event | { type: "advance"; ms: number } | { type: "break" } | { type: "mend" }
-  > = fc.oneof(
+  type Around = { type: "break" } | { type: "mend" } | { type: "call" } | { type: "stand still" };
+  const events: fc.Arbitrary<Event | { type: "advance"; ms: number } | Around> = fc.oneof(
     {
       weight: 6,
       arbitrary: fc.record({ type: fc.constant("advance" as const), ms: fc.nat(8_000) }),
@@ -602,7 +601,12 @@ describe("whatever happens", () => {
       { type: "sleep", sleep: { minutes: 5 } },
       { type: "sleep", sleep: null },
     ),
-    fc.constantFrom({ type: "break" as const }, { type: "mend" as const }),
+    fc.constantFrom(
+      { type: "break" as const },
+      { type: "mend" as const },
+      { type: "call" as const },
+      { type: "stand still" as const },
+    ),
     fc.record({ type: fc.constant("setup" as const), setup: setups }),
     fc.record({ type: fc.constant("open" as const), setup: setups }),
     fc.record({
@@ -622,7 +626,9 @@ describe("whatever happens", () => {
       repeat: { mode: "range" as const, from, to: from + more, times: count },
     })),
     fc.record({
-      type: fc.constantFrom("ended" as const, "failed" as const, "interrupted" as const),
+      type: fc.constantFrom<"ended" | "failed" | "waiting" | "interrupted">(
+        ...(["ended", "failed", "waiting", "interrupted"] as const),
+      ),
       n,
     }),
     fc.record({ type: fc.constant("time" as const), n, offset_ms: fc.nat(9_000) }),
@@ -671,7 +677,11 @@ describe("whatever happens", () => {
             if (event.type === "advance") room.output.advance(event.ms);
             else if (event.type === "break") room.output.offline = true;
             else if (event.type === "mend") room.output.offline = false;
-            else if ("n" in event && !isAwaited(room, event.n)) {
+            else if (event.type === "stand still") room.output.wait();
+            else if (event.type === "call") {
+              room.output.interrupt();
+              expect(room.view.playing).toBe(false);
+            } else if ("n" in event && event.n !== null && !isAwaited(room, event.n)) {
               const result = step(room.state, event, room.output.now_ms);
               expect(result.state).toBe(room.state);
               expect(result.commands).toEqual([]);

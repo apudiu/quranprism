@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { SurahAnswer } from "./contracts";
+import { createPlayer } from "./player";
 import type { AskCommand, NoAnswer } from "./state";
-import { fakeAnswer } from "./testing";
+import { FakeOutput, fakeAnswer } from "./testing";
 import { Room, answerOf, setupOf } from "./testing-room";
 
 const HOUR = 3_600_000;
@@ -291,4 +292,39 @@ it("stops when the system does, and goes on from there", () => {
   room.send({ type: "play" });
   room.output.advance(HOUR);
   expect(room.files).toEqual([...whole, ...end]);
+});
+
+it("stops when the system does while nothing is in place, and stays silent when the answers come", async () => {
+  const output = new FakeOutput();
+  const answers: (() => void)[] = [];
+  const player = createPlayer({
+    output,
+    ask: (command) => new Promise((done) => answers.push(() => done(answerOf(command)))),
+    write: () => {},
+    now: () => output.now_ms,
+    changed: () => {},
+    report: (error) => {
+      throw error;
+    },
+    volume: 100,
+  });
+  player.send({ type: "open", setup });
+  player.send({ type: "play" });
+  output.interrupt();
+  expect(player.view()).toMatchObject({ status: "loading", playing: false });
+  for (const answer of answers) answer();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(player.view()).toMatchObject({ status: "paused", passage: { from: 2, to: 2 } });
+  expect(output.busy_with).toBeNull();
+});
+
+it("says so while a file stands still, until it sounds again", () => {
+  const room = new Room().start(setup);
+  room.output.advance(300);
+  expect(room.view.status).toBe("playing");
+  room.output.wait();
+  expect(room.view).toMatchObject({ status: "loading", playing: true, trouble: null });
+  room.output.advance(300);
+  expect(room.view.status).toBe("playing");
 });
