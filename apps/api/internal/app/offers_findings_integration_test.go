@@ -26,7 +26,7 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 	defer w.emptied(t, a)
 	seed := rand.Uint64()
 	r := rand.New(rand.NewPCG(seed, 3))
-	voice := func(perLetter float64) uuid.UUID { // reads the last 37 Surahs at this pace, and never twice the same
+	voice := func(perLetter float64) uuid.UUID { // reads 1:1 and the last 37 Surahs at this pace, and never twice the same
 		id := uuid.New()
 		withoutTriggers(t, a, `INSERT INTO reciters (id, slug, name, language_id, source_id, kind, commissioned, style, riwayah, read_by_a_man)
 			SELECT $1::UUID, 'v-' || $1::UUID, 'N', id, $2, 'streamed', FALSE, 'murattal', 'hafs', TRUE FROM languages WHERE tag = 'ar'`, id, voices["arabic"].source)
@@ -34,7 +34,7 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 				silence_start_ms, silence_end_ms, silence_inside_ms, full_scale_samples, noise_db, abrupt_end, tag_bytes, stray_bytes, findings, evidence, evidence_note, text_sha256, is_current)
 			SELECT $1::UUID, 'streamed', x.surah_id, x.number, x.number, 'https://example.org/x.mp3', encode(sha256(convert_to($1::UUID || ' ' || x.surah_id || ' ' || x.number, 'UTF8')), 'hex'), 1000,
 				(400 + 300 + x.letters * $2::DOUBLE PRECISION * (0.75 + 0.5 * random()))::INTEGER, -18, -3, 128000, 44100, 1, 400, 300, 900, x.letters, -60, FALSE, 0, 0, '{}', '', '', x.sha256, TRUE
-			FROM (SELECT surah_id, number, 5 + length(text) AS letters, sha256 FROM ayahs WHERE surah_id >= 78
+			FROM (SELECT surah_id, number, 5 + length(text) AS letters, sha256 FROM ayahs WHERE surah_id >= 78 OR (surah_id, number) = (1, 1)
 				UNION ALL SELECT id, 0, 5 + length(bismillah), encode(sha256(convert_to(bismillah, 'UTF8')), 'hex') FROM surahs WHERE id >= 78) x`, id, perLetter)
 		return id
 	}
@@ -102,9 +102,20 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 	is(fast, "112:1 same_bytes 2", "114:1 same_bytes 2")
 	is(slow, "113:2 same_bytes 2")
 	withoutTriggers(t, a, `UPDATE audio_files SET sha256 = md5(random()::TEXT) || md5(random()::TEXT) WHERE sha256 = repeat('a', 64)`)
-	withoutTriggers(t, a, `UPDATE audio_files SET sha256 = repeat('b', 64) WHERE ayah_from = 0`)
+	withoutTriggers(t, a, `UPDATE audio_files SET sha256 = repeat('b', 64) WHERE reciter_id = $1 AND (ayah_from = 0 OR surah_id = 1)`, slow)
+	withoutTriggers(t, a, `UPDATE audio_files SET sha256 = repeat('c', 64) WHERE reciter_id = $1 AND (ayah_from = 0 OR surah_id = 1)`, fast)
 	is(slow)
 	is(fast)
+	// Of another voice it is a mistake, in either place.
+	places := a.Count(`SELECT COUNT(*) FROM audio_files WHERE reciter_id = $1 AND sha256 = repeat('b', 64)`, slow)
+	for _, at := range [][2]int{{112, 0}, {1, 1}} {
+		set(fast, at[0], at[1], `sha256 = repeat('b', 64)`)
+		is(fast, fmt.Sprintf("%d:%d same_bytes %d", at[0], at[1], places))
+		if got := found(slow); len(got) != places {
+			t.Errorf("its Bismillah lies with another voice at %v: %v", at, got)
+		}
+		set(fast, at[0], at[1], `sha256 = repeat('c', 64)`)
+	}
 
 	// With a few files nobody knows the pace: only what no human reads is found.
 	withoutTriggers(t, a, `DELETE FROM audio_files WHERE reciter_id = $1 AND (surah_id, ayah_from) <> (108, 1)`, slow)

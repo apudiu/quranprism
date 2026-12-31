@@ -270,8 +270,11 @@ RETURNS TABLE (surah_id SMALLINT, ayah_from SMALLINT, ayah_to SMALLINT, file_id 
                     OR (files >= 5 AND d.sound_ms / d.letters NOT BETWEEN usual / 1.8 AND usual * 1.8)
             UNION ALL SELECT 'same_bytes', array_agg(o.reciter_id || ' ' || o.surah_id || ' ' || o.ayah_from || ' ' || o.ayah_to ORDER BY o.reciter_id, o.surah_id, o.ayah_from), NULL
                 FROM audio_files o WHERE o.sha256 = f.sha256 AND o.is_current AND o.id <> f.id
-                    -- The Bismillah may well be one file for many Surahs, and that of 1:1.
-                    AND NOT (o.ayah_from = 0 AND f.ayah_from = 0) AND NOT (0 IN (o.ayah_from, f.ayah_from) AND o.text_sha256 = f.text_sha256)
+                    -- The Bismillah of one voice may well be one file for many Surahs, and that of its
+                    -- 1:1. The same one of two voices is a mistake, like any other file.
+                    -- Its text is written in two ways (95 and 97), and read in one.
+                    AND NOT (o.reciter_id = f.reciter_id AND (o.ayah_from = 0 OR (o.surah_id, o.ayah_from, o.ayah_to) = (1, 1, 1))
+                        AND (f.ayah_from = 0 OR (f.surah_id, f.ayah_from, f.ayah_to) = (1, 1, 1)))
                 HAVING COUNT(*) > 0
         ) x
         WHERE p_surah IS NULL OR s.id = p_surah
