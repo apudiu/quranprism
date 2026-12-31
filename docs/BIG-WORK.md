@@ -99,6 +99,16 @@ The work goes on by itself after every reset, without the product owner having t
   with the report. A report names what was left and why. What belongs to other projects is never removed without the owner's word.
 - Everybody stops only what they started, by its id, and takes another port when one is in use.
 
+## The computer is shared (W12)
+
+- **Always**: tests, builds, servers and scripts have the lowest priority for processor and disk. The scripts in `tools/big-work/` do it by themselves; whoever starts something by hand
+  begins the command with `. tools/big-work/env.sh`. `python3 tools/big-work/lower.py` runs in the background as long as the work goes on, for what was started otherwise and for the containers.
+- **While the owner uses the computer**, to play or for anything that must not stutter: `date -d '+6 hours' +%s > ../.qp-work/.shared` and `touch ../.qp-work/.no-gpu`. Everything then keeps to the slow cores
+  (where all are alike it leaves eight threads alone). When the owner is done: remove both files, and it takes all cores again within seconds.
+- **Slowed down, not stopped.** Only when the owner says "pause" or "stop" do tests, builds and containers rest until their word. Agents get to know both.
+- Priority alone is not enough. Programs of another session or in containers are weighed against the owner's as a group, whatever their own priority says: only keeping to other cores holds them back.
+- A test that only ran out of time meanwhile is repeated later and is no finding. Measurements of speed wait.
+
 ## What a brief says
 
 **To a builder:** goal and slices, worktree and branch, what may not be touched, the plan and the decisions that count, what

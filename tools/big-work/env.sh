@@ -11,11 +11,12 @@ case $TRUNK in dev|main) echo "$TRUNK is not the branch of a big work" >&2; exit
 export GOCACHE=${QP_GOCACHE:-$WORK/qp-gocache}  # beside the worktrees: the system disk is small
 export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$([ -d "$WORK/ms-playwright" ] && echo "$WORK/ms-playwright" || echo "$HOME/.cache/ms-playwright")}  # WebKit for the phone journeys
 export GOLANGCI_LINT_CACHE=$GOCACHE/golangci RYUK_RECONNECTION_TIMEOUT=5m PATH=$PATH:$HOME/go/bin
-# While somebody else needs this machine: `date -d '08:15' +%s > $WORK/.shared`. Until then what these scripts start has a low
-# priority, leaves eight processor threads alone, and with a file $WORK/.no-gpu also the graphics card. Ends by itself. Beside it run
-# lower.py, for what is started without these scripts, and pin-containers.sh, for the containers of the tests.
+# The owner's own programs come first (W12): what these scripts start has the lowest priority for processor and disk. While the
+# owner uses this machine, `date -d '+6 hours' +%s > $WORK/.shared`: until then it also keeps to the slow cores (or leaves eight
+# threads alone), and with a file $WORK/.no-gpu off the graphics card. Beside it runs lower.py, for containers and for what is started otherwise.
+renice -n 19 -p $$ >/dev/null 2>&1; ionice -c3 -p $$ >/dev/null 2>&1
 SHARED=; [ -r "$WORK/.shared" ] && [ "$(date +%s)" -lt "$(cat "$WORK/.shared")" ] && SHARED=1
 if [ -n "$SHARED" ]; then
-  taskset -cp "0-$(( $(nproc --all) - 9 ))" $$ >/dev/null 2>&1; renice -n 19 -p $$ >/dev/null 2>&1; ionice -c3 -p $$ >/dev/null 2>&1
+  taskset -cp "$(cat /sys/devices/cpu_atom/cpus 2>/dev/null || echo "0-$(( $(nproc --all) - 9 ))")" $$ >/dev/null 2>&1
   [ ! -e "$WORK/.no-gpu" ] || export E2E_CHROME=$HERE/chrome-no-gpu.sh
 fi

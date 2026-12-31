@@ -56,3 +56,4 @@ What the product owner decided, in one place. Every entry was confirmed by the p
 | W9 | 2026-12-31 | After every reset of a usage limit, big work goes on by itself, without being asked | `AGENTS.md`, `docs/BIG-WORK.md` |
 | W10 | 2026-12-31 | The colours are the green and gold of a Mushaf cover: dark green on cream paper by day, gold on deep green by night. Gold is an accent, never small words on a light page | `docs/DESIGN.md` 1.7, 1.8 |
 | W11 | 2026-12-31 | As soon as something is done, everything it needed is removed: worktree, branch, containers, volumes, images, build cache, scratch files. Only what this work made | `AGENTS.md`, `docs/BIG-WORK.md` |
+| W12 | 2026-12-31 | Tests, builds and all other work of agents always run at the lowest priority for processor and disk. While the owner uses the computer they also keep to its slow cores, containers of tests included. They are slowed down, not stopped, unless the owner says so | `AGENTS.md`, `docs/BIG-WORK.md` |

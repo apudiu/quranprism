@@ -41,6 +41,7 @@ These mirror `docs/prd/compliance.md`. A design or a change that breaks one is r
 - Very simple and normal work is done directly on the branch that is checked out (`dev`). Branches and worktrees of their own are for big work, or for several agents at once.
 - Never commit or push unless asked. Work that was handed over as a whole (`docs/BIG-WORK.md`) counts as asked, for its own branch only, never for `dev` or `main`. History is never rewritten unless asked.
 - **Clean up as soon as something is done** (W11), not at the end: its worktree and branch, containers, volumes, images, build cache, scratch files. Only what this work made and what is merged or no longer needed; in big work with `tools/big-work/cleanup.sh`.
+- **The owner's own programs come first** (W12): tests, builds and servers always run at the lowest priority. Start them after `. tools/big-work/env.sh`, with `tools/big-work/lower.py` in the background: `docs/BIG-WORK.md`, "The computer is shared".
 - Never edit a migration that was applied anywhere. Write a new one.
 - Bun only: never npm, pnpm, yarn or Node. No Go code in a Bun workspace. No ORM.
 - No secrets in the repository. Configuration is `.env.{dev,stg,live}` in each app (`docs/RUNNING.md`), never inline in `docker-compose.yml`.
