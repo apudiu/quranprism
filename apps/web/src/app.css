@@ -25,3 +25,11 @@
     "Anek", "Noto Sans SC Variable", "Anek Fallback", "PingFang SC", "Microsoft YaHei",
     "Noto Sans CJK SC", system-ui, sans-serif;
 }
+
+/*
+ * The names of the other languages are on every page, and no font is loaded for one word: these
+ * two stand in the one of the device.
+ */
+a:is([hreflang="bn"], [hreflang="fa"]):not([aria-current]) {
+  font-family: system-ui, sans-serif;
+}

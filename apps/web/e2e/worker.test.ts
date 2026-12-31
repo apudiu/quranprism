@@ -1,0 +1,140 @@
+// The service worker as it is built, in a browser of its own making: what it keeps, and what it never does.
+import { beforeEach, expect, test } from "bun:test";
+import { join } from "node:path";
+
+const ORIGIN = "https://web.example";
+const FILE = join(import.meta.dir, "../dist/client/sw.js");
+
+type Handler = (event: object) => void;
+let handlers: Map<string, Handler>;
+let caches: Map<string, Map<string, Response>>;
+let isOnline: boolean;
+let asked: string[];
+
+const pathOf = (input: Request | string) =>
+  new URL(input instanceof Request ? input.url : input, ORIGIN).pathname;
+const cacheOf = (kept: Map<string, Response>) => ({
+  addAll: async (all: Request[]) =>
+    all.forEach((one) => kept.set(pathOf(one), new Response(`kept ${pathOf(one)}`))),
+  match: async (one: Request) => kept.get(pathOf(one))?.clone(),
+  put: async (one: Request, answer: Response) => void kept.set(pathOf(one), answer),
+});
+const open = (name: string) => {
+  if (!caches.has(name)) caches.set(name, new Map());
+  return caches.get(name)!;
+};
+
+/** Sends an event, and gives what the page gets, or undefined when the worker leaves it alone. */
+async function send(type: string, event: object = {}): Promise<Response | undefined> {
+  let answer: Promise<Response> | undefined;
+  const work: Promise<unknown>[] = [];
+  handlers.get(type)!({
+    preloadResponse: Promise.resolve(undefined),
+    waitUntil: (one: Promise<unknown>) => work.push(one),
+    respondWith: (one: Promise<Response>) => (answer = one),
+    ...event,
+  });
+  const got = await answer;
+  await Promise.all(work);
+  return got;
+}
+const get = (path: string, mode = "cors", headers: Record<string, string> = {}, method = "GET") =>
+  send("fetch", {
+    // "navigate" cannot be given to a Request by a script.
+    request: Object.defineProperty(
+      new Request(new URL(path, ORIGIN), { headers, method }),
+      "mode",
+      { value: mode },
+    ),
+  });
+const kept = () => [...caches.values()].flatMap((cache) => [...cache.keys()]);
+
+beforeEach(async () => {
+  handlers = new Map();
+  caches = new Map();
+  asked = [];
+  isOnline = true;
+  const self = {
+    location: new URL(ORIGIN),
+    addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
+    registration: {},
+  };
+  const storage = {
+    open: async (name: string) => cacheOf(open(name)),
+    keys: async () => [...caches.keys()],
+    delete: async (name: string) => caches.delete(name),
+    match: async (path: string, { cacheName }: { cacheName: string }) =>
+      open(cacheName).get(path)?.clone(),
+  };
+  const ask = async (request: Request) => {
+    asked.push(pathOf(request));
+    if (!isOnline) throw new TypeError("Failed to fetch");
+    return new Response(`new ${pathOf(request)}`);
+  };
+  class Relative extends Request {
+    constructor(input: string, init?: RequestInit) {
+      super(new URL(input, ORIGIN), init);
+    }
+  }
+  new Function("self", "caches", "fetch", "Request", await Bun.file(FILE).text())(
+    self,
+    storage,
+    ask,
+    Relative,
+  );
+  open("qp-app-of-the-last-release").set("/assets/old.js", new Response());
+  open("of-somebody-else").set("/", new Response());
+  await send("install");
+  await send("activate");
+});
+
+test("keeps the offline page of every language, and lets the files of the last release go", () => {
+  expect(kept().sort()).toEqual(
+    [
+      "/",
+      "/",
+      "/bn/offline",
+      "/en/offline",
+      "/fa/offline",
+      "/fr/offline",
+      "/zh-Hans/offline",
+    ].sort(),
+  );
+  expect([...caches.keys()]).not.toContain("qp-app-of-the-last-release");
+  expect([...caches.keys()]).toContain("of-somebody-else");
+});
+
+test("shows the page of the server while there is one, and keeps none", async () => {
+  const before = kept();
+  expect(await (await get("/fa/surah/2", "navigate"))!.text()).toBe("new /fa/surah/2");
+  expect(kept()).toEqual(before);
+});
+
+test("says in the language of the address that there is no connection", async () => {
+  isOnline = false;
+  expect(await (await get("/fa/surah/2", "navigate"))!.text()).toBe("kept /fa/offline");
+  expect(await (await get("/surah/2", "navigate"))!.text()).toBe("kept /");
+});
+
+test("keeps the files of the app", async () => {
+  await get("/assets/app-1.js");
+  isOnline = false;
+  expect(await (await get("/assets/app-1.js"))!.text()).toBe("new /assets/app-1.js");
+  expect(asked).toEqual(["/assets/app-1.js"]);
+});
+
+test("never touches sound, the API, texts or what is sent (S35)", async () => {
+  const before = kept();
+  for (const path of [
+    "/v1/me",
+    "/v1/ayahs/2:255",
+    "/stand-in/surahs.en.json",
+    "/sound/1.mp3",
+    "https://media.example/assets/1.m4a",
+  ]) {
+    expect(await get(path), path).toBeUndefined();
+  }
+  expect(await get("/assets/1.m4a", "no-cors", { Range: "bytes=0-" })).toBeUndefined();
+  expect(await get("/en", "navigate", {}, "POST")).toBeUndefined();
+  expect(kept()).toEqual(before);
+});

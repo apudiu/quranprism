@@ -1,4 +1,4 @@
-// The server as it runs live, asked as a browser and the CDN ask it. It is built first.
+// The server as it runs live, asked as a browser and the CDN ask it. The script "test" builds it first.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -36,14 +36,6 @@ const start = (env: Record<string, string>) =>
   });
 
 beforeAll(async () => {
-  const build = Bun.spawn(["bun", "run", "build"], {
-    cwd: HOME,
-    // Not "test", which is what this runs in: vite would build something else.
-    env: { ...process.env, NODE_ENV: "production" },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  if ((await build.exited) !== 0) throw new Error(await new Response(build.stderr).text());
   server = start({
     APP_BASE_URL: "https://web.example",
     API_ORIGIN: API,
@@ -55,7 +47,7 @@ beforeAll(async () => {
     await Bun.sleep(100);
   }
   throw new Error("the server did not start");
-}, 180_000);
+}, 30_000);
 
 afterAll(() => server?.kill("SIGKILL"));
 
@@ -111,19 +103,24 @@ test("keeps languages apart that are asked for at once", async () => {
 test("gives everybody the same page, whoever they are", async () => {
   // The numbers of one render may differ from the next; what is said and loaded may not.
   const same = (html: string) => html.replace(/\b_hk="?\w+"?/g, "");
-  const plain = await ask("/en");
-  const known = await ask("/en", {
-    Cookie: "qp_refresh=secret; language=fa",
-    "Accept-Language": "fa",
-    Authorization: "Bearer secret",
-    "User-Agent": "somebody else",
-  });
-  expect(same(await known.text())).toBe(same(await plain.text()));
-  expect(known.headers.get("Vary")).toBe("Accept-Encoding");
-  expect(known.headers.get("Set-Cookie")).toBeNull();
-  expect(known.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
-  // The CDN keeps it for a minute (S35).
-  expect(known.headers.get("CDN-Cache-Control")).toBe("public, max-age=60");
+  for (const path of ["/en", "/", "/search?q=2", "/en/nothing", "/en/offline"]) {
+    // The first page after a start also loads the code of the page, and is written differently.
+    await ask(path);
+    const plain = await ask(path);
+    const known = await ask(path, {
+      Cookie: "qp_refresh=secret; language=fa",
+      "Accept-Language": "fa",
+      Authorization: "Bearer secret",
+      "User-Agent": "somebody else",
+    });
+    expect(known.status).toBe(plain.status);
+    expect(same(await known.text()), path).toBe(same(await plain.text()));
+    expect(known.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(known.headers.get("Set-Cookie")).toBeNull();
+    expect(known.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+    // The CDN keeps it for a minute (S35).
+    expect(known.headers.get("CDN-Cache-Control")).toBe("public, max-age=60");
+  }
 });
 
 test("names every script inside a page by its sum, and lets no other run", async () => {

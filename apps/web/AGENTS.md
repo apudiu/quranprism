@@ -29,6 +29,15 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 - One `QueryClient` for each request on the server, or one visitor gets the answers of another.
 - **The player lives outside the router** and is made once. No page, sign-in, change of language or error stops it. Only `packages/player` starts sound (`PB-23`).
 - A guest can do everything that needs no account (`LSN-1`). What is kept on the device has a key that begins with `qp.web.`.
+- **A page** is a file in `src/routes/[lang]/`, a thin one, and its content is in `src/modules/listening/<area>/`. It uses `<Page>`: with a `description` search engines may take it, without one
+  they may not. Its link goes through `pathTo("/surah/2")`, or `linkTo` while nobody knows whether it is built. `src/lib/navigation.ts` shows a place as soon as its page is there.
+- **What everybody sees** is read with a `query` of the router, on the server too: `src/lib/surahs.ts` is the example. An answer that the API calls private makes the page private.
+  What belongs to a person is read with `useApiQuery`, which asks once the session is there.
+- **Texts**: a folder with `messages.<language>.ts` is an area, and `const t = texts<typeof en>("modules/listening/home")` reads it. `t.plural("found", 3)` takes the form. The five files say
+  the same (`messages.test.ts`), and new ones go into `docs/i18n-review.md`.
+- Nothing dynamic inside `<noscript>`, and nothing between the parts of `<head>`: Solid would not find the page of the server again. The console of the development server says so.
+- **Its weight is tested**: `/en` stays under 120 kB without fonts. What only some need is loaded when they need it.
+- `src/sw.ts` keeps the files of the app and the offline page, and nothing else. `src/server/stand-in` goes when the catalog is there.
 
 ## Forms
 
@@ -54,6 +63,6 @@ the API. Each operation is one function with the name of its `operationId`: `lis
 
 ## Checks
 
-- `bun run typecheck`, `lint` and `test` in the workspace you touched. Lint has no warnings: a finding is an error, or the rule is off.
+- `bun run typecheck`, `lint` and `test` in the workspace you touched. `test` of the web app also builds it and asks the server (`e2e/`). Lint has no warnings: a finding is an error, or the rule is off.
 - Test what a person sees and does, by role and name. A test that never failed proves nothing: break the code once.
 - Look at a screen on a phone and a desktop width, light and dark, with the keyboard, and in Persian.

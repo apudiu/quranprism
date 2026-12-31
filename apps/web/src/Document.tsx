@@ -2,7 +2,7 @@ import { HydrationScript, getRequestEvent, isServer } from "@solidjs/web";
 import bangla from "@qp/ui/fonts/anek-bangla.woff2?url";
 import latin from "@qp/ui/fonts/anek-latin.woff2?url";
 import persian from "@qp/ui/fonts/vazirmatn.woff2?url";
-import { For, type ParentProps } from "solid-js";
+import { For, untrack, type ParentProps } from "solid-js";
 import startScript from "virtual:inline/start";
 
 import { direction, locale, type Language } from "~/lib/i18n";
@@ -21,7 +21,7 @@ export default function Document(props: ParentProps) {
   const nonce = isServer ? (getRequestEvent()?.nonce as string | undefined) : undefined;
   // Read here and not in its place: the browser leaves out what is in noscript, and then counts one
   // part of the page fewer than the server did, and finds none of them.
-  const noScript = t("shell.noScript");
+  const noScript = untrack(() => t("shell.noScript"));
   return (
     <html lang={locale()} dir={direction()}>
       <head>

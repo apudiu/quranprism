@@ -136,12 +136,20 @@ it("keeps the language when Back leads to an address from before the choice", as
 it("shows the last of two languages that were pressed at once", async () => {
   await openApp("/en");
   await title(SURAHS);
+  const i18n = await import("~/lib/i18n");
+  const show = i18n.showLanguage;
+  // The texts of the first come last.
+  vi.spyOn(i18n, "showLanguage").mockImplementationOnce(async (...wanted) => {
+    await settle(150);
+    return show(...wanted);
+  });
   choose("Français");
   choose("বাংলা");
   await at("/bn");
   await title("আপনার ভাষায় কুরআন শুনুন");
-  await settle(100);
+  await settle(300);
   expect(location.pathname).toBe("/bn");
+  expect(document.querySelector("h1")!.textContent).toBe("আপনার ভাষায় কুরআন শুনুন");
   expect(localStorage.getItem("qp.web.language")).toBe("bn");
 });
 

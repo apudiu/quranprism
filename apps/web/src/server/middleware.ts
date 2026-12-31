@@ -153,7 +153,8 @@ const forEverybody: StartMiddleware = async (event, next) => {
     return response;
   }
   const page = withoutNonce(await response.text(), nonce);
-  const html = page.html.replace('<script type="module"', `${textLinks()}$&`);
+  // At the end: between the parts of the head Solid would not find its own again.
+  const html = page.html.replace("</head>", `${textLinks()}$&`);
   const isKept = response.status < 500 && event.locals.isPrivate !== true;
   return sent(request, html, response.status, {
     ...HTML,
