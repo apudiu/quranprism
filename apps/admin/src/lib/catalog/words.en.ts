@@ -152,6 +152,105 @@ export const words = {
   state: "State",
   language: "Language",
 
+  // What an Edition or its text cannot be published without, by what the API names (SRC-1, SRC-4).
+  missing: {
+    source: "Its Source is not approved.",
+    permission: "No permission in force allows its text to be shown.",
+    newest:
+      "The permission for its text counts only for the newest text of the Edition, and there is a newer one with other words.",
+    translator: "Its Translator is disabled.",
+    purge:
+      "Its Source is being deleted, or was. That is final: this Edition can never be published.",
+    text: "None of its texts is published. The text comes first, the Edition after it.",
+    disabled: "Its Edition is disabled.",
+    numbering: "Its Edition counts the Ayahs in another way than this text was imported with.",
+    comparison: "Not every Surah was compared with the publisher’s own page or book.",
+  },
+  // A permission that counts only for the newest text (S15).
+  newest: {
+    unknown:
+      "The permission counts only for the newest text of the Edition. Whether this one still has the words of the newest could not be found out.",
+    partly:
+      "One of its permissions counts only for the newest text of the Edition, and there is a newer one with other words. Where no other permission counts, listeners do not get this text.",
+    edition:
+      "The permission counts only for the newest text of the Edition, and what is published has other words. Listeners do not get it.",
+    editionUnknown:
+      "The permission counts only for the newest text of the Edition. Whether what is published still has the words of the newest could not be found out.",
+  },
+  goSource: "To the Source",
+  goPermission: "Add a permission",
+  goPermissions: "To the permissions of the Source",
+  goTranslator: "To the Translator",
+  goEdition: "To the Edition",
+  goText: "To the text",
+  goImport: "Import a text",
+  goCompare: "Compare the Surahs",
+
+  // The words of a translation, as they came in one file of its publisher (TRA-10).
+  texts: {
+    title: "Texts",
+    states: {
+      importing: "Being read",
+      checking: "Questions open",
+      building: "Being made",
+      draft: "Draft",
+      published: "Published",
+      withdrawn: "Withdrawn",
+      refused: "Refused",
+    },
+    working: {
+      importing: "The program is reading the file",
+      building: "The program is making the text",
+    },
+    openOne: "1 question to answer",
+    openMany: message<{ count: string }>("{{ count }} questions to answer"),
+    toEnd: "The questions have to be ended",
+    compareOne: "1 Surah to compare",
+    compareMany: message<{ count: string }>("{{ count }} Surahs to compare"),
+    toPublish: "Can be published",
+    version: message<{ version: string }>("Version {{ version }}"),
+    noVersion: "Version not known yet",
+    versionLabel: "Version",
+    released: "Released",
+    retrieved: "Fetched",
+    waits: "Waits for",
+    newest: "The newest",
+    nothingYet: "There is no text of this Edition yet. It comes from a file of its publisher.",
+    import: "Import a text",
+    // What is asked about a file, by the kind that the API gives it. The history names it too.
+    questions: {
+      identity: "Is this the right text?",
+      version: "Another text has this version",
+      language: "Is this the right language?",
+      round_brackets: "Words in round brackets",
+      joined: "The same text for several Ayahs",
+      reading: "Numbers, signs and brackets",
+      markup: "Signs of a web page",
+      characters: "Characters that nobody sees or expects",
+      copy: "The words of another Ayah",
+      shifted: "Texts at the wrong Ayahs",
+      script: "No letters, or another script",
+      length: "Far too short or too long",
+    },
+    answers: {
+      accept: "It is right as it stands",
+      added: "The translator’s own additions",
+      text: "Part of the translation",
+      joined: "One text for these Ayahs together",
+      separate: "The same words for each Ayah",
+      read: "Every place was named",
+    },
+    // One place in a text, in a word or two.
+    places: {
+      text: "Words of the translation",
+      added: "Added words",
+      note: "Sign of a note",
+      label: "Printed number",
+      as_it_is: "As it stands",
+    },
+    verdicts: { same: "The same", not_same: "Not the same" },
+  },
+
   slugTaken: "This short name is in use already. It stays in use for good.",
   history: "History",
 };

@@ -5,6 +5,7 @@ import { formatDate } from "@qp/ui/foundation";
 import { USES } from "~/lib/catalog/allowed";
 import { countryName, countryNames } from "~/lib/catalog/countries";
 import { c, criterionText, tableText } from "~/lib/catalog/text";
+import { ayahText } from "~/lib/catalog/texts";
 import { words as catalog } from "~/lib/catalog/words.en";
 import { LOCALE, format } from "~/lib/i18n";
 
@@ -58,6 +59,7 @@ export function subjectOf(entry: AuditEntry, nameOf: NameOf): string {
     if (!country) return w("subjects.country_block");
     return name ? w("blockOf", { country: countryName(country), name }) : countryName(country);
   }
+  if (type === "text_finding") return questionOf(entry);
   const found = entry.subject_id ? nameOf(entry.subject_id)?.name : undefined;
   return (
     found ??
@@ -73,8 +75,34 @@ export function hrefOf(entry: AuditEntry, nameOf: NameOf): string | undefined {
   if (!entry.subject_id) return undefined;
   if (entry.subject_type === "user") return `/users/${entry.subject_id}`;
   if (entry.subject_type === "group") return `/groups/${entry.subject_id}`;
+  if (entry.subject_type === "text_finding") return questionHref(entry, nameOf);
   const id = entry.subject_type === "country_block" ? blockedOf(entry) : entry.subject_id;
   return id ? nameOf(id)?.href : undefined;
+}
+
+/** "2:255: Numbers, signs and brackets": the log keeps no name of a question. */
+function questionOf(entry: AuditEntry): string {
+  const { surah, ayah_from: ayah } = entry.changes ?? {};
+  const kind = valueOf(entry, "kind");
+  const question = kind ? known(catalog.texts.questions, kind) : w("subjects.text_finding");
+  return typeof surah === "number" && typeof ayah === "number"
+    ? w("questionAt", { ayah: ayahText(surah, ayah), question })
+    : question;
+}
+
+/** The page of a question, for whoever may see its text. */
+function questionHref(entry: AuditEntry, nameOf: NameOf): string | undefined {
+  const text = valueOf(entry, "text_version_id");
+  const home = text && nameOf(text)?.href;
+  const kind = valueOf(entry, "kind");
+  if (!home || !kind || !entry.subject_id) return undefined;
+  const surah = entry.changes?.surah;
+  const asked = new URLSearchParams({
+    kind,
+    ...(typeof surah === "number" ? { surah: String(surah) } : {}),
+    finding: entry.subject_id,
+  });
+  return `${home}/questions/one?${asked.toString()}`;
 }
 
 const blockedOf = (entry: AuditEntry): string | undefined =>
@@ -113,13 +141,24 @@ export function valueText(key: string, value: unknown, nameOf: NameOf): string {
   if (key === "edition_ids" && Array.isArray(value)) {
     return value.map((id) => nameOf(String(id))?.name ?? w("subjects.edition")).join(", ");
   }
-  if (Array.isArray(value)) return value.map((one) => valueText("", one, nameOf)).join(", ");
+  if (Array.isArray(value)) {
+    return value.map((one) => valueText(key === "choices" ? key : "", one, nameOf)).join(", ");
+  }
   if (typeof value === "boolean") return value ? w("yes") : w("no");
   if (typeof value === "number") return key === "year" ? String(value) : format.number(value);
   if (typeof value !== "string") return JSON.stringify(value);
   if (key === "country") return countryName(value);
-  if (key === "kind") return known(catalog.kinds, value);
-  if (key === "state") return known({ ...catalog.sourceStates, ...catalog.editionStates }, value);
+  if (key === "kind") return known({ ...catalog.kinds, ...catalog.texts.questions }, value);
+  if (key === "state") {
+    return known(
+      { ...catalog.sourceStates, ...catalog.editionStates, ...catalog.texts.states },
+      value,
+    );
+  }
+  if (key === "answer") return known(catalog.texts.answers, value);
+  if (key === "choice" || key === "choices") return known(catalog.texts.places, value);
+  if (key === "verdict") return known(catalog.texts.verdicts, value);
+  if (key === "format") return known(words.formats, value);
   if (key === "direction") return known(words.directions, value);
   if (POINTS_TO[key]) return nameOf(value)?.name ?? known(words.subjects, POINTS_TO[key]);
   if (DAY.test(value) || MOMENT.test(value)) return formatDate(value, LOCALE);
@@ -140,6 +179,11 @@ const HIDDEN = new Set([
   "document_sha256",
   "document_type",
   "document_bytes",
+  // They prove what a text was made of, to a program.
+  "rules",
+  "rows_sha256",
+  "segments_sha256",
+  "answer_sha256",
 ]);
 
 const ORDER = Object.keys(words.keys);
@@ -147,8 +191,13 @@ const ORDER = Object.keys(words.keys);
 const placeOf = (key: string): number => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length);
 
 /** What was changed. What is only the name or the id of the thing beside it is left out. */
-export const shownOf = ({ changes = {} }: AuditEntry): [string, unknown][] =>
+export const shownOf = ({ changes = {}, subject_type }: AuditEntry): [string, unknown][] =>
   Object.entries(changes)
+    // On an Edition this is the name of its printing, on a text the Edition itself.
+    .map(([key, value]): [string, unknown] => [
+      key === "edition" && subject_type === "text_version" ? "of_edition" : key,
+      value,
+    ])
     .filter(([key]) => !HIDDEN.has(key) && !(key === "permission_id" && "permission" in changes))
     .toSorted(([a], [b]) => placeOf(a) - placeOf(b));
 

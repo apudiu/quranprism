@@ -6,10 +6,12 @@ import type {
   LanguageView,
   PermissionRecordView,
   SourceView,
+  TextVersionView,
   TranslatorView,
 } from "@qp/api-client";
 
 import { id, listOf, type FakeAPI } from "~/lib/testing";
+import { aText } from "~/lib/testing-texts";
 
 export const WHEN = "2026-11-02T04:44:14Z";
 export const NOOR = id(1);
@@ -31,6 +33,7 @@ export const MAY_ALL = [
   "translator:update",
   "translator:disable",
   "edition:publish",
+  "edition:import_text",
   "language:view",
   "language:create",
   "language:update",
@@ -137,6 +140,7 @@ export interface World {
   translators: TranslatorView[];
   languages: LanguageView[];
   blocks: CountryBlockView[];
+  texts: TextVersionView[];
 }
 
 export const aWorld = (): World => ({
@@ -188,6 +192,8 @@ export const aWorld = (): World => ({
     },
   ],
   blocks: [],
+  // An Edition cannot be published without one.
+  texts: [aText({ state: "published" })],
 });
 
 /** Answers the reads of the catalog out of `world`. What a test adds later has a page as well. */
@@ -251,6 +257,13 @@ export function serve(api: FakeAPI, world: World): void {
     );
   };
   routes["GET /v1/admin/country-blocks"] = (req) => page(req, world.blocks);
+  routes["GET /v1/admin/text-versions"] = (req) => {
+    const is = asked(req);
+    return page(
+      req,
+      world.texts.filter((one) => is("edition_id", one.edition_id) && is("state", one.state)),
+    );
+  };
   const each = (name: "sources" | "editions" | "translators", ids: string[]): void => {
     for (const one of ids) {
       routes[`GET /v1/admin/${name}/${one}`] = () => {

@@ -20,7 +20,7 @@ import {
   shows,
   text,
 } from "~/lib/testing-app";
-import { fakeBrowser, id, signedInAs, until, type FakeAPI } from "~/lib/testing";
+import { fakeBrowser, id, listOf, signedInAs, until, type FakeAPI } from "~/lib/testing";
 import {
   BOOK,
   FRENCH,
@@ -481,6 +481,61 @@ describe("the log of the catalog (ADM-12)", () => {
     await shows(`Concerns: ${name}`);
     expect(asked[0]!.get("subject_type")).toBe(type);
     expect(asked[0]!.get("subject_id")).toBe(subject);
+  });
+
+  it("tells what happened to a text, in words, and leads to it and to its questions", async () => {
+    const TEXT = world.texts[0]!.id;
+    const FINDING = id(900);
+    api.routes["GET /v1/admin/audit-log"] = () =>
+      listOf([
+        entry(1, {
+          action: "text_version.import",
+          subject_type: "text_version",
+          subject_id: TEXT,
+          changes: {
+            edition: { from: null, to: "noor-2015" },
+            file_sha256: { from: null, to: "ab12" },
+            retrieved_on: { from: null, to: "2026-10-30" },
+          },
+        }),
+        entry(2, {
+          action: "text_finding.answer",
+          subject_type: "text_finding",
+          subject_id: FINDING,
+          changes: {
+            text_version_id: TEXT,
+            kind: "reading",
+            surah: 2,
+            ayah_from: 255,
+            answer: { from: null, to: "read" },
+            choices: { from: null, to: ["added", "note"] },
+            answer_sha256: { from: null, to: "cd34" },
+          },
+        }),
+        entry(3, {
+          action: "text_version.compare_surah",
+          subject_type: "text_version",
+          subject_id: TEXT,
+          changes: { surah: 2, verdict: { from: null, to: "not_same" }, ayahs: [1, 5] },
+        }),
+      ]);
+    openApp("/audit-log");
+    await until(() =>
+      expect(rows().join("\n")).toMatch(/File of a text imported.*noor-2015, Version 1\.0/),
+    );
+    expect(rows().join("\n")).toMatch(/answered.*2:255: Numbers, signs and brackets/);
+    await press("Question about a text answered");
+    await dialogShows("Added words");
+    expect(dialog()!.textContent).toContain("Sign of a note");
+    expect(dialog()!.textContent).not.toMatch(/cd34|text_version_id|ayah_from|choices/);
+    expect(linksIn()).toContain(
+      `/texts/${TEXT}/questions/one?kind=reading&surah=2&finding=${FINDING}`,
+    );
+    openApp("/audit-log");
+    await until(() => expect(rows().join()).toContain("Surah compared with the publisher"));
+    await press("Surah compared with the publisher");
+    await dialogShows("Not the same");
+    expect(linksIn()).toContain(`/texts/${TEXT}`);
   });
 
   it("asks for no name that this person may not see", async () => {

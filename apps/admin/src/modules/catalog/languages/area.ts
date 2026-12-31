@@ -14,7 +14,7 @@ export const languages: Area = {
       href: "/languages",
       icon: Languages,
       group: "catalog",
-      order: 4,
+      order: 5,
       phone: 4,
       anyOf: [VIEW],
     },
