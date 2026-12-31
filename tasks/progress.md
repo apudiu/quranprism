@@ -24,6 +24,7 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Sound in the browser** (`7dc2153`): recorded and measured in Chrome and WebKit, lock screen, one tab at a time, a guide for the test on an iPhone.
 - **Reciters and their files** (`91f5cf1`): module `recitation`, one file or a zip of a whole Surah, measured by the worker, which text was read and how we know, voices confirmed, listening checks. Nothing is published yet (C5b). After an update: `make migrate`.
 - **Admin pages of the texts** (`753030f`): import, every question with its place marked, comparing Surahs, publishing and withdrawing, two versions side by side.
+- **Copy of one's data and deletion of an account** (`3652782`): module `privacy`, a zip to fetch while signed in, 30 days to change one's mind, one daily job that erases and cleans, `qp user:export` and `user:erase` for staff. The pages come with W3b. After an update: `make migrate`.
 
 ## Active Tasks
 
@@ -39,15 +40,11 @@ Ordered. Promote to Active when started.
 
 - [ ] Quran Foundation developer registration (needed to stream Arabic audio, demo included)
 - [ ] Legal: privacy policy, terms, data protection assessment, donation setup, EU user-content duties
-- [ ] River workers: data-export, post-grace user hard-delete, login-attempt prune cron
-- [ ] Notifications module (in-app inbox + SES email, one notice per entity)
 - [ ] NATS-WS gateway client-facing wiring (consumed by notifications inbox / sync sessions)
-- [ ] Translation ingest: Editions, frozen text versions, segments, import check, version comparison (`TRA-*`, ADR-0002)
 - [ ] Admin API: Sources + permissions, Language/Translator/Edition/Reciter, hosted and streamed audio, audio checks, reports queue (`ADM-*`)
 - [ ] Quick listen: guest setup, reciter picker, browse/search, shareable links (`LSN-*`)
 - [ ] User API: Playlists (per-Surah Reciter selection, language stack, volume mix)
 - [ ] Playback: passages, pauses, loudness, repeat, sleep timer, device-local resume; opt-in sync and history (`PB-*`, `PRV-19`)
-- [ ] Bookmarks + Categories API
 - [ ] Sharing: direct by email + public links + report link
 - [ ] Web app listening UI + admin app catalog UI
 - [ ] i18n framework with right-to-left; UI in every launch audio language plus Bengali (`LOC-*`)
