@@ -7,7 +7,7 @@ from agent_health import digest
 REPO = pathlib.Path(os.environ.get("QP_REPO") or pathlib.Path(subprocess.check_output(["git", "-C", str(pathlib.Path(__file__).resolve().parent), "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True).strip()).parent)
 WORK = pathlib.Path(os.environ.get("QP_WORK") or REPO.parent/".qp-work")
 TOOLS = REPO/"tools/big-work"
-CACHE = os.environ.get("QP_GOCACHE", "/var/tmp/qp-gocache")
+CACHE = os.environ.get("QP_GOCACHE", str(WORK/"qp-gocache"))
 
 def transcripts():
     """Where this machine keeps what the agents of the newest session wrote. QP_AGENTS names another place."""

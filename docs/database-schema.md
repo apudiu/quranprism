@@ -28,6 +28,18 @@ PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the table
 | `groups`, `group_permission`, `group_user` | who may do what | somebody's permissions are those of all their groups. No group is special |
 | `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that the foreign key empties `actor_user_id` when the row of a user is deleted. The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line. A deleted account (`deleted_at`) stays in it as an id, because its row in `users` stays |
 
+## The Arabic text
+
+Written by `qp content:ingest` alone.
+
+| Table | What it holds | Worth knowing |
+|---|---|---|
+| `arabic_sources` | the release of Tanzil, its notice and checksums | one row. `refused_since` is set while a check fails, and then nothing of the text is served, nor before the first `checked_at`, the last check that passed. `words_sha256` is over our own words as ingested last, since two releases may run side by side |
+| `surahs` | the 114 Surahs, each with its own Bismillah | a trigger refuses every change except to `name`, the name in Latin letters |
+| `ayahs` | the 6,236 Ayahs, with Juz, Hizb and a fingerprint | a trigger refuses every change. `text` is without the Bismillah in front |
+| `surah_meanings` | what the names mean, in the languages of the interface | `reviewed` says whether a speaker has confirmed it. Our own words: they follow `content/names` |
+| `sajdah_notes` | the 15 sajdah Ayahs and the schools that do not count one | facts, no ruling. `reviewed` is for a scholar (`OQ-11`) |
+
 ## Not done yet
 
 Nothing deletes old rows of `login_attempts`, `refresh_sessions` and the tokens. It belongs to the first recurring jobs.

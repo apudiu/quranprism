@@ -1,0 +1,3 @@
+# The pinned files, byte for byte as tanzil.net gave them: git must not touch their line ends.
+* -text
+.gitattributes text

@@ -12,6 +12,7 @@ Read `AGENTS.md`, then your brief, then only what they name. `docs/BIG-WORK.md` 
 - Newest stable versions from the catalog of the root `package.json`. A new outside package is only for what clearly pays off, renowned
   and maintained; look at its page in the registry before you take it. Look an interface up when you are not sure: Solid 2, Huma, Kobalte 2 and
   Tailwind 4 differ from what most examples show.
+- Go builds use the cache of this work: `export GOCACHE=<work area>/qp-gocache`, where the work area is the folder that holds your worktree. The system disk is small.
 - Every rule gets a test. Break it on purpose once and see that the test notices.
 - Run only the tests of what you touched. A full run goes through `tools/big-work/heavy.sh COMMAND` (small ones with `LIGHT=1`).
 - Ports 3000 to 3002, 5432, 6379, 4222, 8080, 8222, 1025, 8025, 6380 and 9000 are taken by another program on this machine. Take

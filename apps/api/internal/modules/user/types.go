@@ -17,10 +17,17 @@ type UILanguage string
 // DefaultUILanguage is what missing texts fall back to as well (LOC-7).
 const DefaultUILanguage UILanguage = "en"
 
-// Schema satisfies huma.SchemaProvider. It is the one list of the languages.
+// UILanguages is the one list of the languages.
+var UILanguages = []UILanguage{"en", "fr", "zh-Hans", "fa", "bn"}
+
+// Schema satisfies huma.SchemaProvider.
 func (UILanguage) Schema(huma.Registry) *huma.Schema {
+	languages := make([]any, len(UILanguages))
+	for i, l := range UILanguages {
+		languages[i] = string(l)
+	}
 	s := &huma.Schema{
-		Type: huma.TypeString, Enum: []any{"en", "fr", "zh-Hans", "fa", "bn"},
+		Type: huma.TypeString, Enum: languages,
 		Description: "The language of the interface and of emails.",
 	}
 	s.PrecomputeMessages()

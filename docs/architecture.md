@@ -20,8 +20,8 @@ How the parts fit together. Why they were chosen: [decisions](decisions/0001-di-
 | `apps/web` | Pages for listeners. Public ones are drawn on the server without knowing who asks, so one copy serves everybody. What belongs to a person comes in the browser | more instances, and the cache in front |
 | `apps/admin` | The app for staff. Files, with all data in the browser | not needed |
 | `qp serve:api` | The only way to the data. Keeps no state of its own | more instances |
-| `qp serve:worker` | Jobs from the queue. **Has to run**: links for a new password, and the confirmation when it is asked for again, are sent by it | more instances |
-| `qp serve:cron` | Puts recurring jobs into the queue. **Has none yet** | one instance |
+| `qp serve:worker` | Jobs from the queue. **Has to run**: links for a new password, and the confirmation when it is asked for again, are sent by it; so is the daily check of the Arabic text | more instances |
+| `qp serve:cron` | Puts recurring jobs into the queue, also while no worker is up. Workers can do it too: River elects one process | one instance |
 | PostgreSQL | The truth. Jobs are rows in it, written with the change that causes them | |
 | Redis | Limits on requests. Its loss costs counters, nothing else | |
 | NATS | Tells other instances and browsers that something changed. May lose a message; who missed it reads again. **Connected, not used yet** | |
@@ -38,6 +38,13 @@ Modules (`internal/modules`) on top of the platform (`internal/platform`), put t
 | `user` | the account and profile, `/v1/me`, what somebody agreed to |
 | `acl` | permissions, groups, members, disabling accounts |
 | `audit` | the log of what staff did |
+| `content` | Surahs, Ayahs, Juz, sajdah marks |
+
+## The Arabic text
+
+The files of Tanzil are part of the program. `qp content:ingest` copies them into the database after the migrations, and refuses if an Ayah is there that differs. The API checks the tables when it starts, before it listens, and a job checks them daily: the lines are put together again and have to give the pinned checksum (ADR 0002), and every row of the module has to be as the files say, with none too many. Between the checks, each answer is compared with the pinned text before it goes out.
+
+If anything is wrong, or a check cannot run, nothing of the text is served, an error is logged and the audit log gets a row. The rest of the API works. The next check that passes opens the text again. When none has passed for 36 hours, the API says so in the log and in the audit log.
 
 ## Signing in
 
