@@ -22,6 +22,7 @@ const (
 	FindCharacters = "characters"     // characters that do not belong into a text
 	FindCopy       = "copy"           // the words of another Ayah
 	FindShifted    = "shifted"        // the texts of a stretch seem to be one Ayah off
+	FindScript     = "script"         // an Ayah in other letters than the rest, or without any
 	FindLength     = "length"         // far shorter or longer than the Arabic lets expect
 )
 
@@ -48,7 +49,7 @@ type Finding struct {
 type FindingDetails struct {
 	Answers  []string       `json:"answers" doc:"What can be answered. None of them is suggested."`
 	Texts    []ReceivedText `json:"texts,omitempty" doc:"The Ayahs that this is about, as received."`
-	Why      []string       `json:"why,omitempty" doc:"joined: same_words, same_beginning, printed_range, sign. language: script, words, named."`
+	Why      []string       `json:"why,omitempty" doc:"joined: same_words, contained, printed_range, sign, sign_with_notes (the notes beside the sign are in no passage). language: script, words, named. script: no_letter, other_script."`
 	Places   []UnclearPlace `json:"places,omitempty" doc:"reading: what can be read in more than one way."`
 	Signs    []string       `json:"signs,omitempty" doc:"markup, characters: what was found."`
 	Count    int            `json:"count,omitempty" doc:"How many Ayahs this covers."`
@@ -57,6 +58,7 @@ type FindingDetails struct {
 	Offset   int            `json:"offset,omitempty" doc:"shifted: how many Ayahs the text seems to be ahead of its place."`
 	Earlier  string         `json:"earlier,omitempty" doc:"round_brackets: what was answered for the version before."`
 	Others   []string       `json:"others,omitempty" doc:"identity, version: what else has this name or number."`
+	Alone    bool           `json:"alone,omitempty" doc:"reading: this one is never answered together with others."`
 	Same     bool           `json:"same,omitempty" doc:"joined: the texts are the same to the last byte."`
 }
 
@@ -78,6 +80,32 @@ const sampleCount = 10
 const joinedSign = "*"
 
 func isJoinedSign(r Row) bool { return strings.TrimSpace(r.Text) == joinedSign }
+
+// maxPlaces is more than a text of a person can have. Beyond it nobody could answer.
+const maxPlaces = 200
+
+// Readable refuses what no answer could make a text of: an Ayah that holds nothing but signs
+// of notes.
+func Readable(rows []Row) error {
+	var bad Refusal
+	for _, r := range rows {
+		if isJoinedSign(r) {
+			continue
+		}
+		rd := read(r.Key, r.To, r.Text, r.Notes)
+		if len(rd.places) > maxPlaces {
+			bad.add(FileProblem{"too_unclear", r.Line, r.String(), fmt.Sprintf("%s has %d unclear places", r.Key, len(rd.places))})
+			continue
+		}
+		if len(rd.places) > 0 {
+			continue // an answer that leaves nothing is refused
+		}
+		if runs, _ := rd.result(nil, true); !visible(Spoken(runs, true)) {
+			bad.add(FileProblem{"nothing_to_read", r.Line, r.String(), fmt.Sprintf("%s holds nothing but signs of notes", r.Key)})
+		}
+	}
+	return bad.orNil()
+}
 
 // Find says all that has to be answered about matched rows. What the texts themselves
 // cannot tell (identity, version) is added by whoever knows the other versions.
@@ -102,7 +130,8 @@ func Find(rows []Row, about AboutFile, language Language, earlierRound string, q
 			}
 		}
 		if len(rd.places) > 0 {
-			each = append(each, about1(FindReading, patternOf(rd.places), r, FindingDetails{Answers: []string{AnswerRead}, Places: rd.places}))
+			alone := slices.ContainsFunc(rd.places, func(p UnclearPlace) bool { return p.Why == OtherNumber })
+			each = append(each, about1(FindReading, patternOf(rd.places), r, FindingDetails{Answers: []string{AnswerRead}, Places: rd.places, Alone: alone}))
 		}
 		if signs := markupIn(r.Text, r.Notes); len(signs) > 0 {
 			each = append(each, about1(FindMarkup, strings.Join(signs, " "), r, FindingDetails{Answers: []string{AnswerAccept}, Signs: signs}))
@@ -119,6 +148,7 @@ func Find(rows []Row, about AboutFile, language Language, earlierRound string, q
 	out = append(out, findJoined(rows, words)...)
 	out = append(out, findCopies(rows, words, q)...)
 	out = append(out, findLengths(rows, q)...)
+	out = append(out, findScripts(rows, language)...)
 	out = append(out, each...)
 	slices.SortStableFunc(out, func(a, b Finding) int { return cmp.Or(cmp.Compare(a.Surah, b.Surah), cmp.Compare(a.From, b.From)) })
 	return out
@@ -191,6 +221,9 @@ func findJoined(rows []Row, words []string) []Finding {
 				link(i, "sign")
 			} else {
 				link(i+1, "sign")
+			}
+			if visible(r.Notes) {
+				link(i, "sign_with_notes")
 			}
 			continue
 		}

@@ -37,9 +37,14 @@ func readXML(text string) (*File, error) {
 			content.Reset()
 			number := ""
 			for _, a := range t.Attr {
-				if a.Name.Local == "number" {
+				if a.Name.Local == "number" && number == "" {
 					number = a.Value
+				} else if strings.HasPrefix(here, "translation_root/sura_list") {
+					return nil, refuse("unknown_format", line(), "line %d has the attribute %s, which has no place there", line(), a.Name.Local)
 				}
+			}
+			if t.Name.Space != "" {
+				return nil, refuse("unknown_format", line(), "line %d has <%s> of another namespace", line(), t.Name.Local)
 			}
 			switch p := here + "/" + t.Name.Local; {
 			case p == "/translation_root", p == "translation_root/meta", p == "translation_root/sura_list", here == "translation_root/meta":
@@ -84,10 +89,14 @@ func readXML(text string) (*File, error) {
 			}
 			content.Write(t)
 		case xml.Comment:
-			if strings.HasPrefix(here, aya+"/") {
-				return nil, refuse("unknown_format", line(), "line %d has a comment inside a text", line())
+			if strings.HasPrefix(here, at) {
+				return nil, refuse("unknown_format", line(), "line %d has a comment between the texts", line())
 			}
-		case xml.Directive:
+		case xml.ProcInst: // only the declaration before everything else
+			if here != "" || t.Target != "xml" {
+				return nil, refuse("unknown_format", line(), "line %d has an instruction <?…?>, which we do not read", line())
+			}
+		case xml.Directive: // also inside a text
 			return nil, refuse("unknown_format", line(), "line %d has a declaration <!…>, which we do not read", line())
 		}
 	}

@@ -9,24 +9,34 @@ import (
 	"unicode/utf8"
 )
 
-// The shapes of brackets. The wide ones are those of Chinese.
+// The shapes of brackets. The wide ones are those of Chinese. What the others mean differs so
+// much that they are asked about wherever they stand.
 const (
 	square = '['
 	round  = '('
+	other  = '{'
 )
 
-// bracketOf is the shape of a bracket, or 0 for every other character.
+const (
+	openers = "\\[［(（{｛〔【〖⟦⦗\uFD3F"
+	closers = "\\]］)）}｝〕】〗⟧⦘\uFD3E"
+)
+
+// bracketOf is the shape of a bracket, or 0 for every other character. What is spoken depends
+// on it: see rulebook before changing it.
 func bracketOf(r rune) rune {
-	switch r {
-	case '[', ']', '［', '］':
+	switch {
+	case strings.ContainsRune("[]［］", r):
 		return square
-	case '(', ')', '（', '）':
+	case strings.ContainsRune("()（）", r):
 		return round
+	case strings.ContainsRune("{}｛｝〔〕【】〖〗⟦⟧⦗⦘\uFD3E\uFD3F", r):
+		return other
 	}
 	return 0
 }
 
-func opens(r rune) bool { return r == '[' || r == '［' || r == '(' || r == '（' }
+func opens(r rune) bool { return strings.ContainsRune("[［(（{｛〔【〖⟦⦗\uFD3F", r) }
 
 // UnclearPlace is something in a text or its notes that can be read in more than one way. Whoever
 // answers takes one of the choices.
@@ -34,7 +44,7 @@ type UnclearPlace struct {
 	In      string   `json:"in" enum:"text,notes"`
 	At      int      `json:"at" doc:"How many characters (Unicode code points) stand before it."`
 	Sign    string   `json:"sign" doc:"What stands there."`
-	Why     string   `json:"why" enum:"number_without_note,number_twice,bare_number,sign,open_bracket,closing_bracket,printed_number,note_twice,note_inside_line,note_bare_number,notes_without_number"`
+	Why     string   `json:"why" enum:"number_without_note,number_twice,number_at_word,bare_number,sign,no_words,other_brackets,open_bracket,closing_bracket,printed_number,other_number,note_twice,note_start,note_inside_line,note_bare_number,note_without_sign,note_empty,notes_without_number"`
 	Choices []string `json:"choices"`
 
 	from, to int // bytes of it
@@ -60,7 +70,15 @@ type reading struct {
 	rounds        []span // words in round brackets, for which one answer covers the whole file
 	starts        []noteStart
 	places        []UnclearPlace // those of the notes first
+
+	covered []bool       // the bytes of the text that a sign or a question about one takes
+	seen    map[int]bool // the numbers in those questions
 }
+
+// OtherNumber is the reason that is never answered for several Ayahs at once: a number that is
+// printed where that of the Ayah stands and is another one is the best sign there is of a row
+// that belongs elsewhere.
+const OtherNumber = "other_number"
 
 // noteStart is where a note begins in the block of notes.
 type noteStart struct {
@@ -70,13 +88,27 @@ type noteStart struct {
 
 // A number in brackets: "[2]", "( 12 )". \p{Nd} are the digits of all scripts.
 var (
-	bracketed   = regexp.MustCompile(`[\[［]\s*(\p{Nd}{1,3})\s*[\]］]|[(（]\s*(\p{Nd}{1,3})\s*[)）]`)
-	superscript = regexp.MustCompile(`[¹²³⁰⁴-⁹]+|[*†‡]+`)
+	bracketed = regexp.MustCompile(`[\[［]\s*(\p{Nd}{1,3})\s*[\]］]|[(（]\s*(\p{Nd}{1,3})\s*[)）]`)
+	// Brackets of any kind, also two that do not belong together, with no letter between them:
+	// "[1,2]", "[1.]", "(۱)", "{*}", "<3>". With a number or a sign they may lead to a note.
+	wordless = regexp.MustCompile(`[<` + openers + `]([^\p{L}<>` + openers + closers + `]*)[>` + closers + `]`)
+	signed   = regexp.MustCompile(`[\p{N}` + signs + `]`)
+	digits   = regexp.MustCompile(`\p{Nd}+`)
+	// Raised numbers, numbers in circles, stars and the like.
+	raised = regexp.MustCompile(`\p{No}+|[` + signs + `]+`)
+	// A number right behind a word, as when the brackets or the raised form of a sign were lost.
+	atWord = regexp.MustCompile(`\p{L}[\p{M}\p{P}\p{Cf}]*?(\p{Nd}+)`)
 	// At the beginning of a line of notes: "1.", "1)", "1 -", or a raised number.
-	bareStart = regexp.MustCompile(`^(?:(\p{Nd}{1,3})\s*[.)\-:–]|([¹²³⁰⁴-⁹]+|[*†‡]+))`)
+	bareStart = regexp.MustCompile(`^(?:(\p{Nd}{1,3})\s*[.)\-:–]|(\p{No}+|[` + signs + `]+))`)
 	// At the beginning of a text: the number of its Ayah, or from one to another.
 	printed = regexp.MustCompile(`^\s*[(（]?(\p{Nd}{1,3})(?:\s*[-–—]\s*(\p{Nd}{1,3}))?\s*[)）]?(?:[.:)\-–](?:\s|$))?`)
+	// Any number at the beginning, also with that of the Surah: "254.", "(2:254)", "254-256".
+	leading = regexp.MustCompile(`^([\s\p{Z}\p{Cf}]*)([` + openers + `]?)\s*(?:(\p{Nd}{1,3})\s*[:：]\s*)?(\p{Nd}+)(?:\s*[-–—]\s*(\p{Nd}+))?\s*([` + closers + `]?)`)
+	// And any at the end.
+	trailing = regexp.MustCompile(`(\p{Nd}+)[\p{P}\p{Z}\p{Cf}\s]*$`)
 )
+
+const signs = "*†‡§¶※#^‖٭"
 
 // number is the value of digits in any script, or -1.
 func number(s string) int {
@@ -86,7 +118,7 @@ func number(s string) int {
 		if d < 0 {
 			return -1
 		}
-		n = n*10 + d
+		n = min(n*10+d, 1_000_000) // no number that means anything here
 	}
 	if s == "" {
 		return -1
@@ -119,66 +151,150 @@ type shaped struct {
 }
 
 // read finds out what is certain about the text of an Ayah and its notes, and what is not.
+// Only what is written the one way in which signs of notes are written is certain: a number in
+// a pair of brackets that has a note, once. Whatever else looks like a sign of a note or a
+// printed number is a question.
 func read(k Key, to int16, raw, notesRaw string) reading {
-	r := reading{raw: raw, notesRaw: notesRaw}
+	r := reading{raw: raw, notesRaw: notesRaw, covered: make([]bool, len(raw)), seen: map[int]bool{}}
 	notes, maybe := r.readNotes()
-	taken := r.readLabel(k, to, slices.Concat(notes, maybe))
+	all := slices.Concat(notes, maybe)
+	label := r.readLabel(k, to, all)
+	times := r.readNumbers(k, to, notes, all)
+	r.readWordless(k, to, all)
+	r.readSigns(k, to, all)
+	r.readBrackets(label)
 
-	// Numbers in brackets. One is the sign of a note if there is a note of that number
-	// (contracts, 4), in the same brackets, and it stands there once.
-	found := bracketed.FindAllStringSubmatchIndex(raw, -1)
-	times := map[shaped]int{}
-	of := func(m []int) (shaped, string) {
-		if m[2] >= 0 {
-			return shaped{number(raw[m[2]:m[3]]), square}, raw[m[2]:m[3]]
+	for i, s := range notes {
+		start, end := r.starts[i], len(notesRaw)
+		if i+1 < len(notes) {
+			end = r.starts[i+1].at
 		}
-		return shaped{number(raw[m[4]:m[5]]), round}, raw[m[4]:m[5]]
-	}
-	for _, m := range found {
-		s, _ := of(m)
-		times[s]++
-	}
-	numbers := make([]bool, len(raw)) // the brackets of these are no brackets of words
-	for _, m := range found {
-		if m[0] < taken {
-			continue
+		if times[s] == 0 && !r.seen[s.number] {
+			r.place(UnclearPlace{In: "notes", Why: "note_without_sign", Choices: []string{ChoiceKeep}, from: start.at, to: start.text})
 		}
-		s, digits := of(m)
-		other := shaped{s.number, square + round - s.shape}
-		sure := slices.Contains(notes, s)
-		choices := []string{KindNote, KindAdded}
-		if s.shape == round {
-			choices = []string{KindNote, KindAdded, KindText}
-		}
-		why := ""
-		switch {
-		case sure && times[s] == 1:
-			r.spans = append(r.spans, span{m[0], m[1], KindNote})
-		case sure:
-			why = "number_twice"
-		case s.shape == square, slices.Contains(maybe, s), slices.Contains(notes, other), slices.Contains(maybe, other),
-			slices.ContainsFunc(notes, func(n shaped) bool { return n.shape == round }):
-			why = "number_without_note"
-		default:
-			continue // round brackets around a number, like those around words
-		}
-		for i := m[0]; i < m[1]; i++ {
-			numbers[i] = true
-		}
-		if why != "" {
-			r.place(UnclearPlace{In: "text", Why: why, Choices: choices, from: m[0], to: m[1], number: digits})
+		if !strings.ContainsFunc(notesRaw[start.text:end], isWord) {
+			r.place(UnclearPlace{In: "notes", Why: "note_empty", Choices: []string{ChoiceKeep}, from: start.at, to: start.text})
 		}
 	}
-	for _, m := range superscript.FindAllStringIndex(raw, -1) {
-		why := "sign"
-		if number(raw[m[0]:m[1]]) >= 0 {
-			why = "bare_number"
-		}
-		r.place(UnclearPlace{In: "text", Why: why, Choices: []string{KindNote, KindText}, from: m[0], to: m[1]})
-	}
-	r.readBrackets(taken, numbers)
 	r.finish()
 	return r
+}
+
+func isWord(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }
+
+func (r *reading) cover(from, to int) {
+	for i := from; i < to; i++ {
+		r.covered[i] = true
+	}
+}
+
+// question asks what a sign in the text is, and remembers the numbers in it.
+func (r *reading) question(why string, from, to int, marker string, choices ...string) {
+	r.place(UnclearPlace{In: "text", Why: why, Choices: choices, from: from, to: to, number: marker})
+	r.cover(from, to)
+	for _, d := range digits.FindAllString(r.raw[from:to], -1) {
+		r.seen[number(d)] = true
+	}
+	r.seen[number(r.raw[from:to])] = true // a raised one
+}
+
+// readNumbers reads the numbers in brackets. One is the sign of a note if there is a note of
+// that number (contracts, 4), in the same brackets, and it stands there once.
+func (r *reading) readNumbers(k Key, to int16, notes, all []shaped) map[shaped]int {
+	found := bracketed.FindAllStringSubmatchIndex(r.raw, -1)
+	times := map[shaped]int{}
+	for _, m := range found {
+		s, _ := shapedAt(r.raw, m)
+		times[s]++
+	}
+	for _, m := range found {
+		if r.covered[m[0]] {
+			continue
+		}
+		s, digits := shapedAt(r.raw, m)
+		choices := []string{KindNote, KindAdded}
+		if s.shape == round {
+			choices = append(choices, KindText)
+		}
+		switch has := slices.Contains(notes, s); {
+		case has && times[s] == 1:
+			r.spans = append(r.spans, span{m[0], m[1], KindNote})
+			r.cover(m[0], m[1])
+		case has:
+			r.question("number_twice", m[0], m[1], digits, choices...)
+		case s.shape == round && !hasNumber(all, s.number) && r.isLast(m[1]):
+			r.question(ofAyah(k, to, s.number), m[0], m[1], digits, KindLabel, KindNote, KindAdded, KindText)
+		default:
+			r.question("number_without_note", m[0], m[1], digits, choices...)
+		}
+	}
+	return times
+}
+
+func hasNumber(notes []shaped, n int) bool {
+	return slices.ContainsFunc(notes, func(s shaped) bool { return s.number == n })
+}
+
+// isLast says whether nothing to read follows.
+func (r *reading) isLast(at int) bool { return !strings.ContainsFunc(r.raw[at:], isWord) }
+
+// ofAyah is why a printed number is a question.
+func ofAyah(k Key, to int16, n int) string {
+	if int(k.Ayah) <= n && n <= int(max(to, k.Ayah)) {
+		return "printed_number"
+	}
+	return OtherNumber
+}
+
+// readWordless reads the brackets that hold a number or a sign in any other way, and no word.
+func (r *reading) readWordless(k Key, to int16, all []shaped) {
+	for _, m := range wordless.FindAllStringSubmatchIndex(r.raw, -1) {
+		inside := r.raw[m[2]:m[3]]
+		if slices.Contains(r.covered[m[0]:m[1]], true) || !signed.MatchString(inside) ||
+			r.raw[m[0]] == '<' && strings.ContainsFunc(inside, unicode.IsSpace) { // "1 < 2 and 3 > 2"
+			continue
+		}
+		first, _ := utf8.DecodeRuneInString(r.raw[m[0]:])
+		why, n := "no_words", digits.FindAllString(inside, -1)
+		if len(n) == 1 && bracketOf(first) != square && !hasNumber(all, number(n[0])) && r.isLast(m[1]) {
+			why = ofAyah(k, to, number(n[0]))
+		}
+		choices := []string{KindNote, KindAdded, KindText}
+		if len(n) > 0 && r.isLast(m[1]) {
+			choices = append(choices, KindLabel)
+		}
+		r.question(why, m[0], m[1], bare(inside), choices...)
+	}
+}
+
+// bare is a marker without the blanks around it.
+func bare(s string) string {
+	return strings.TrimFunc(s, func(c rune) bool { return unicode.IsSpace(c) || unicode.Is(unicode.Cf, c) })
+}
+
+// readSigns reads what stands there without brackets.
+func (r *reading) readSigns(k Key, to int16, all []shaped) {
+	for _, m := range raised.FindAllStringIndex(r.raw, -1) {
+		if slices.Contains(r.covered[m[0]:m[1]], true) {
+			continue
+		}
+		why := "sign"
+		if number(r.raw[m[0]:m[1]]) >= 0 {
+			why = "bare_number"
+		}
+		r.question(why, m[0], m[1], r.raw[m[0]:m[1]], KindNote, KindText)
+	}
+	if m := trailing.FindStringSubmatchIndex(r.raw); m != nil && !r.covered[m[2]] {
+		n := number(r.raw[m[2]:m[3]])
+		if w := atWord.FindAllStringSubmatchIndex(r.raw, -1); len(w) == 0 || w[len(w)-1][2] != m[2] || !hasNumber(all, n) {
+			r.question(ofAyah(k, to, n), m[2], m[3], r.raw[m[2]:m[3]], KindLabel, KindNote, KindText)
+		}
+	}
+	for _, m := range atWord.FindAllStringSubmatchIndex(r.raw, -1) {
+		if !r.covered[m[2]] {
+			r.question("number_at_word", m[2], m[3], r.raw[m[2]:m[3]], KindNote, KindText)
+		}
+	}
 }
 
 func (r *reading) place(p UnclearPlace) { r.places = append(r.places, p) }
@@ -197,13 +313,13 @@ func (r *reading) finish() {
 		if p.In == "notes" {
 			in = r.notesRaw
 		}
-		p.At, p.Sign = utf8.RuneCountInString(in[:p.from]), in[p.from:p.to]
+		p.At, p.Sign = utf8.RuneCountInString(in[:p.from]), shortened(in[p.from:p.to])
 	}
 }
 
 // readBrackets finds the words in brackets. Those in square ones are the translator's own.
 // What round ones mean differs from one publisher to another, and is asked once for a file.
-func (r *reading) readBrackets(from int, numbers []bool) {
+func (r *reading) readBrackets(from int) {
 	type open struct{ at, len int }
 	waiting := map[rune][]open{}
 	var signs []int // where any bracket stands, to say how far an open one goes
@@ -215,7 +331,7 @@ func (r *reading) readBrackets(from int, numbers []bool) {
 	var strays []stray
 	for i, c := range r.raw {
 		shape := bracketOf(c)
-		if shape == 0 || i < from || numbers[i] {
+		if shape == 0 || r.covered[i] {
 			continue
 		}
 		n := utf8.RuneLen(c)
@@ -232,10 +348,15 @@ func (r *reading) readBrackets(from int, numbers []bool) {
 		o := stack[len(stack)-1]
 		waiting[shape] = stack[:len(stack)-1]
 		s := span{o.at, i + n, KindAdded}
-		if shape == square {
+		switch {
+		case !strings.ContainsFunc(r.raw[s.from:s.to], unicode.IsLetter):
+			r.place(UnclearPlace{In: "text", Why: "no_words", Choices: []string{KindNote, KindAdded, KindText}, from: s.from, to: s.to})
+		case shape == square:
 			r.spans = append(r.spans, s)
-		} else {
+		case shape == round:
 			r.rounds = append(r.rounds, s)
+		default:
+			r.place(UnclearPlace{In: "text", Why: "other_brackets", Choices: []string{KindAdded, KindText}, from: s.from, to: s.to})
 		}
 	}
 	for shape, stack := range waiting {
@@ -262,21 +383,47 @@ func (r *reading) readBrackets(from int, numbers []bool) {
 	}
 }
 
-// readLabel looks for the number of the Ayah printed in front of it. It could also be a
-// number that belongs to the text, so it is a question.
+// readLabel looks for a number in front of the text. It could also belong to the text, so it
+// is a question, and one of its own when it is not the number of this Ayah.
 func (r *reading) readLabel(k Key, to int16, notes []shaped) (end int) {
-	from, last := printedRange(k, r.raw)
-	if from == 0 || from == last && int16(from) != k.Ayah || int16(last) > max(to, k.Ayah)+40 {
+	m := leading.FindStringSubmatchIndex(r.raw)
+	if m == nil {
 		return 0
 	}
-	m := printed.FindStringIndex(r.raw)
-	begin := len(r.raw) - len(strings.TrimLeftFunc(r.raw, unicode.IsSpace))
+	part := func(n int) string {
+		if m[2*n] < 0 {
+			return ""
+		}
+		return r.raw[m[2*n]:m[2*n+1]]
+	}
+	from := number(part(4))
+	last, surah := from, int(k.Surah)
+	if part(5) != "" {
+		last = number(part(5))
+	}
+	if part(3) != "" {
+		surah = number(part(3))
+	}
+	isOurs := surah == int(k.Surah) && (from == int(k.Ayah) || from < int(k.Ayah) && int(k.Ayah) <= last)
+	isNote := hasNumber(notes, from)
+	if open, _ := utf8.DecodeRuneInString(part(2)); isNote && part(2) != "" && part(6) != "" && (!isOurs || bracketOf(open) == square) {
+		return 0 // the sign of a note, or what looks like one
+	}
+	begin := m[4]
 	end = begin + len(strings.TrimRightFunc(r.raw[begin:m[1]], unicode.IsSpace))
-	choices := []string{KindLabel, KindText}
-	if slices.ContainsFunc(notes, func(n shaped) bool { return n.number == from }) {
+	if c, n := utf8.DecodeRuneInString(r.raw[end:]); strings.ContainsRune(".:)-–،。、", c) {
+		if next, _ := utf8.DecodeRuneInString(r.raw[end+n:]); !unicode.IsDigit(next) {
+			end += n
+		}
+	}
+	why, choices := OtherNumber, []string{KindLabel, KindText}
+	if isOurs {
+		why = "printed_number"
+	}
+	if isNote {
 		choices = append(choices, KindNote)
 	}
-	r.place(UnclearPlace{In: "text", Why: "printed_number", Choices: choices, from: begin, to: end})
+	r.question(why, begin, end, part(4), choices...)
 	return end
 }
 
@@ -326,8 +473,16 @@ func (r *reading) readNotes() (sure, maybe []shaped) {
 			case s.shape == shape:
 				r.place(UnclearPlace{In: "notes", Why: "note_twice", Choices: []string{KindNote, KindText}, from: start.at, to: start.text, number: digits})
 				maybe = append(maybe, s)
+			default: // other brackets than the notes before it
+				r.place(UnclearPlace{In: "notes", Why: "note_start", Choices: []string{KindNote, KindText}, from: start.at, to: start.text, number: digits})
+				maybe = append(maybe, s)
 			}
-		} else if m := bareStart.FindStringSubmatchIndex(rest); m != nil && shape == 0 {
+		} else if m := wordless.FindStringSubmatchIndex(rest); m != nil && m[0] == 0 && signed.MatchString(rest[m[2]:m[3]]) {
+			r.place(UnclearPlace{In: "notes", Why: "note_start", Choices: []string{KindNote, KindText}, from: begin, to: begin + m[1], number: bare(rest[m[2]:m[3]])})
+			for _, d := range digits.FindAllString(rest[m[2]:m[3]], -1) {
+				maybe = append(maybe, shaped{number(d), square}, shaped{number(d), round})
+			}
+		} else if m := bareStart.FindStringSubmatchIndex(rest); m != nil {
 			digits := rest[max(m[2], m[4]):max(m[3], m[5])]
 			r.place(UnclearPlace{In: "notes", Why: "note_bare_number", Choices: []string{KindNote, KindText}, from: begin, to: begin + m[1], number: digits})
 			maybe = append(maybe, shaped{number(digits), square}, shaped{number(digits), round})

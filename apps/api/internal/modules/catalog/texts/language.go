@@ -2,7 +2,9 @@ package texts
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -115,4 +117,80 @@ func sameLanguage(said string, l Language, tag language.Tag) bool {
 		return a == b
 	}
 	return false
+}
+
+// findScripts looks at the letters of each Ayah: a text without any, and one of which more
+// than a quarter are of another script than the rest of the file. A whole Surah of another
+// translation, or the Arabic in place of an Ayah, is seen like this and in no other way.
+func findScripts(rows []Row, l Language) []Finding {
+	names := map[rune]string{}
+	of := func(c rune) string {
+		name, known := names[c]
+		if known {
+			return name
+		}
+		for n, table := range unicode.Scripts {
+			if unicode.Is(table, c) {
+				name = n
+				break
+			}
+		}
+		if slices.Contains([]string{"Hiragana", "Katakana", "Bopomofo", "Hangul"}, name) {
+			name = "Han" // written together
+		}
+		names[c] = name
+		return name
+	}
+	count := map[string]int{}
+	all := 0
+	for _, r := range rows {
+		for _, c := range r.Text {
+			if unicode.IsLetter(c) {
+				count[of(c)]++
+				all++
+			}
+		}
+	}
+	own := ""
+	for _, name := range slices.Sorted(maps.Keys(count)) {
+		if own == "" || count[name] > count[own] {
+			own = name
+		}
+	}
+	// The script of the language counts when at least a quarter of the file is in it: in a file
+	// of two halves it is the other half that is asked about.
+	if tag, err := language.Parse(l.Tag); err == nil {
+		script, _ := tag.Script()
+		for _, table := range scripts[script.String()][:min(1, len(scripts[script.String()]))] {
+			for name := range count {
+				if unicode.Scripts[name] == table && count[name]*4 >= all {
+					own = name
+				}
+			}
+		}
+	}
+	var out []Finding
+	for _, r := range rows {
+		if isJoinedSign(r) {
+			continue
+		}
+		letters, others := 0, 0
+		for _, c := range r.Text {
+			if name := ""; unicode.IsLetter(c) {
+				if name = of(c); name == "Common" || name == "Inherited" {
+					continue
+				}
+				if letters++; name != own {
+					others++
+				}
+			}
+		}
+		switch {
+		case letters == 0:
+			out = append(out, about1(FindScript, "no_letter", r, FindingDetails{Answers: []string{AnswerAccept}, Why: []string{"no_letter"}}))
+		case others*4 > letters:
+			out = append(out, about1(FindScript, "other_script", r, FindingDetails{Answers: []string{AnswerAccept}, Why: []string{"other_script"}}))
+		}
+	}
+	return out
 }

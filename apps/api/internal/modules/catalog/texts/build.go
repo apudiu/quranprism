@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // FindingAnswer is what a person says to a finding.
@@ -134,9 +137,70 @@ func segmentOf(r Row, from, to int16, a *Answered, roundIsAdded bool) (Segment, 
 	}
 	runs, notes := rd.result(choices, roundIsAdded)
 	if len(answer.Runs) > 0 {
+		if err := fitRuns(answer.Runs, notes); err != nil {
+			return Segment{}, err
+		}
 		runs = answer.Runs
 	}
 	return NewSegment(Key{r.Surah, from}, to, r.Text, r.Notes, runs, notes)
+}
+
+// fitRuns refuses pieces that would take words from the narrator: a note is only the sign of
+// a note of this Ayah, a label only a printed number at the beginning or the end, and added
+// words stand in brackets.
+func fitRuns(runs []TextRun, notes []TextNote) error {
+	first, last := 0, len(runs)-1
+	for first < last && !strings.ContainsFunc(runs[first].Text, isWord) {
+		first++
+	}
+	for last > first && !strings.ContainsFunc(runs[last].Text, isWord) {
+		last--
+	}
+	for i, r := range runs {
+		switch r.Kind {
+		case KindNote:
+			if strings.ContainsFunc(r.Text, unicode.IsLetter) || !leadsTo(r.Text, notes) {
+				return wrong("piece %d is called the sign of a note, and no note of this Ayah has it", i+1)
+			}
+		case KindLabel:
+			if strings.ContainsFunc(r.Text, unicode.IsLetter) || !digits.MatchString(r.Text) || i != first && i != last {
+				return wrong("piece %d is called a printed number, and is none at the beginning or the end", i+1)
+			}
+		}
+	}
+	for i := 0; i < len(runs); i++ {
+		if runs[i].Kind != KindAdded {
+			continue
+		}
+		begin := i // a sign of a note inside added words cuts them
+		for i+1 < len(runs) && (runs[i+1].Kind == KindAdded || runs[i+1].Kind == KindNote && i+2 < len(runs) && runs[i+2].Kind == KindAdded) {
+			i++
+		}
+		from, _ := utf8.DecodeRuneInString(runs[begin].Text)
+		to, _ := utf8.DecodeLastRuneInString(runs[i].Text)
+		if (bracketOf(from) == 0 || !opens(from)) && (bracketOf(to) == 0 || opens(to)) {
+			return wrong("piece %d is called added words, and no bracket says so", begin+1)
+		}
+	}
+	return nil
+}
+
+func leadsTo(sign string, notes []TextNote) bool {
+	numbers := digits.FindAllString(sign, -1)
+	for _, d := range numbers {
+		if !slices.ContainsFunc(notes, func(n TextNote) bool {
+			return slices.ContainsFunc(digits.FindAllString(n.Marker, -1), func(m string) bool { return number(m) == number(d) }) || number(n.Marker) == number(d)
+		}) {
+			return false
+		}
+	}
+	if len(numbers) > 0 {
+		return true
+	}
+	sign = strings.TrimFunc(sign, func(c rune) bool { return !unicode.IsNumber(c) && !strings.ContainsRune(signs, c) })
+	return sign != "" && slices.ContainsFunc(notes, func(n TextNote) bool {
+		return n.Marker == "" || n.Marker == sign || number(n.Marker) == number(sign) && number(sign) >= 0
+	})
 }
 
 // Build makes the segments of matched rows, once everything is answered. The texts of the

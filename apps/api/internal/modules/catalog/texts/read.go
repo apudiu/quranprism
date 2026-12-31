@@ -84,7 +84,47 @@ func (r *Refusal) orNil() error {
 }
 
 func refuse(code string, line int, format string, args ...any) *Refusal {
+	for i, a := range args {
+		switch a := a.(type) {
+		case string:
+			args[i] = shortened(a)
+		case error:
+			args[i] = shortened(a.Error())
+		}
+	}
 	return &Refusal{Problems: []FileProblem{{Code: code, Line: line, Message: fmt.Sprintf(format, args...)}}, Count: 1}
+}
+
+// maxRepeated is how much of anything in a file is said back, in characters. A file can have
+// megabytes where a number belongs.
+const maxRepeated = 200
+
+// shortened cuts what is repeated from a file, and says so.
+func shortened(s string) string {
+	if len(s) <= maxRepeated { // bytes: there cannot be more characters
+		return s
+	}
+	n := 0
+	for at := range s {
+		if n++; n > maxRepeated {
+			return s[:at] + fmt.Sprintf("… (cut, %d characters)", utf8.RuneCountInString(s))
+		}
+	}
+	return s
+}
+
+// atMost cuts what a file says of itself. Its id and its version are compared with those of
+// others, so they are not cut but refused.
+func (a *AboutFile) atMost() error {
+	for name, s := range map[string]string{"id": a.ID, "version": a.Version} {
+		if utf8.RuneCountInString(s) > maxRepeated {
+			return refuse("field_too_long", 1, "the %s of the file has %d characters, and may have %d", name, utf8.RuneCountInString(s), maxRepeated)
+		}
+	}
+	for _, s := range []*string{&a.Title, &a.Language, &a.Released, &a.URL} {
+		*s = shortened(*s)
+	}
+	return nil
 }
 
 const byteOrderMark = "\uFEFF"
@@ -119,6 +159,9 @@ func Read(raw []byte) (*File, error) {
 		f, err = readCSV(text)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := f.About.atMost(); err != nil {
 		return nil, err
 	}
 	var long Refusal

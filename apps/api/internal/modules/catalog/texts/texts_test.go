@@ -39,6 +39,9 @@ func short(runs []TextRun) string {
 	return b.String()
 }
 
+const goldenOfRules1 = "c6d79c8b76393dbc078bdeee6ca7e6e9f52de3ca82e8b9755cecf6f4c2532190 ae1f01e9d1cdddd950983085f1e4666fdc7da7b3bc58c3a7ddbf0496c0b3c900 " +
+	"71e97afda9ba067fd669c79188d43a12a87ae7717897aa2acd38b8dccfd41fde 16c3cd612586cad32658b940996d1fe5bdb45fdb75d8589764c9d706bab0b2a2"
+
 // What is certain, and what is not. The words are invented, the signs are those of real files.
 func TestReading(t *testing.T) {
 	for _, c := range []struct {
@@ -62,7 +65,7 @@ func TestReading(t *testing.T) {
 		{"round brackets are no certain matter", "Balo (zumi) fe", "", "<Balo (zumi) fe>", "", ""},
 		{"round markers", "Balo(1) zumi (fe)", "(1) one", "<Balo>n<(1)>< zumi (fe)>", "", "1"},
 		{"a round number with square notes", "Balo (1) zumi[1]", "[1] one", "<Balo (1) zumi>n<[1]>", "number_without_note:(1)", "1"},
-		{"a round number that is only one", "Balo (40) zumi", "", "<Balo (40) zumi>", "", ""},
+		{"a round number that is only one", "Balo (40) zumi", "", "<Balo (40) zumi>", "number_without_note:(40)", ""},
 		{"Persian digits", "Balo[۲] zumi[۱۲]", "[۲] two\n[۱۲] twelve", "<Balo>n<[۲]>< zumi>n<[۱۲]>", "", "۲,۱۲"},
 		{"Bangla digits, and others in the notes", "Balo[২]", "[2] two", "<Balo>n<[২]>", "", "2"},
 		{"wide brackets", "巴洛［１］祖米［费塔］", "［１］一", "<巴洛>n<［１］><祖米>a<［费塔］>", "", "１"},
@@ -73,12 +76,45 @@ func TestReading(t *testing.T) {
 		{"a printed range", "255-256. Balo zumi", "", "<255-256. Balo zumi>", "printed_number:255-256.", ""},
 		{"a printed range in Persian", "۲۵۵ – ۲۵۷ Balo", "", "<۲۵۵ – ۲۵۷ Balo>", "printed_number:۲۵۵ – ۲۵۷", ""},
 		{"its own number", "(255) Balo", "", "<(255) Balo>", "printed_number:(255)", ""},
-		{"another number", "309 balo zumi", "", "<309 balo zumi>", "", ""},
+		{"another number", "309 balo zumi", "", "<309 balo zumi>", "other_number:309", ""},
 		{"a note that begins inside a line", "Balo[1] zumi[2]", "[1] one [2] two", "<Balo>n<[1]>< zumi[2]>", "note_inside_line:[2] number_without_note:[2]", "1"},
 		{"a note that speaks of an earlier one", "Balo[1] zumi[2]", "[1] one\n[2] as in [1]", "<Balo>n<[1]>< zumi>n<[2]>", "", "1,2"},
 		{"a note twice", "Balo[1]", "[1] one\n[1] again", "<Balo>n<[1]>", "note_twice:[1]", "1"},
 		{"notes without a number", "Balo", "one", "<Balo>", "notes_without_number:", ""},
 		{"notes with bare numbers", "Balo[1]", "1. one", "<Balo[1]>", "note_bare_number:1. number_without_note:[1]", ""},
+		{"two in one bracket", "Balo[1,2] zumi", "[1] one\n[2] two", "<Balo[1,2] zumi>", "no_words:[1,2]", "1,2"},
+		{"two in one bracket, in Persian", "Balo[۱، ۲] zumi", "[۱] one\n[۲] two", "<Balo[۱، ۲] zumi>", "no_words:[۱، ۲]", "۱,۲"},
+		{"from one to another", "Balo[1-3] zumi", "[1] one\n[2] two\n[3] three", "<Balo[1-3] zumi>", "note_without_sign:[2] no_words:[1-3]", "1,2,3"},
+		{"a full stop in the bracket", "Balo[1.] zumi", "[1] one", "<Balo[1.] zumi>", "no_words:[1.]", "1"},
+		{"a no-break space in it", "Balo[\u00A01] zumi", "[1] one", "<Balo[\u00A01] zumi>", "no_words:[\u00A01]", "1"},
+		{"a mark of direction in it", "Balo[\u200F1] zumi", "[1] one", "<Balo[\u200F1] zumi>", "no_words:[\u200F1]", "1"},
+		{"two brackets that do not belong together", "Balo[1) zumi", "[1] one", "<Balo[1) zumi>", "no_words:[1)", "1"},
+		{"curly brackets", "Balo{1} zumi", "[1] one", "<Balo{1} zumi>", "no_words:{1}", "1"},
+		{"corners", "Balo<1> zumi", "[1] one", "<Balo<1> zumi>", "no_words:<1>", "1"},
+		{"a bracket with nothing in it", "Balo [ ] zumi (…) fe", "", "<Balo [ ] zumi (…) fe>", "no_words:[ ] no_words:(…)", ""},
+		{"brackets around a sign", "Balo([1]) zumi", "[1] one", "<Balo(>n<[1]><) zumi>", "no_words:([1])", "1"},
+		{"words in other brackets", "Balo {zumi} 【fe】", "", "<Balo {zumi} 【fe】>", "other_brackets:{zumi} other_brackets:【fe】", ""},
+		{"a number at a word", "Balo1 zumi.2 fe", "[1] one\n[2] two", "<Balo1 zumi.2 fe>", "number_at_word:1 number_at_word:2", "1,2"},
+		{"a number in a circle", "Balo① zumi", "[1] one", "<Balo① zumi>", "note_without_sign:[1] sign:①", "1"},
+		{"a note without a sign", "Balo zumi", "[1] one", "<Balo zumi>", "note_without_sign:[1]", "1"},
+		{"one of two notes without a sign", "Balo[2] zumi", "[1] one\n[2] two", "<Balo>n<[2]>< zumi>", "note_without_sign:[1]", "1,2"},
+		{"a note with nothing in it", "Balo[1] zumi[2]", "[1]\n[2] two", "<Balo>n<[1]>< zumi>n<[2]>", "note_empty:[1]", "1,2"},
+		{"notes in two kinds of brackets", "Balo[1] zumi", "[1] one\n(2) two", "<Balo>n<[1]>< zumi>", "note_start:(2)", "1"},
+		{"a note that begins with two numbers", "Balo[1] zumi", "[1] one\n[2,3] two", "<Balo>n<[1]>< zumi>", "note_start:[2,3]", "1"},
+		{"a note with a bare number after others", "Balo[1] zumi", "[1] one\n2. two", "<Balo>n<[1]>< zumi>", "note_bare_number:2.", "1"},
+		{"the number of the Ayah before", "254. Balo zumi", "", "<254. Balo zumi>", "other_number:254.", ""},
+		{"that number in brackets", "(254) Balo zumi", "", "<(254) Balo zumi>", "other_number:(254)", ""},
+		{"that number in square ones", "[254] Balo zumi", "", "<[254] Balo zumi>", "other_number:[254]", ""},
+		{"and with the Surah", "2:254 Balo zumi", "", "<2:254 Balo zumi>", "other_number:2:254", ""},
+		{"the right one with another Surah", "3:255. Balo zumi", "", "<3:255. Balo zumi>", "other_number:3:255.", ""},
+		{"the right one with its Surah", "2:255. Balo zumi", "", "<2:255. Balo zumi>", "printed_number:2:255.", ""},
+		{"a range that does not hold it", "253-254. Balo zumi", "", "<253-254. Balo zumi>", "other_number:253-254.", ""},
+		{"behind a mark of direction", "\u200F254. Balo zumi", "", "<\u200F254. Balo zumi>", "other_number:254.", ""},
+		{"the wrong number at the end", "Balo zumi. (254)", "", "<Balo zumi. (254)>", "other_number:(254)", ""},
+		{"in the brackets of the Quran", "Balo zumi \uFD3F254\uFD3E", "", "<Balo zumi \uFD3F254\uFD3E>", "other_number:\uFD3F254\uFD3E", ""},
+		{"the right one at the end", "Balo zumi ۲۵۵.", "", "<Balo zumi ۲۵۵.>", "printed_number:۲۵۵", ""},
+		{"a sign at the beginning", "[1] Balo zumi", "[1] one", "n<[1]>< Balo zumi>", "", "1"},
+		{"a very long sign", "Balo " + strings.Repeat("*", 500), "", "<Balo " + strings.Repeat("*", 500) + ">", "sign:" + strings.Repeat("*", 200) + "… (cut, 500 characters)", ""},
 		{"blanks everywhere", "  Balo\u00A0 zumi \n", "", "<  Balo\u00A0 zumi \n>", "", ""},
 	} {
 		rd := read(Key{2, 255}, 255, c.raw, c.notes)
@@ -88,7 +124,7 @@ func TestReading(t *testing.T) {
 			keep[i] = KindText
 			places = append(places, p.Why+":"+p.Sign)
 			in := map[string]string{"text": c.raw, "notes": c.notes}[p.In]
-			if got := string([]rune(in)[p.At : p.At+utf8.RuneCountInString(p.Sign)]); got != p.Sign {
+			if got := string([]rune(in)[p.At : p.At+min(200, utf8.RuneCountInString(p.Sign))]); !strings.HasPrefix(p.Sign, got) {
 				t.Errorf("%s: at %d stands %q and not %q", c.name, p.At, got, p.Sign)
 			}
 		}
@@ -135,8 +171,8 @@ func TestAnswers(t *testing.T) {
 		{"round is text", "Balo (zumi) fe", "", nil, false, "<Balo (zumi) fe>", "Balo (zumi) fe", "Balo (zumi) fe", nil},
 		{"a printed number", "255. Balo", "", []string{KindLabel}, false, "l<255.>< Balo>", "Balo", "Balo", nil},
 		{"a number of the text", "255 balo", "", []string{KindText}, false, "<255 balo>", "255 balo", "255 balo", nil},
-		{"a note inside a line", "Balo[2]", "[1] one [2] two", []string{KindNote, KindNote}, false, "<Balo>n<[2]>", "Balo", "Balo", []string{"1=one", "2=two"}},
-		{"which is a reference", "Balo", "[1] one [2] two", []string{KindText}, false, "<Balo>", "Balo", "Balo", []string{"1=one [2] two"}},
+		{"a note inside a line", "Balo[2]", "[1] one [2] two", []string{ChoiceKeep, KindNote, KindNote}, false, "<Balo>n<[2]>", "Balo", "Balo", []string{"1=one", "2=two"}},
+		{"which is a reference", "Balo", "[1] one [2] two", []string{ChoiceKeep, KindText}, false, "<Balo>", "Balo", "Balo", []string{"1=one [2] two"}},
 		{"notes of two lines", "Balo[1]", "[1] one\n  goes on \n", nil, false, "<Balo>n<[1]>", "Balo", "Balo", []string{"1=one\n  goes on"}},
 		{"notes without number", "Balo", " one\n", []string{ChoiceKeep}, false, "<Balo>", "Balo", "Balo", []string{"=one"}},
 	} {
@@ -153,33 +189,38 @@ func TestAnswers(t *testing.T) {
 		if short(s.Runs) != c.runs || s.Spoken != c.spoken || !slices.Equal(notes, c.says) || Spoken(s.Runs, false) != c.without {
 			t.Errorf("%s: %s, spoken %q, without %q, notes %q", c.name, short(s.Runs), s.Spoken, Spoken(s.Runs, false), notes)
 		}
-		if s.Raw != c.raw || s.NotesRaw != c.notes || len(Verify(s)) != 0 {
-			t.Errorf("%s: not as received: %v", c.name, Verify(s))
+		if s.Raw != c.raw || s.NotesRaw != c.notes || len(Verify(s, Rules)) != 0 {
+			t.Errorf("%s: not as received: %v", c.name, Verify(s, Rules))
 		}
 	}
 }
 
 func TestAnswersThatDoNotFit(t *testing.T) {
 	row := Row{Key: Key{2, 255}, To: 255, Text: "Balo [2] zumi", Notes: "[1] one [2] two"}
-	f := answered(FindReading, row, FindingAnswer{}).Finding // two places
+	f := answered(FindReading, row, FindingAnswer{}).Finding // that note 1 has no sign, the note inside the line, and the number
 	for name, a := range map[string]FindingAnswer{
-		"another answer":      {Answer: AnswerAccept},
-		"too few choices":     {Answer: AnswerRead, Choices: []string{KindNote}},
-		"no such choice":      {Answer: AnswerRead, Choices: []string{KindNote, KindLabel}},
-		"a letter is lost":    {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Bal [2] zumi"}}},
-		"a letter is changed": {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Bala "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
-		"something is added":  {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi!"}}},
-		"an empty piece":      {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi"}, {KindNote, ""}}},
-		"no such kind":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{"b", "Balo [2] zumi"}}},
-		"nothing left":        {Answer: AnswerRead, Choices: []string{KindNote}, Runs: []TextRun{{KindLabel, "Balo [2] zumi"}}},
-		"passages":            {Answer: AnswerRead, Choices: []string{KindNote, KindNote}, Passages: []JoinedPassage{{From: 1, To: 2}}},
+		"another answer":       {Answer: AnswerAccept},
+		"too few choices":      {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}},
+		"no such choice":       {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote, KindLabel}},
+		"a letter is lost":     {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Bal [2] zumi"}}},
+		"a letter is changed":  {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Bala "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
+		"something is added":   {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi!"}}},
+		"an empty piece":       {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo [2] zumi"}, {KindNote, ""}}},
+		"no such kind":         {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{"b", "Balo [2] zumi"}}},
+		"nothing left":         {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindLabel, "Balo [2] zumi"}}},
+		"words as a note":      {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo"}, {KindNote, " [2] zumi"}}},
+		"words as a label":     {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo [2]"}, {KindLabel, " zumi"}}},
+		"a sign as a label":    {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo "}, {KindLabel, "[2]"}, {KindText, " zumi"}}},
+		"of no note":           {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindText}, Runs: []TextRun{{KindText, "Balo "}, {KindNote, "[2]"}, {KindText, " zumi"}}},
+		"plain words as added": {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo "}, {KindNote, "[2]"}, {KindAdded, " zumi"}}},
+		"passages":             {Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote, KindNote}, Passages: []JoinedPassage{{From: 1, To: 2}}},
 	} {
 		var no *ErrAnswer
 		if err := Check(f, a); !errors.As(err, &no) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	good := FindingAnswer{Answer: AnswerRead, Choices: []string{KindText}, Runs: []TextRun{{KindText, "Balo "}, {KindAdded, "[2] zumi"}}}
+	good := FindingAnswer{Answer: AnswerRead, Choices: []string{ChoiceKeep, KindNote}, Runs: []TextRun{{KindText, "Balo "}, {KindNote, "[2]"}, {KindText, " zumi"}}}
 	if err := Check(f, good); err != nil {
 		t.Error("own pieces:", err)
 	}
@@ -239,7 +280,12 @@ func TestThePiecesAreAlwaysTheText(t *testing.T) {
 	for n := range 60_000 {
 		raw, notes := scramble(r, scraps), scramble(r, scraps)
 		if n%2 == 0 {
-			raw, notes = scramble(r, tame), "[1] balo\n [2] zumi\n[3] [fe]\n[4] tar"
+			raw, notes = scramble(r, tame), ""
+			for i, says := range []string{"balo", "zumi\n", "[fe]", "tar"} { // each sign has its note
+				if sign := fmt.Sprintf("[%d]", i+1); strings.Contains(raw, sign) {
+					notes += sign + " " + says + "\n "
+				}
+			}
 		}
 		row := Row{Key: Key{2, 255}, To: 255, Text: raw, Notes: notes}
 		rd := read(row.Key, row.To, raw, notes)
@@ -262,7 +308,7 @@ func TestThePiecesAreAlwaysTheText(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		if wrong := Verify(s); len(wrong) != 0 {
+		if wrong := Verify(s, Rules); len(wrong) != 0 {
 			t.Fatalf("%q, %q: %v", raw, notes, wrong)
 		}
 		// No letter of the text is lost on the way to the narrator but in what was taken out.
@@ -361,6 +407,35 @@ func TestFilesComeOutAsTheyAre(t *testing.T) {
 	}
 }
 
+// A field ends with its last character, whatever that is.
+func TestEveryCharacterAtTheEndOfAField(t *testing.T) {
+	var b strings.Builder
+	var want []string
+	for c := rune(1); c < 0x20000; c++ {
+		if c >= 0xD800 && c < 0xE000 || strings.ContainsRune("\r\n\",", c) {
+			continue
+		}
+		fmt.Fprintf(&b, "\"balo%c\",balo%c\n", c, c)
+		want = append(want, "balo"+string(c))
+	}
+	c := &csvReader{rest: b.String(), line: 1}
+	for _, w := range want {
+		fields, _, err := c.record()
+		if err != nil || len(fields) != 2 || fields[0] != w || fields[1] != w {
+			t.Fatalf("%q, want %q twice, %v", fields, w, err)
+		}
+	}
+}
+
+// A text in XML may come in several pieces.
+func TestTextsOfSeveralPieces(t *testing.T) {
+	f, err := Read([]byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation><![CDATA[balo ]]]]><![CDATA[> zu]]>mi &amp; <![CDATA[fe]]></translation>" +
+		"<footnotes>[1] <![CDATA[to]]>ra</footnotes></aya></sura></sura_list></translation_root>"))
+	if err != nil || len(f.Rows) != 1 || f.Rows[0].Text != "balo ]]> zumi & fe" || f.Rows[0].Notes != "[1] tora" {
+		t.Fatalf("%+v, %v", f, err)
+	}
+}
+
 func TestOurOwnFormat(t *testing.T) {
 	raw, err := os.ReadFile("testdata/plain.csv")
 	if err != nil {
@@ -386,31 +461,37 @@ func TestFilesThatAreRefused(t *testing.T) {
 		raw, code string
 		line      int
 	}{
-		"UTF-16":                    {"\xFF\xFEi\x00", "not_utf8", 1},
-		"Latin 1":                   {head + "1,1,1,balo,\r\n2,1,2,\"b\xE9lo\",\r\n", "not_utf8", 3},
-		"half a character":          {head + "1,1,1,balo\xE2\x80,\r\n", "not_utf8", 2},
-		"a NUL":                     {head + "1,1,1,ba\x00lo,\r\n", "not_utf8", 2},
-		"no header":                 {"1,1,1,balo,\r\n", "unknown_format", 1},
-		"another header":            {"id,sura,aya,translation\r\n", "unknown_format", 1},
-		"semicolons":                {"id;sura;aya;translation;footnotes\r\n1;1;1;balo;\r\n", "unknown_format", 1},
-		"an open quotation mark":    {head + "1,1,1,\"balo,\r\n2,1,2,zumi,\r\n", "not_csv", 2},
-		"a mark in a bare field":    {head + "1,1,1,ba\"lo,\r\n", "not_csv", 2},
-		"something behind the mark": {head + "1,1,1,\"balo\"x,\r\n", "not_csv", 2},
-		"a field too many":          {head + "1,1,1,balo,zumi,fe\r\n", "not_csv", 2},
-		"a field too few":           {head + "1,1,1,balo\r\n", "not_csv", 2},
-		"no number":                 {head + "1,1,one,balo,\r\n", "no_number", 2},
-		"a number with a sign":      {head + "1,+1,1,balo,\r\n", "no_number", 2},
-		"a lone carriage return":    {head + "1,1,1,balo\rzumi,\r\n", "not_csv", 2},
-		"too long":                  {head + "1,1,1," + strings.Repeat("balo", 20_000) + ",\r\n", "text_too_long", 2},
-		"too many rows":             {head + strings.Repeat("1,1,1,balo,\r\n", maxRows+1), "too_many_rows", maxRows + 2},
-		"XML of somebody else":      {"<quran><sura/></quran>", "unknown_format", 1},
-		"XML that is broken":        {"<translation_root><sura_list><sura number=\"1\">", "not_xml", 1},
-		"XML with a tag in a text":  {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <b>zumi</b></translation>", "unknown_format", 1},
-		"XML with a comment":        {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <!-- --> zumi</translation>", "unknown_format", 1},
-		"XML with two texts":        {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo</translation><translation>zumi</translation>", "unknown_format", 1},
-		"XML with an entity":        {"<!DOCTYPE x [<!ENTITY a \"b\">]><translation_root/>", "unknown_format", 1},
-		"XML with an unknown one":   {"<translation_root><meta><id>&a;</id></meta></translation_root>", "not_xml", 1},
-		"an empty file":             {"", "unknown_format", 1},
+		"UTF-16":                         {"\xFF\xFEi\x00", "not_utf8", 1},
+		"Latin 1":                        {head + "1,1,1,balo,\r\n2,1,2,\"b\xE9lo\",\r\n", "not_utf8", 3},
+		"half a character":               {head + "1,1,1,balo\xE2\x80,\r\n", "not_utf8", 2},
+		"a NUL":                          {head + "1,1,1,ba\x00lo,\r\n", "not_utf8", 2},
+		"no header":                      {"1,1,1,balo,\r\n", "unknown_format", 1},
+		"another header":                 {"id,sura,aya,translation\r\n", "unknown_format", 1},
+		"semicolons":                     {"id;sura;aya;translation;footnotes\r\n1;1;1;balo;\r\n", "unknown_format", 1},
+		"an open quotation mark":         {head + "1,1,1,\"balo,\r\n2,1,2,zumi,\r\n", "not_csv", 2},
+		"a mark in a bare field":         {head + "1,1,1,ba\"lo,\r\n", "not_csv", 2},
+		"something behind the mark":      {head + "1,1,1,\"balo\"x,\r\n", "not_csv", 2},
+		"a field too many":               {head + "1,1,1,balo,zumi,fe\r\n", "not_csv", 2},
+		"a field too few":                {head + "1,1,1,balo\r\n", "not_csv", 2},
+		"no number":                      {head + "1,1,one,balo,\r\n", "no_number", 2},
+		"a number with a sign":           {head + "1,+1,1,balo,\r\n", "no_number", 2},
+		"a lone carriage return":         {head + "1,1,1,balo\rzumi,\r\n", "not_csv", 2},
+		"too long":                       {head + "1,1,1," + strings.Repeat("balo", 20_000) + ",\r\n", "text_too_long", 2},
+		"too many rows":                  {head + strings.Repeat("1,1,1,balo,\r\n", maxRows+1), "too_many_rows", maxRows + 2},
+		"XML of somebody else":           {"<quran><sura/></quran>", "unknown_format", 1},
+		"XML that is broken":             {"<translation_root><sura_list><sura number=\"1\">", "not_xml", 1},
+		"XML with a tag in a text":       {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <b>zumi</b></translation>", "unknown_format", 1},
+		"XML with a comment":             {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <!-- --> zumi</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with an instruction":        {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <?lost fe?>zumi</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with one elsewhere":         {"<translation_root><?lost fe?><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with a comment beside":      {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><!-- fe --><translation>balo</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with a declaration":         {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo <!ELEMENT fe>zumi</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with words in an attribute": {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation more=\"fe\">balo</translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML of a namespace":             {"<translation_root xmlns:x=\"y\"><sura_list><sura number=\"1\"><aya number=\"1\"><x:translation>balo</x:translation></aya></sura></sura_list></translation_root>", "unknown_format", 1},
+		"XML with two texts":             {"<translation_root><sura_list><sura number=\"1\"><aya number=\"1\"><translation>balo</translation><translation>zumi</translation>", "unknown_format", 1},
+		"XML with an entity":             {"<!DOCTYPE x [<!ENTITY a \"b\">]><translation_root/>", "unknown_format", 1},
+		"XML with an unknown one":        {"<translation_root><meta><id>&a;</id></meta></translation_root>", "not_xml", 1},
+		"an empty file":                  {"", "unknown_format", 1},
 	} {
 		_, err := Read([]byte(c.raw))
 		var no *Refusal
@@ -506,11 +587,17 @@ func TestFindings(t *testing.T) {
 		"not beyond the Surah":        {both(set(Key{5, 120}, long, ""), set(Key{6, 1}, long, "")), ""},
 		"far away, other Arabic":      {both(set(Key{2, 26}, long, ""), set(Key{5, 99}, long, "")), "copy 5:99-99"},
 		"far away, the same Arabic":   {both(set(Key{2, 5}, long, ""), set(Key{31, 5}, long, "")), ""},
+		"a wrong number in front":     {set(Key{2, 26}, "25. "+long, ""), "reading 2:26-26 other_number"},
+		"an Ayah in Arabic":           {set(Key{2, 26}, "بالو زومي فه تار بالو زومي فه تار بالو", ""), "script 2:26-26 other_script"},
+		"a part of it in Arabic":      {set(Key{2, 26}, "Balo zumi fenako tarilo بالو زومي فه تار", ""), "script 2:26-26 other_script"},
+		"a word of it in Arabic":      {set(Key{2, 26}, long+" بالو", ""), ""},
+		"no letter at all":            {both(set(Key{108, 2}, "-", ""), set(Key{112, 2}, "…", "")), "script 108:2-2 no_letter; script 112:2-2 no_letter"},
+		"a note beside the sign":      {set(Key{2, 27}, "*", "[1] balo"), "joined 2:26-27 sign sign_with_notes"},
 		"far too short":               {set(Key{2, 282}, "Balo zumi fenako.", ""), "length 2:282-282"},
 		"far too long":                {set(Key{2, 1}, strings.Repeat(long+" ", 12), ""), "length 2:1-1"},
 		"HTML":                        {set(Key{2, 26}, long+" <i>balo</i>&nbsp;", ""), "markup 2:26-26 &nbsp; </i> <i>"},
 		"Markdown in a note":          {set(Key{2, 26}, long+"[1]", "[1] **balo**"), "markup 2:26-26 **"},
-		"smaller than, and an &":      {set(Key{2, 26}, long+" 1 < 2 & 3 > 2", ""), ""},
+		"smaller than, and an &":      {set(Key{2, 26}, long+" 1 < 2 & 3 > 2 fe", ""), ""},
 		"a soft hyphen":               {set(Key{2, 26}, long+"ba\u00ADlo", ""), "characters 2:26-26 U+00AD"},
 		"a broken character":          {set(Key{2, 26}, long+" b\uFFFDlo", ""), "characters 2:26-26 U+FFFD"},
 		"a carriage return in a note": {set(Key{2, 26}, long+"[1]", "[1] balo\r\nzumi"), "characters 2:26-26 U+000D"},
@@ -603,6 +690,36 @@ func answerAll(found []Finding) []Answered {
 	return out
 }
 
+// A whole Surah in other letters, also in a file whose language has a script of its own.
+func TestASurahInOtherLetters(t *testing.T) {
+	arabic := func(s string) string {
+		return strings.Map(func(c rune) rune {
+			if c >= 'a' && c <= 'z' {
+				return 'ف' + (c-'a')%8
+			}
+			return c
+		}, strings.ToLower(s))
+	}
+	rows := rowsOf(textstest.Whole(8))
+	for i := range rows {
+		if rows[i].Surah == 36 {
+			rows[i].Text = arabic(rows[i].Text)
+		}
+	}
+	n := strings.Count(kinds(Find(rows, AboutFile{}, french, "", quran)), "other_script")
+	for i := range rows { // the other way: a Persian file with a Surah in Latin letters
+		if rows[i].Surah != 36 {
+			rows[i].Text = arabic(rows[i].Text)
+		} else {
+			rows[i].Text = "Balo zumi fe"
+		}
+	}
+	m := strings.Count(kinds(Find(rows, AboutFile{}, Language{Tag: "fa", English: "Persian"}, "", quran)), "other_script")
+	if n != 83 || m != 83 {
+		t.Errorf("%d and %d of the 83 Ayahs", n, m)
+	}
+}
+
 func TestBuilding(t *testing.T) {
 	list := textstest.Whole(7)
 	set := func(s, a int16, text, notes string) {
@@ -692,8 +809,106 @@ func TestBuilding(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	if err := Complete(segments[:len(segments)-1], quran); err == nil {
+		t.Error("the last segment is missing and nobody says so")
+	}
 	if err := Complete(slices.Delete(slices.Clone(segments), 50, 51), quran); err == nil {
 		t.Error("a segment is missing and nobody says so")
+	}
+}
+
+// What somebody says about round brackets is what is done, and by both answers.
+func TestRoundBracketsAsAnswered(t *testing.T) {
+	list := textstest.Whole(7)
+	textstest.Set(list, 1, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo (zumi) fe tar.", "" })
+	rows := rowsOf(list)
+	for answer, spoken := range map[string][2]string{AnswerAdded: {"Balo zumi fe tar.", "Balo fe tar."}, AnswerText: {"Balo (zumi) fe tar.", "Balo (zumi) fe tar."}} {
+		answers := answerAll(Find(rows, AboutFile{}, french, "", quran))
+		if len(answers) != 1 || answers[0].Kind != FindRound {
+			t.Fatalf("%+v", answers)
+		}
+		answers[0].Answer = FindingAnswer{Answer: answer}
+		segments, err := Build(rows, answers, quran)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(segments, func(s Segment) bool { return s.Surah == 1 && s.From == 2 })
+		if got := segments[i]; got.Spoken != spoken[0] || Spoken(got.Runs, false) != spoken[1] {
+			t.Errorf("%s: %q, and %q without", answer, got.Spoken, Spoken(got.Runs, false))
+		}
+	}
+}
+
+// The rules of a number stay what they are. If this fails, do not change what is expected: all
+// texts that were made by rules 1 would be withdrawn in the first night. Add rules 2.
+func TestTheRulesOfANumberStay(t *testing.T) {
+	row := Row{Key: Key{2, 5}, To: 5, Text: "255. Balo\u00A0 [zumi［fe］ {tar} (ko)][1]\n belu【lo】 (vani)\u200F moka ", Notes: " [1] Lomi (dera).\n goes on \n"}
+	runs := []TextRun{{KindLabel, "255."}, {KindText, " Balo\u00A0 "}, {KindAdded, "[zumi［fe］ {tar} (ko)]"}, {KindNote, "[1]"}, {KindText, "\n belu"}, {KindAdded, "【lo】"}, {KindText, " (vani)\u200F moka "}}
+	s, err := NewSegment(row.Key, 5, row.Text, row.Notes, runs, []TextNote{{"1", "Lomi (dera).\n goes on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Spoken != "Balo zumife tar ko belulo (vani)\u200F moka" {
+		t.Errorf("%q", s.Spoken)
+	}
+	if got := s.RawSHA + " " + s.SpokenSHA + " " + s.SpokenWithoutAdded + " " + Whole([]Segment{s}); got != goldenOfRules1 {
+		t.Errorf("%s", got)
+	}
+
+	// Under other rules the text that is there stays right by its own.
+	rulebook[2] = rules{func(runs []TextRun, _ bool) string { return "balo" }, func(string, []TextNote) bool { return true }}
+	t.Cleanup(func() { delete(rulebook, 2) })
+	if len(Verify(s, 1)) != 0 || len(Verify(s, 2)) == 0 || len(Verify(s, 3)) == 0 || KnowsRules(3) || !KnowsRules(1) {
+		t.Error(Verify(s, 1), Verify(s, 2), Verify(s, 3))
+	}
+}
+
+func TestNothingToRead(t *testing.T) {
+	for text, want := range map[string]string{"[1]": "nothing_to_read", " [1]\n": "nothing_to_read", "*": "", "-": "", "Balo[1]": "", strings.Repeat("balo¹ ", 300): "too_unclear"} {
+		err := Readable([]Row{{Key: Key{108, 2}, To: 2, Text: text, Notes: "[1] Lomi.", Line: 7}})
+		var no *Refusal
+		if got := ""; errors.As(err, &no) {
+			if got = no.Problems[0].Code; got != want || no.Problems[0].Ayah != "108:2" || no.Problems[0].Line != 7 {
+				t.Errorf("%q: %+v", text, no)
+			}
+		} else if want != "" || err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
+// Nothing is said back in full that can be as long as a file.
+func TestWhatIsRepeatedIsShort(t *testing.T) {
+	huge := strings.Repeat("balo", 300_000)
+	head := "id,sura,aya,translation,footnotes\r\n"
+	meta := func(name string) string {
+		return "# " + name + ": " + huge + "\nsurah,ayah_from,ayah_to,text,notes\n1,1,,balo,\n"
+	}
+	for name, raw := range map[string]string{
+		"a number": head + "1," + huge + ",1,balo,\r\n", "an element": "<translation_root><" + huge + "/>", "an end": "<translation_root></" + huge + ">",
+		"an attribute": "<translation_root><sura_list><sura " + huge + "=\"1\">", "the number of a Surah": "<translation_root><sura_list><sura number=\"" + huge + "\">",
+		"id": meta("id"), "version": meta("version"),
+	} {
+		_, err := Read([]byte(raw))
+		var no *Refusal
+		if !errors.As(err, &no) || len(no.Problems[0].Message) > 1000 || len(no.Problems[0].Ayah) > 100 {
+			t.Errorf("%s: %.300v", name, err)
+		}
+	}
+	for _, name := range []string{"title", "language", "released", "url"} {
+		f, err := Read([]byte(meta(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if said := f.About.Title + f.About.Language + f.About.Released + f.About.URL; !strings.HasPrefix(said, "balobalo") || len(said) > 300 || !strings.HasSuffix(said, "… (cut, 1200000 characters)") {
+			t.Errorf("%s: %.400s", name, said)
+		}
+	}
+	if _, err := ReadMapping([]byte(strings.Join(mappingHeader, ",")+"\n1,1,1,1,"+huge[:900_000]+"\n"), quran); err == nil || len(err.Error()) > 1000 {
+		t.Errorf("a mapping: %.300v", err)
+	}
+	if s := shortened(strings.Repeat("巴", 200)); s != strings.Repeat("巴", 200) {
+		t.Error("200 characters are cut")
 	}
 }
 
@@ -726,8 +941,8 @@ func TestPassagesThatAreRefused(t *testing.T) {
 
 func TestVerifyNoticesEveryChange(t *testing.T) {
 	good, err := NewSegment(Key{2, 5}, 5, "Balo [zumi][1] fe", "[1] tar", []TextRun{{KindText, "Balo "}, {KindAdded, "[zumi]"}, {KindNote, "[1]"}, {KindText, " fe"}}, []TextNote{{"1", "tar"}})
-	if err != nil || len(Verify(good)) != 0 {
-		t.Fatal(err, Verify(good))
+	if err != nil || len(Verify(good, Rules)) != 0 {
+		t.Fatal(err, Verify(good, Rules))
 	}
 	for name, change := range map[string]func(*Segment){
 		"a letter of the text":       func(s *Segment) { s.Raw = "Bala [zumi][1] fe" },
@@ -743,19 +958,23 @@ func TestVerifyNoticesEveryChange(t *testing.T) {
 			s.Raw, s.Runs[0].Text = "Bala [zumi][1] fe", "Bala "
 			s.RawSHA = rawFingerprint(s.Raw, s.NotesRaw)
 		},
-		"the sum without the added": func(s *Segment) { s.SpokenWithoutAdded = s.SpokenSHA },
-		"a note":                    func(s *Segment) { s.Notes = []TextNote{{"1", "tor"}} },
+		"the sum without the added":  func(s *Segment) { s.SpokenWithoutAdded = s.SpokenSHA },
+		"a note loses its end":       func(s *Segment) { s.Notes = []TextNote{{"1", "ta"}} },
+		"a note loses its beginning": func(s *Segment) { s.Notes = []TextNote{{"1", "ar"}} },
+		"a note is gone":             func(s *Segment) { s.Notes = nil },
+		"the number of a note":       func(s *Segment) { s.Notes = []TextNote{{"", "tar"}} },
+		"a note":                     func(s *Segment) { s.Notes = []TextNote{{"1", "tor"}} },
 	} {
 		s := good
 		s.Runs = slices.Clone(good.Runs)
-		if change(&s); len(Verify(s)) == 0 {
+		if change(&s); len(Verify(s, Rules)) == 0 {
 			t.Errorf("%s can be changed", name)
 		}
 	}
 	if rawFingerprint("Balo", "zumi") == rawFingerprint("Balozumi", "") {
 		t.Error("a word can move from the text to the notes")
 	}
-	for _, runs := range [][]TextRun{{{KindText, "Balo"}}, {{KindText, "Balo zumi fe"}}, {{KindText, "Balo "}, {KindText, ""}, {KindText, "zumi"}}, {{KindText, "zumi"}, {KindText, "Balo "}}, nil} {
+	for _, runs := range [][]TextRun{{{KindText, "Balo"}}, {{KindText, "Balo zum"}}, {{KindText, "Balo zumi fe"}}, {{KindText, "Balo "}, {KindText, ""}, {KindText, "zumi"}}, {{KindText, "zumi"}, {KindText, "Balo "}}, nil} {
 		if _, err := NewSegment(Key{2, 5}, 5, "Balo zumi", "", runs, nil); err == nil {
 			t.Errorf("%v are taken for the pieces of \"Balo zumi\"", runs)
 		}

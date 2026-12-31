@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -62,20 +63,25 @@ type Segment struct {
 
 // NewSegment computes what follows from the text and its pieces. This is the only place.
 func NewSegment(k Key, to int16, raw, notesRaw string, runs []TextRun, notes []TextNote) (Segment, error) {
+	return newSegment(rulebook[Rules], k, to, raw, notesRaw, runs, notes)
+}
+
+func newSegment(by rules, k Key, to int16, raw, notesRaw string, runs []TextRun, notes []TextNote) (Segment, error) {
 	s := Segment{Surah: k.Surah, From: k.Ayah, To: to, Raw: raw, NotesRaw: notesRaw, Runs: runs, Notes: notes}
 	if err := checkRuns(raw, runs); err != nil {
 		return s, fmt.Errorf("%s: %w", k, err)
 	}
-	s.Spoken = Spoken(runs, true)
+	s.Spoken = by.spoken(runs, true)
 	if !visible(s.Spoken) {
 		return s, fmt.Errorf("%s: %w", k, errNothingToRead)
 	}
-	s.RawSHA, s.SpokenSHA, s.SpokenWithoutAdded = rawFingerprint(raw, notesRaw), fingerprint(s.Spoken), fingerprint(Spoken(runs, false))
+	s.RawSHA, s.SpokenSHA, s.SpokenWithoutAdded = rawFingerprint(raw, notesRaw), fingerprint(s.Spoken), fingerprint(by.spoken(runs, false))
 	return s, nil
 }
 
 var (
 	errNothingToRead = errors.New("without its signs there is nothing left to read")
+	errNoKind        = errors.New("there is no such kind of a piece")
 	errNotTheText    = errors.New("the pieces in a row are not the text")
 )
 
@@ -85,7 +91,7 @@ func checkRuns(raw string, runs []TextRun) error {
 		switch r.Kind {
 		case KindText, KindAdded, KindNote, KindLabel:
 		default:
-			return fmt.Errorf("there is no kind %q", r.Kind)
+			return errNoKind
 		}
 		var is bool
 		if rest, is = strings.CutPrefix(rest, r.Text); !is || r.Text == "" {
@@ -98,10 +104,28 @@ func checkRuns(raw string, runs []TextRun) error {
 	return nil
 }
 
+// Rules is the number of the rules by which this program makes segments. Each version
+// remembers its own, and is checked by them each night. Whoever changes what is spoken, how a
+// note is cut out, or how Whole counts, adds a number and leaves the old rules as they are:
+// else every text that is there would be withdrawn as changed.
+const Rules = 1
+
+type rules struct {
+	spoken func(runs []TextRun, withAdded bool) string
+	notes  func(notesRaw string, notes []TextNote) bool // are they all of it, and as received?
+}
+
+var rulebook = map[int]rules{1: {spoken1, notes1}}
+
+// KnowsRules says whether this program can check a text that was made by these rules.
+func KnowsRules(number int) bool { _, ok := rulebook[number]; return ok }
+
 // Spoken is the text without the signs of notes, printed numbers and the brackets around
 // added words, with every run of white space as one blank and none at the ends. A bracket
 // that is part of the translation itself stays.
-func Spoken(runs []TextRun, withAdded bool) string {
+func Spoken(runs []TextRun, withAdded bool) string { return rulebook[Rules].spoken(runs, withAdded) }
+
+func spoken1(runs []TextRun, withAdded bool) string {
 	var b strings.Builder
 	for _, r := range runs {
 		switch {
@@ -119,6 +143,43 @@ func Spoken(runs []TextRun, withAdded bool) string {
 	return strings.Join(strings.FieldsFunc(b.String(), unicode.IsSpace), " ")
 }
 
+var (
+	beforeMarker = regexp.MustCompile(`^[\s\p{Z}\p{Cf}]*[<` + openers + `]?[\s\p{Z}\p{Cf}]*$`)
+	behindMarker = regexp.MustCompile(`^[\s\p{Z}\p{Cf}]*[>` + closers + `]?[\s\p{Z}]*[.)\-:–]?[\s\p{Z}]*$`)
+)
+
+// notes1: in the block as received nothing may be left between the notes but blanks and what
+// stands around their numbers. A note may begin with a bracket itself, so each place where
+// its text could begin is tried.
+func notes1(rest string, notes []TextNote) bool {
+	if len(notes) == 0 {
+		return !visible(rest)
+	}
+	n := notes[0]
+	if n.Marker != "" {
+		at := strings.Index(rest, n.Marker)
+		if at < 0 || !beforeMarker.MatchString(rest[:at]) {
+			return false
+		}
+		rest = rest[at+len(n.Marker):]
+	}
+	tried := 0
+	for at, c := range rest + "." { // the last one is the end
+		if unicode.IsSpace(c) {
+			continue
+		}
+		between := rest[:at]
+		if n.Marker == "" && visible(between) || n.Marker != "" && !behindMarker.MatchString(between) || tried == 8 {
+			return false
+		}
+		if after, is := strings.CutPrefix(rest[at:], n.Text); is && notes1(after, notes[1:]) {
+			return true
+		}
+		tried++
+	}
+	return false
+}
+
 func fingerprint(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
@@ -128,9 +189,13 @@ func fingerprint(s string) string {
 // from one to the other and nobody would see it. The database computes the same.
 func rawFingerprint(raw, notesRaw string) string { return fingerprint(raw + "\x00" + notesRaw) }
 
-// Verify computes everything of a stored segment anew and names what differs.
-func Verify(s Segment) (wrong []string) {
-	want, err := NewSegment(Key{s.Surah, s.From}, s.To, s.Raw, s.NotesRaw, s.Runs, s.Notes)
+// Verify computes everything of a stored segment anew, by the rules that it was made by, and
+// names what differs: the place and what it is, never a word of it.
+func Verify(s Segment, by int) (wrong []string) {
+	if !KnowsRules(by) {
+		return []string{fmt.Sprintf("this program does not know the rules %d", by)}
+	}
+	want, err := newSegment(rulebook[by], Key{s.Surah, s.From}, s.To, s.Raw, s.NotesRaw, s.Runs, s.Notes)
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -144,16 +209,8 @@ func Verify(s Segment) (wrong []string) {
 			wrong = append(wrong, fmt.Sprintf("%d:%d: %s is another one", s.Surah, s.From, c.what))
 		}
 	}
-	// The notes are cut out of the block; each has to be found there, in this order.
-	rest := s.NotesRaw
-	for _, n := range s.Notes {
-		for _, part := range []string{n.Marker, n.Text} {
-			at := strings.Index(rest, part)
-			if at < 0 {
-				return append(wrong, fmt.Sprintf("%d:%d: a note is not in the notes as received", s.Surah, s.From))
-			}
-			rest = rest[at+len(part):]
-		}
+	if !rulebook[by].notes(s.NotesRaw, s.Notes) {
+		wrong = append(wrong, fmt.Sprintf("%d:%d: the notes are not those that were received", s.Surah, s.From))
 	}
 	return wrong
 }
