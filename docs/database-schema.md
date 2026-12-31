@@ -61,9 +61,10 @@ Written by the import alone ([how](IMPORT-TEXTS.md)). Only a purge of their Sour
 
 | Table | What it holds | Worth knowing |
 |---|---|---|
-| `text_versions` | one file of a publisher, and what became of it | a trigger knows which state may follow which, and refuses every change of what the version is. The original lies in the private bucket |
-| `import_checks` | what a person had to answer, and the answer | refuses a change once the text is made |
+| `text_versions` | one file of a publisher, and what became of it | a trigger knows which state may follow which, that each begins as `importing`, and refuses every change of what the version is. The original lies in the private bucket |
+| `import_checks` | what a person had to answer, and the answer | begins without an answer, and refuses a change once the text is made |
 | `segments` | what the translator wrote for one Ayah, or for several joined ones | only added, and only while the version is `building`. `runs` in a row are `raw`; the database refuses anything else, and two texts for one Ayah |
+| `surah_comparisons` | what a person said of each Surah beside the publisher's own page, and at which Ayahs (S81) | the Ayahs are drawn while the version is `building` and stay. `published` needs all 114 as `same`; `same_as` names the version in which the same words were compared |
 
 ## Not done yet
 

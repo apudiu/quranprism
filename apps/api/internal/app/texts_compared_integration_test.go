@@ -184,15 +184,17 @@ func TestAnImportThatCannotFinish(t *testing.T) {
 			t.Errorf("%s: %v", name, v)
 		}
 	}
-	// The last step can fail as well, and an answer that makes no text is one that staff see.
-	id := imported(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1)))
+	// Answers of which no text can be made, however they came there: that is a reason too.
+	rows := textstest.Whole(1)
+	textstest.Set(rows, 2, 5, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo zumi* fe tar konari gosume.", "" })
+	id := imported(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", rows))
 	waitFor(b, id, "checking")
-	answer(b, 200, findings(b, id, "")[0], fields{"answer": "accept"})
-	withoutTriggers(t, a, `INSERT INTO import_checks (text_version_id, position, kind, pattern, surah_id, ayah_from, ayah_to, details, answer, reason, answered_at)
-		VALUES ($1, 99, 'reading', 'x', 2, 5, 5, '{"answers": ["read"], "places": [{"in": "text", "why": "sign", "at": 0, "sign": "*", "choices": ["text"]}]}', '{"answer": "read", "choices": ["text"]}', 'r', NOW())`, id)
+	answer(b, 200, findings(b, id, "&kind=identity")[0], fields{"answer": "accept"})
+	answer(b, 200, findings(b, id, "&kind=reading")[0], fields{"answer": "read", "choices": []string{"text"}})
+	withoutTriggers(t, a, `UPDATE import_checks SET answer = '{"answer": "read", "choices": ["label"]}' WHERE text_version_id = $1 AND kind = 'reading'`, id)
 	change(b, 200, id, "complete", nil)
 	eventually(t, "it ends", func() bool { return text(b, id)["state"] != "building" })
-	if v := text(b, id); v["state"] != "refused" || len(v["problems"].([]any)) != 1 {
+	if v := text(b, id); v["state"] != "refused" || v["problems"].([]any)[0].(fields)["code"] != "cannot_be_made" {
 		t.Errorf("%v", v)
 	}
 }

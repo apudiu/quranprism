@@ -417,12 +417,13 @@ func mayPublishText(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	// In a demo installation an Edition in the state demo counts as published, and its text
-	// needs no permission yet (SRC-16 to SRC-19).
+	// The text comes first: its Edition is published after it, and until then nobody is offered
+	// either. In a demo installation the text of an Edition in the state demo needs no
+	// permission yet (SRC-16 to SRC-19).
 	inDemo := has.InDemo && has.EditionState == demo
 	return missingFor([]need{
 		{has.SourceApproved, "source.approval", "its Source is not approved"},
-		{has.EditionState == published || inDemo, "edition.state", "its Edition is not published"},
+		{has.EditionState != disabled, "edition.state", "its Edition is disabled"},
 		{has.TranslatorEnabled, "translator.enabled", "its Translator is disabled"},
 		{has.TextDisplayCovered || inDemo, "permission.text_display", "no permission in force allows this text to be shown"},
 		{has.Compared, "text.comparison", "not every Surah was compared with the publisher's own page or book"},

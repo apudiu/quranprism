@@ -207,6 +207,7 @@ func mayPublishEdition(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 		{has.SourceApproved, "source.approval", "its Source is not approved"},
 		{has.TextDisplayCovered, "permission.text_display", "no permission in force allows its text to be shown"},
 		{has.TranslatorEnabled, "translator.enabled", "its Translator is disabled"},
+		{has.HasText, "edition.text", "it has no published text: import one, or publish the one that is there"},
 	})
 }
 

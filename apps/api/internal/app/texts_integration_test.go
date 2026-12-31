@@ -46,7 +46,7 @@ func ingested(t *testing.T, a *apptest.App) {
 	}
 }
 
-// withEdition is staff with an Edition that may be published.
+// withEdition is staff with an Edition whose texts may be published.
 func withEdition(t *testing.T, options ...fx.Option) (a *apptest.App, b *apptest.Browser, source, edition string) {
 	t.Helper()
 	a, b = staff(t, options...)
@@ -54,7 +54,6 @@ func withEdition(t *testing.T, options ...fx.Option) (a *apptest.App, b *apptest
 	source = approvedSource(b, "example-press")
 	edition = newEdition(b, source, "the-meanings")
 	permit(b, source, nil)
-	b.Send(200, "POST", "/v1/admin/editions/"+edition+"/publish", nil)
 	return a, b, source, edition
 }
 
@@ -156,6 +155,13 @@ func withoutTriggers(t *testing.T, a *apptest.App, sql string, args ...any) {
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// hasText gives an Edition a published text of which nothing is there but the row.
+func hasText(t *testing.T, a *apptest.App, edition string) {
+	t.Helper()
+	withoutTriggers(t, a, `INSERT INTO text_versions (edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, passed_at, segment_count)
+		VALUES ($1, 'published', 'none', 1, repeat('0', 64), CURRENT_DATE, '1', NOW(), 1, NOW(), 1)`, edition)
 }
 
 func bytesAt(t *testing.T, url any) []byte {
@@ -580,6 +586,13 @@ func TestNobodyChangesAText(t *testing.T) {
 	}
 	a.StopWorker()
 	change(b, 200, open, "complete", nil)
+	waits := imported(b, e, textstest.CSV("another", "1.0.2", "2026-03-10", textstest.Whole(3)))
+	if _, err := a.Pool.Exec(t.Context(), `INSERT INTO import_checks (text_version_id, position, kind, pattern, details, answer, reason, answered_at) VALUES ($1, 1, 'copy', '', '{}', '{}', 'r', NOW())`, waits); err == nil {
+		t.Error("a question that is answered before anybody saw it")
+	}
+	if _, err := a.Pool.Exec(t.Context(), `INSERT INTO import_checks (text_version_id, position, kind, pattern, details) VALUES ($1, 1, 'copy', '', '{}')`, waits); err != nil {
+		t.Errorf("a question: %v", err)
+	}
 	good := map[string]string{"from": "1", "to": "1", "raw": "'Balo'", "notes": "''", "runs": `'[{"k": "text", "s": "Balo"}]'`, "spoken": "'Balo'", "for": "'Balo'"}
 	row := func(change map[string]string) string {
 		v := map[string]string{}
@@ -852,16 +865,22 @@ func TestPublishingAText(t *testing.T) {
 			t.Errorf("missing: %q, want %q", got, want)
 		}
 	}
-	missing("edition.state", "permission.text_display", "source.approval", "text.comparison", "translator.enabled")
+	missing("permission.text_display", "source.approval", "text.comparison", "translator.enabled")
 	compared(b, id)
 	b.Send(200, "POST", "/v1/admin/sources/"+s+"/approve", fields{"criteria": met, "reason": "r"})
-	missing("edition.state", "permission.text_display", "translator.enabled")
+	missing("permission.text_display", "translator.enabled")
 	b.Send(200, "POST", "/v1/admin/translators/"+tr+"/enable", nil)
 	b.Send(200, "POST", "/v1/admin/editions/"+e+"/demo", nil)
-	missing("edition.state", "permission.text_display") // the demo is for a demo installation
+	missing("permission.text_display") // the demo is for a demo installation
+	b.Send(200, "POST", "/v1/admin/editions/"+e+"/disable", nil)
+	missing("edition.state", "permission.text_display")
+	b.Send(200, "POST", "/v1/admin/editions/"+e+"/enable", nil)
 	latest := permit(b, s, fields{"only_while_text_is_latest": true})["id"].(string)
-	missing("edition.state")
-	b.Send(200, "POST", "/v1/admin/editions/"+e+"/publish", nil)
+	// The text comes first, and then its Edition, which is nothing without one.
+	edition := func(want int) fields { return b.Send(want, "POST", "/v1/admin/editions/"+e+"/publish", nil) }
+	if p := edition(422); p["code"] != "permission_missing" || !slices.Equal(problems(p), []string{"edition.text"}) {
+		t.Errorf("an Edition without a text: %v", p)
+	}
 
 	// A permission that holds for the newest text only, and a newer one is there.
 	rows := textstest.Whole(1)
@@ -872,6 +891,15 @@ func TestPublishingAText(t *testing.T) {
 	b.Send(200, "POST", "/v1/admin/permission-records/"+latest+"/withdraw", fields{"reason": "r"})
 	permit(b, s, nil)
 	change(b, 200, id, "publish", nil) // two versions, side by side
+	change(b, 200, id, "withdraw", fields{"reason": "r"})
+	change(b, 200, newer, "withdraw", fields{"reason": "r"})
+	edition(422) // one that was withdrawn is none
+	change(b, 200, newer, "publish", nil)
+	edition(200)
+	// Its state stays when the last text goes: whoever offers it asks for the text as well.
+	if v := change(b, 200, newer, "withdraw", fields{"reason": "r"}); v["state"] != "withdrawn" || b.Send(200, "GET", "/v1/admin/editions/"+e, nil)["state"] != "published" {
+		t.Errorf("%v", v)
+	}
 
 	// In a demo installation the demo is enough, and no permission is needed yet.
 	a.Exec(`ALTER TABLE installation DISABLE TRIGGER USER`)
@@ -887,7 +915,7 @@ func TestPublishingAText(t *testing.T) {
 	shown := newEdition(b, other, "only-shown")
 	id = drafted(b, shown, textstest.CSV("shown", "1.0.0", "2026-01-10", textstest.Whole(2)))
 	compared(b, id)
-	missing("edition.state", "permission.text_display")
+	missing("permission.text_display")
 	b.Send(200, "POST", "/v1/admin/editions/"+shown+"/demo", nil)
 	change(b, 200, id, "publish", nil)
 }

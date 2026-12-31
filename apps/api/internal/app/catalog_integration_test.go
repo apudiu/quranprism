@@ -331,7 +331,7 @@ func TestTranslatorsAndEditions(t *testing.T) {
 
 // SRC-4, SRC-19: a publication names everything that is missing, and demo is no way around it.
 func TestPublishingAnEdition(t *testing.T) {
-	_, b := staff(t)
+	a, b := staff(t)
 	s := newSource(b, "example-press")
 	e := newEdition(b, s, "the-meanings")
 	at := "/v1/admin/editions/" + e
@@ -344,14 +344,14 @@ func TestPublishingAnEdition(t *testing.T) {
 	}
 	translator := "/v1/admin/translators/" + b.Send(200, "GET", at, nil)["translator_id"].(string)
 	b.Send(200, "POST", translator+"/disable", nil)
-	refusedFor("permission.text_display", "source.approval", "translator.enabled")
+	refusedFor("edition.text", "permission.text_display", "source.approval", "translator.enabled")
 	b.Send(200, "POST", translator+"/enable", nil)
 
 	b.Send(200, "POST", at+"/demo", nil)
 	b.Refused(409, "wrong_state", "POST", at+"/demo", nil)
-	refusedFor("permission.text_display", "source.approval")
+	refusedFor("edition.text", "permission.text_display", "source.approval")
 	b.Send(200, "POST", "/v1/admin/sources/"+s+"/approve", fields{"criteria": met, "reason": "r"})
-	refusedFor("permission.text_display")
+	refusedFor("edition.text", "permission.text_display")
 
 	// Permissions that do not reach here.
 	other := newEdition(b, s, "another")
@@ -361,9 +361,11 @@ func TestPublishingAnEdition(t *testing.T) {
 	permit(b, s, fields{"valid_until": inDays(-1)})
 	ended := permit(b, s, nil)["id"].(string)
 	b.Send(200, "POST", "/v1/admin/permission-records/"+ended+"/withdraw", fields{"reason": "They wrote."})
-	refusedFor("permission.text_display")
+	refusedFor("edition.text", "permission.text_display")
 
 	permit(b, s, fields{"whole_source": false, "edition_ids": []string{e}, "worldwide": false, "countries": []string{"FR"}, "valid_until": inDays(0)})
+	refusedFor("edition.text")
+	hasText(t, a, e)
 	if one := b.Send(200, "POST", at+"/publish", nil); one["state"] != "published" {
 		t.Errorf("%v", one)
 	}
@@ -743,6 +745,7 @@ func TestEveryChangeIsToldAndLogged(t *testing.T) {
 	a, b := staff(t, fx.Decorate(func() catalog.Withdrawals { return spy{&told, &fails} }))
 	s := newSource(b, "example-press")
 	e := newEdition(b, s, "the-meanings")
+	hasText(t, a, e)
 	tr := b.Send(200, "GET", "/v1/admin/editions/"+e, nil)["translator_id"].(string)
 	l := b.Send(201, "POST", "/v1/admin/languages", fields{"tag": "nl", "name_native": "Nederlands", "name_english": "Dutch", "direction": "ltr"})["id"].(string)
 	r := permit(b, s, nil)["id"].(string)
@@ -955,6 +958,8 @@ func TestPurgingASource(t *testing.T) {
 	e, foreign := newEdition(b, s, "the-meanings"), newEdition(b, other, "of-the-other")
 	r := permit(b, s, nil)["id"].(string)
 	kept := permit(b, other, nil)["id"].(string)
+	hasText(t, a, e)
+	hasText(t, a, foreign)
 	b.Send(200, "POST", "/v1/admin/editions/"+e+"/publish", nil)
 	b.Send(200, "POST", "/v1/admin/editions/"+foreign+"/publish", nil)
 	put := func(bucket storage.Bucket, key string) {
@@ -980,7 +985,7 @@ func TestPurgingASource(t *testing.T) {
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
 	show := b.Send(200, "GET", at+"/purge", nil)
 	if show["files"] != 3.0 || show["bytes"] == 0.0 || fmt.Sprint(show["tables"]) !=
-		"[map[effect:deleted rows:0 table:surah_comparisons] map[effect:deleted rows:0 table:segments] map[effect:deleted rows:0 table:import_checks] map[effect:deleted rows:0 table:text_versions]"+
+		"[map[effect:deleted rows:0 table:surah_comparisons] map[effect:deleted rows:0 table:segments] map[effect:deleted rows:0 table:import_checks] map[effect:deleted rows:1 table:text_versions]"+
 			" map[effect:withdrawn rows:1 table:permission_records] map[effect:disabled rows:1 table:editions]]" {
 		t.Errorf("what would go: %v", show)
 	}

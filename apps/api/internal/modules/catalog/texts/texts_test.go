@@ -716,8 +716,25 @@ func TestASurahInOtherLetters(t *testing.T) {
 		}
 	}
 	m := strings.Count(kinds(Find(rows, AboutFile{}, Language{Tag: "fa", English: "Persian"}, "", quran)), "other_script")
-	if n != 83 || m != 83 {
-		t.Errorf("%d and %d of the 83 Ayahs", n, m)
+	// More than half in other letters: those are asked about, not the ones that are right.
+	wrong := 0
+	for i := range rows {
+		if rows[i].Surah < 36 {
+			rows[i].Text = "Balo zumi fe tar konari gosume pidara fenako tarilo belu"
+			wrong++
+		}
+	}
+	found := Find(rows, AboutFile{}, Language{Tag: "fa", English: "Persian"}, "", quran)
+	k := 0
+	for _, f := range found {
+		if f.Kind == FindScript && f.Surah <= 36 {
+			k++
+		} else if f.Kind == FindScript {
+			t.Fatalf("%d:%d is right", f.Surah, f.From)
+		}
+	}
+	if n != 83 || m != 83 || k != wrong+83 {
+		t.Errorf("%d and %d of the 83 Ayahs, %d of %d", n, m, k, wrong+83)
 	}
 }
 

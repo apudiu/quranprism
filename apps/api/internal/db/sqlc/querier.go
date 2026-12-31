@@ -136,8 +136,8 @@ type Querier interface {
 	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
 	GetEarlierRoundAnswer(ctx context.Context, editionID uuid.UUID) ([]string, error)
 	GetEdition(ctx context.Context, id uuid.UUID) (Edition, error)
-	// What an Edition needs before it is published, beside its text. Whether the text is the
-	// latest is asked anew for each Surah that is offered.
+	// What an Edition needs before it is published. Whether its text is the latest is asked anew
+	// for each Surah that is offered, and whether there is still one that is published.
 	GetEditionStanding(ctx context.Context, id uuid.UUID) (GetEditionStandingRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
 	GetGroupByName(ctx context.Context, name string) (Group, error)

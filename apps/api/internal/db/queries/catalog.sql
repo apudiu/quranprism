@@ -167,10 +167,11 @@ WHERE id = @id
 RETURNING *;
 
 -- name: GetEditionStanding :one
--- What an Edition needs before it is published, beside its text. Whether the text is the
--- latest is asked anew for each Surah that is offered.
+-- What an Edition needs before it is published. Whether its text is the latest is asked anew
+-- for each Surah that is offered, and whether there is still one that is published.
 SELECT (s.state = 'approved')::BOOLEAN AS source_approved, (NOT t.is_disabled)::BOOLEAN AS translator_enabled,
-    EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), TRUE))::BOOLEAN AS text_display_covered
+    EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), TRUE))::BOOLEAN AS text_display_covered,
+    EXISTS (SELECT FROM text_versions v WHERE v.edition_id = e.id AND v.state = 'published')::BOOLEAN AS has_text
 FROM editions e
 JOIN sources s ON s.id = e.source_id
 JOIN translators t ON t.id = e.translator_id
