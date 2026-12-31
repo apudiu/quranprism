@@ -107,6 +107,12 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 		set(fast, surah, 1, back)
 	}
 
+	// Each finding is cleared by itself: whoever looked at the cover did not hear that the end is missing.
+	set(fast, 110, 1, `abrupt_end = TRUE, findings = '{cover}'`)
+	a.Exec(`INSERT INTO audio_clearings (file_id, finding, about, reason) SELECT f.file_id, 'cover', '{}', 'r' FROM audio_findings($1, NULL, NULL) f WHERE f.finding = 'cover'`, fast)
+	is(fast, "110:1 cover cleared", "110:1 cut_off")
+	set(fast, 110, 1, `abrupt_end = FALSE, findings = '{}'`)
+
 	// The same bytes: in another Surah, and in another voice. A Bismillah may well be the same in all Surahs.
 	set(fast, 112, 1, `sha256 = repeat('a', 64)`)
 	set(slow, 113, 2, `sha256 = repeat('a', 64)`)
@@ -131,6 +137,34 @@ func TestWhatIsUnusualInTheFiles(t *testing.T) {
 			t.Errorf("its Bismillah lies with another voice at %v: %v", at, got)
 		}
 		set(fast, at[0], at[1], `sha256 = repeat('c', 64)`)
+	}
+
+	// A translation is as long as what is read of it: 112:1 is mostly words that the translator added.
+	text := uuid.New()
+	withoutTriggers(t, a, `INSERT INTO text_versions (id, edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, segment_count, passed_at)
+		VALUES ($1, $2, 'draft', 'k', 1, repeat('a', 64), '2026-01-01', '2', '2026-06-01', 1, 1, NOW())`, text, voices["translation"].edition)
+	withoutTriggers(t, a, `INSERT INTO segments (text_version_id, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256)
+		SELECT $1::UUID, surah_id, number, number, w || x, '', jsonb_build_array(jsonb_build_object('k', 'text', 's', w), jsonb_build_object('k', 'added', 's', x)), '[]', w || x, encode(sha256(convert_to(w || x, 'UTF8') || '\x00'::BYTEA), 'hex'),
+			encode(sha256(convert_to(w || x, 'UTF8')), 'hex'), encode(sha256(convert_to(w, 'UTF8')), 'hex')
+		FROM (SELECT surah_id, number, rpad(surah_id || ' ' || number, CASE WHEN (surah_id, number) = (112, 1) THEN 10 ELSE 40 END, 'w') AS w, CASE WHEN (surah_id, number) = (112, 1) THEN repeat('x', 40) ELSE '' END AS x
+			FROM ayahs WHERE surah_id IN (108, 112)) y`, text)
+	for _, readsAdded := range []bool{true, false} {
+		id := uuid.New()
+		withoutTriggers(t, a, `INSERT INTO reciters (id, slug, name, language_id, source_id, edition_id, kind, commissioned, reads_added, reads_notes, reads_bismillah)
+			SELECT $1::UUID, 'v-' || $1::UUID, 'N', language_id, source_id, edition_id, 'streamed', FALSE, $2, FALSE, FALSE FROM reciters WHERE id = $3`, id, readsAdded, voices["translation"].id)
+		withoutTriggers(t, a, `INSERT INTO audio_files (reciter_id, kind, surah_id, ayah_from, ayah_to, url, sha256, bytes, duration_ms, loudness_lufs, true_peak_db, bit_rate, sample_rate, channels,
+				silence_start_ms, silence_end_ms, silence_inside_ms, full_scale_samples, noise_db, abrupt_end, tag_bytes, stray_bytes, findings, text_version_id, evidence, evidence_note, text_sha256, is_current)
+			SELECT $1::UUID, 'streamed', surah_id, ayah_from, ayah_to, 'https://example.org/x.mp3', encode(sha256(convert_to($1::UUID || ' ' || surah_id || ' ' || ayah_from, 'UTF8')), 'hex'), 1000,
+				100 * (5 + CASE WHEN $2 THEN length(spoken) ELSE length(runs -> 0 ->> 's') END), -18, -3, 128000, 44100, 1, 0, 0, 0, 0, -60, FALSE, 0, 0, '{}', $3, 'listening', 'r',
+				CASE WHEN $2 THEN spoken_sha256 ELSE spoken_without_added_sha256 END, TRUE FROM segments WHERE text_version_id = $3`, id, readsAdded, text)
+		of := `SELECT surah_id || ':' || ayah_from || ' ' || finding FROM audio_findings('` + id.String() + `', '` + text.String() + `', NULL) ORDER BY 1`
+		if got := a.Rows(of); len(got) != 0 {
+			t.Errorf("reads the added words: %t: found %v", readsAdded, got)
+		}
+		set(id, 112, 1, `duration_ms = 3000`) // too long for one of them, and too short for the other
+		if got := a.Rows(of); len(got) != 1 || got[0][0] != "112:1 length" {
+			t.Errorf("reads the added words: %t: found %v", readsAdded, got)
+		}
 	}
 
 	// With a few files nobody knows the pace: only what no human reads is found.

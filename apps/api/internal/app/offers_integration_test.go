@@ -338,6 +338,7 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 	}
 
 	publishedAsItFalls(s, fr)
+	guardsBehindTheProgram(s, fr, v1)
 	// The database keeps all of it, whoever writes.
 	for why, sql := range map[string]string{
 		"published without an audio check": `INSERT INTO reciter_surahs (reciter_id, surah_id, state) VALUES ($1, 1, 'published')`,
@@ -451,6 +452,43 @@ func publishedAsItFalls(s studio, reciter string) {
 	if err := first.Commit(s.t.Context()); err != nil {
 		s.t.Error(err)
 	}
+}
+
+// guardsBehindTheProgram: 112 is whole and was checked, and one thing alone is not as it has to be.
+func guardsBehindTheProgram(s studio, reciter, version string) {
+	s.t.Helper()
+	const publish = `UPDATE reciter_surahs SET state = 'published', reason = '' WHERE reciter_id = $1 AND surah_id = 112`
+	for _, c := range [][3]string{
+		{`UPDATE text_versions SET state = 'draft' WHERE id = $1`, `UPDATE text_versions SET state = 'published' WHERE id = $1`, version},
+		{`UPDATE reciters SET reading_fixed_at = NULL WHERE id = $1`, `UPDATE reciters SET reading_fixed_at = NOW() WHERE id = $1`, reciter},
+	} {
+		withoutTriggers(s.t, s.a, `UPDATE reciter_surahs SET state = 'withdrawn', reason = 'r' WHERE reciter_id = $1 AND surah_id = 112`, reciter)
+		withoutTriggers(s.t, s.a, c[0], c[2])
+		s.fails("published after "+c[0], publish, reciter)
+		withoutTriggers(s.t, s.a, c[1], c[2])
+		s.a.Exec(publish, reciter)
+	}
+
+	// An audio check names the listening that it rests on, and not that to another Surah.
+	const check = `INSERT INTO audio_checks (reciter_id, surah_id, text_version_id, files_sha256, listening_check_id, bismillah)
+		SELECT reciter_id, 112, text_version_id, files_sha256, (SELECT id FROM listening_checks WHERE reciter_id = $1 AND surah_id = %d AND ended_at IS NULL AND withdrawn_at IS NULL LIMIT 1), bismillah
+		FROM reciter_surahs WHERE reciter_id = $1 AND surah_id = 112`
+	withoutTriggers(s.t, s.a, `INSERT INTO listening_checks (reciter_id, surah_id, text_version_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256)
+		SELECT reciter_id, 111, text_version_id, 'X', TRUE, TRUE, files_sha256 FROM reciter_surahs WHERE reciter_id = $1 AND surah_id = 112`, reciter)
+	s.fails("an audio check with the listening to another Surah", fmt.Sprintf(check, 111), reciter)
+	s.a.Exec(fmt.Sprintf(check, 112), reciter)
+
+	// Whoever names no text hears of the newest that passed its check, whenever it came.
+	other := s.reciter("names-no-text", nil)
+	newer, older := uuid.NewString(), uuid.NewString()
+	for id, day := range map[string]string{newer: "2020-06-01", older: "2019-06-01"} {
+		withoutTriggers(s.t, s.a, `INSERT INTO text_versions (id, edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, segment_count, passed_at)
+			VALUES ($1::UUID, $2, 'draft', 'k', 1, md5($1::UUID::TEXT) || md5($1::UUID::TEXT), '2026-01-01', $3::TEXT, $3::TEXT::TIMESTAMPTZ, 1, 1, NOW())`, id, s.edition, day)
+	}
+	if got := s.Send(200, "GET", "/v1/admin/reciters/"+other+"/offers/112", nil)["text_version_id"]; got != newer {
+		s.t.Errorf("the text of %v, want the newest, %s", got, newer)
+	}
+	withoutTriggers(s.t, s.a, `DELETE FROM text_versions WHERE id = ANY ($1::UUID[])`, []string{newer, older})
 }
 
 // S88 by the database alone, for whoever imports files past the uploads: nobody can read
