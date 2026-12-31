@@ -57,17 +57,6 @@ export const words = {
   readyNoRight: "Nothing is missing. Somebody who may publish Editions can publish it now.",
   notReady: "It cannot be published yet. This is missing:",
   cannotTell: "What is missing is told when “Publish” is pressed.",
-  missing: {
-    source: "Its Source is not approved.",
-    permission: "No permission in force allows its text to be shown.",
-    translator: "Its Translator is disabled.",
-    purge:
-      "Its Source is being deleted, or was. That is final: this Edition can never be published.",
-  },
-  goSource: "To the Source",
-  goPermission: "Add a permission",
-  goPermissions: "To the permissions of the Source",
-  goTranslator: "To the Translator",
 
   notOffered: "It is published, but listeners do not get it, for this reason:",
   offeredNowhere: "The permission counts in no country, because each of them is blocked.",

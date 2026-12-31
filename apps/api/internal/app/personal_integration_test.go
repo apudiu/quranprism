@@ -96,32 +96,36 @@ func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 
 // nobody are the columns that look as if they were about people and are not.
 var nobody = map[string]string{
-	"audit_log.actor_kind":             "a person, the command line or the system",
-	"notifications.actor_count":        "a number",
-	"arabic_sources.name":              "of a text",
-	"country_blocks.reciter_id":        "a published voice, until the table with its key is there",
-	"permission_scope.reciter_id":      "a published voice, until the table with its key is there",
-	"permission_records.document_name": "a file that a publisher sent",
-	"languages.name_english":           "of a language",
-	"languages.name_native":            "of a language",
-	"groups.name":                      "of a group of staff, chosen by staff",
-	"permissions.name":                 "of a permission",
-	"sajdah_notes.not_counted_by":      "schools of law",
-	"sources.name":                     "of a publisher",
-	"text_versions.about":              "what a publisher's file says of itself",
-	"text_versions.problems":           "places in a file of a publisher",
-	"import_checks.details":            "places in a text of a publisher, and that text",
-	"import_checks.answer":             "what a text of a publisher means; who said so is import_checks.answered_by",
-	"segments.runs":                    "a text of a publisher",
-	"segments.notes":                   "a text of a publisher",
-	"surahs.name":                      "of a Surah",
-	"surahs.name_arabic":               "of a Surah",
-	"translators.name":                 "of a published work, as its Source prints it",
-	"bookmark_categories.name":         "what somebody chose; the row is theirs and goes with bookmark_categories.user_id",
-	"refresh_sessions.family_id":       "ties the sessions of one sign-in together; goes with refresh_sessions.user_id",
-	"refresh_sessions.user_agent":      "the browser; goes with refresh_sessions.user_id",
-	"notification_preferences.email":   "yes or no; goes with notification_preferences.user_id",
-	"users.email_verified_at":          "a time; goes with users.id",
+	"audit_log.actor_kind":              "a person, the command line or the system",
+	"notifications.actor_count":         "a number",
+	"arabic_sources.name":               "of a text",
+	"reciters.name":                     "a published voice, as its Source names it",
+	"voice_confirmations.confirmed_by":  "who signed for a publisher, as the letter names them: the proof itself, which stays (SRC-6)",
+	"voice_confirmations.document_name": "a file that a publisher sent",
+	"listening_checks.listened_by":      "who listened, by name: the proof itself, which stays (SRC-15). The account is listening_checks.created_by",
+	"audio_uploads.batch_id":            "ties the files of one request together",
+	"audio_uploads.measures":            "numbers that a program measured",
+	"permission_records.document_name":  "a file that a publisher sent",
+	"languages.name_english":            "of a language",
+	"languages.name_native":             "of a language",
+	"groups.name":                       "of a group of staff, chosen by staff",
+	"permissions.name":                  "of a permission",
+	"sajdah_notes.not_counted_by":       "schools of law",
+	"sources.name":                      "of a publisher",
+	"text_versions.about":               "what a publisher's file says of itself",
+	"text_versions.problems":            "places in a file of a publisher",
+	"import_checks.details":             "places in a text of a publisher, and that text",
+	"import_checks.answer":              "what a text of a publisher means; who said so is import_checks.answered_by",
+	"segments.runs":                     "a text of a publisher",
+	"segments.notes":                    "a text of a publisher",
+	"surahs.name":                       "of a Surah",
+	"surahs.name_arabic":                "of a Surah",
+	"translators.name":                  "of a published work, as its Source prints it",
+	"bookmark_categories.name":          "what somebody chose; the row is theirs and goes with bookmark_categories.user_id",
+	"refresh_sessions.family_id":        "ties the sessions of one sign-in together; goes with refresh_sessions.user_id",
+	"refresh_sessions.user_agent":       "the browser; goes with refresh_sessions.user_id",
+	"notification_preferences.email":    "yes or no; goes with notification_preferences.user_id",
+	"users.email_verified_at":           "a time; goes with users.id",
 }
 
 // What leads to a person outside of our tables. Whoever adds a job, or gives a module the store,
@@ -165,6 +169,7 @@ var inJobs = map[string]string{
 	"catalog.TextImportArgs.TextVersionID": "of a text",
 	"catalog.TextImportArgs.Step":          "a word of ours",
 	"catalog.PurgeFilesArgs.SourceID":      "of a publisher",
+	"recitation.MeasureArgs.UploadID":      "of a recording",
 	"notify.emailArgs.NotificationID":      "leads to nothing once the notification is gone",
 	"privacy.exportArgs.ExportID":          "found by the id of the copy",
 	"privacy.removeArgs.ExportID":          "found by the id of the copy",
@@ -175,8 +180,10 @@ var inJobs = map[string]string{
 
 // elsewhere: what is counted in Redis goes through the Guard, whose Forget knows each PersonLimit.
 var elsewhere = map[string]string{
-	"catalog platform/storage": "files of publishers, under ids of Sources and texts",
-	"privacy platform/storage": "copies of data below exports/, which an erasure removes",
+	"catalog platform/storage":    "files of publishers, under ids of Sources and texts",
+	"recitation platform/storage": "recordings and letters, under ids of Reciters and Sources",
+	"staff platform/storage":      "takes and hands out the files of the two above, and names none",
+	"privacy platform/storage":    "copies of data below exports/, which an erasure removes",
 }
 
 // everyOne: both name the same things, and each has its reason.
@@ -271,6 +278,14 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 			SELECT id, 1, 'copy', '', '{}', '{}', 'r', $1, NOW() FROM text_versions WHERE version = 'of ' || $2::TEXT`,
 		`INSERT INTO surah_comparisons (text_version_id, surah_id, ayahs, verdict, compared_with, compared_by, compared_at)
 			SELECT id, 1, '{1,2,7}', 'same', 'the book', $1, NOW() FROM text_versions WHERE version = 'of ' || $2::TEXT`,
+		`WITH r AS (INSERT INTO reciters (slug, name, language_id, source_id, edition_id, kind, commissioned, reads_added, reads_notes, reads_bismillah)
+				SELECT e.slug, 'Voice of ' || $2::TEXT, t.language_id, e.source_id, e.id, 'hosted', FALSE, FALSE, FALSE, FALSE FROM editions e JOIN translators t ON t.id = e.translator_id WHERE e.slug = 'of-' || $2::TEXT RETURNING id),
+			u AS (INSERT INTO audio_uploads (batch_id, reciter_id, surah_id, ayah_from, ayah_to, object_key, bytes, sha256, evidence, evidence_note, text_sha256, created_by)
+				SELECT gen_random_uuid(), id, 1, 1, 1, 'audio/' || id || '/' || repeat('0', 64) || '.mp3', 1, repeat('0', 64), '', '', '', $1 FROM r),
+			v AS (INSERT INTO voice_confirmations (reciter_id, commissioned, confirmed_by, confirmed_on, document_key, document_name, document_type, document_bytes, document_sha256, take_keys,
+				created_by, withdrawn_at, withdrawn_reason, withdrawn_by) SELECT id, FALSE, 'Press', CURRENT_DATE, 'k', 'letter.pdf', 'application/pdf', 1, repeat('0', 64), '{}', $1, NOW(), 'over', $1 FROM r)
+			INSERT INTO listening_checks (reciter_id, surah_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256, created_by, withdrawn_at, withdrawn_reason, withdrawn_by)
+				SELECT id, 1, 'somebody', TRUE, TRUE, '', $1, NOW(), 'over', $1 FROM r`,
 	} {
 		withoutTriggers(t, a, sql, id, name)
 	}

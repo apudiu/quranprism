@@ -50,13 +50,14 @@ func startWithText(t *testing.T, options ...fx.Option) *apptest.App {
 
 // behindTheTriggers is somebody with full rights on the database, or a disk that fails.
 func behindTheTriggers(a *apptest.App, statement string) {
-	for _, s := range []string{
-		`ALTER TABLE ayahs DISABLE TRIGGER USER`, `ALTER TABLE surahs DISABLE TRIGGER USER`, `ALTER TABLE segments DISABLE TRIGGER USER`, `ALTER TABLE surah_comparisons DISABLE TRIGGER USER`,
-		statement,
-		`ALTER TABLE ayahs ENABLE TRIGGER USER`, `ALTER TABLE surahs ENABLE TRIGGER USER`, `ALTER TABLE segments ENABLE TRIGGER USER`, `ALTER TABLE surah_comparisons ENABLE TRIGGER USER`,
-	} {
-		a.Exec(s)
+	all := func(what string) {
+		for _, table := range []string{"ayahs", "surahs", "segments", "surah_comparisons", "audio_uploads", "audio_files", "listening_checks"} {
+			a.Exec(`ALTER TABLE ` + table + ` ` + what + ` TRIGGER USER`)
+		}
 	}
+	all("DISABLE")
+	a.Exec(statement)
+	all("ENABLE")
 }
 
 func get(t *testing.T, a *apptest.App, want int, path string) apptest.Fields {

@@ -38,8 +38,8 @@ const (
 	aDay       = 24 * time.Hour
 )
 
-// place is an App with a store, a clock that is set, and a look at each step of the jobs.
-type place struct {
+// home is an App with a store, a clock that is set, and a look at each step of the jobs.
+type home struct {
 	*apptest.App
 	t     *testing.T
 	rdb   *goredis.Client
@@ -48,14 +48,14 @@ type place struct {
 	step  atomic.Pointer[func(string)] // what happens at each step
 }
 
-func (p *place) later(d time.Duration) { p.ahead.Add(int64(d)) }
+func (p *home) later(d time.Duration) { p.ahead.Add(int64(d)) }
 
-func (p *place) at(fn func(step string)) { p.step.Store(&fn) }
+func (p *home) at(fn func(step string)) { p.step.Store(&fn) }
 
-func startPlace(t *testing.T, options ...fx.Option) *place {
+func startPlace(t *testing.T, options ...fx.Option) *home {
 	t.Helper()
 	storagetest.Env(t)
-	p := &place{t: t}
+	p := &home{t: t}
 	p.at(func(string) {})
 	p.App = startWithText(t, append(options, fx.Populate(&p.rdb, &p.svc),
 		fx.Decorate(func(privacy.Clock) privacy.Clock {
@@ -71,7 +71,7 @@ type kind struct{ name string }
 func (k kind) Kind() string { return k.name }
 
 // do runs one of the jobs of each day, and answers with the state that it ended in.
-func (p *place) do(name string) string {
+func (p *home) do(name string) string {
 	p.t.Helper()
 	c, err := river.NewClient(riverpgxv5.New(p.Pool), &river.Config{})
 	if err != nil {
@@ -94,7 +94,7 @@ func (p *place) do(name string) string {
 	return state
 }
 
-func (p *place) erasuresDone() {
+func (p *home) erasuresDone() {
 	p.t.Helper()
 	defer func() {
 		if p.t.Failed() {
@@ -106,7 +106,7 @@ func (p *place) erasuresDone() {
 
 // copies are the keys of all archives of the store that belong to a request of this database.
 // Other tests of the package leave theirs.
-func (p *place) copies(export string) []string {
+func (p *home) copies(export string) []string {
 	p.t.Helper()
 	var keys []string
 	for o, err := range p.JobFiles.List(p.t.Context(), storage.Private, "exports/"+export) {
@@ -119,13 +119,13 @@ func (p *place) copies(export string) []string {
 }
 
 // copyOf asks for a copy and waits until it is ready.
-func (p *place) copyOf(b *apptest.Browser) fields {
+func (p *home) copyOf(b *apptest.Browser) fields {
 	p.t.Helper()
 	b.Send(202, "POST", dataExport, nil)
 	return p.ready(b)
 }
 
-func (p *place) ready(b *apptest.Browser) (out fields) {
+func (p *home) ready(b *apptest.Browser) (out fields) {
 	p.t.Helper()
 	eventually(p.t, "the copy is ready", func() bool {
 		out = b.Send(200, "GET", dataExport, nil)
@@ -287,7 +287,7 @@ func TestAskingForACopyManyTimesAtOnce(t *testing.T) {
 }
 
 // signUpAndStop is SignUp without a worker for the mails.
-func (p *place) signUpAndStop(address string) *apptest.Browser {
+func (p *home) signUpAndStop(address string) *apptest.Browser {
 	p.t.Helper()
 	p.StartWorker()
 	b := p.SignUp(address, password)
@@ -534,7 +534,7 @@ func TestGuessingThePasswordAtTheDeletion(t *testing.T) {
 }
 
 // everywhere says where a text stands: all tables, the jobs, Redis and both buckets.
-func (p *place) everywhere(text string) []string {
+func (p *home) everywhere(text string) []string {
 	p.t.Helper()
 	ctx := p.t.Context()
 	var found []string

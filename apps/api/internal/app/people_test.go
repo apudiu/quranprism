@@ -16,6 +16,7 @@ var aboutPeople = map[string]string{
 	"ListMembersOfGroup": "staff see the account until it is gone", "ListUsers": "staff", "ListAuditLog": "staff",
 	"ListSources": "staff", "ListPermissionRecords": "staff", "ListCountryBlocks": "staff",
 	"ListTextVersions": "staff", "ListImportChecks": "staff", "ListSurahComparisons": "staff",
+	"ListAudioUploads": "staff", "ListVoiceConfirmations": "staff", "ListListeningChecks": "staff",
 	"ListLoginAttemptsOfUser": "one's own", "DeleteLoginAttemptsOfUser": "erasing", "DeleteLoginAttemptsOfNobody": "erasing",
 	"CreateUser": "signing up", "GetNotificationForEmail": "the recipient's own; asks present_people whether they are there",
 	"SetNotificationPreference": "one's own", "GetUnsubscribe": "one's own, by the link of a mail",

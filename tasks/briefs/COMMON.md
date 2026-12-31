@@ -20,6 +20,7 @@ Read `AGENTS.md`, then your brief, then only what they name. `docs/BIG-WORK.md` 
 - The user of this machine is not there: no command that waits for an answer, nothing outside your worktree and the work area
   beside it, no sending of anything to anybody, no registration with a service.
 - When the same thing fails three times, stop and report what you saw.
+- **Stop programs by their process id**, never by name (`pkill -f`, `killall`): others run scripts and servers of the same name on this computer.
 - **Clean up at once** (W11): remove your stack with its volumes and images (`docker compose down -v --rmi local`), test images and scratch files as soon as you no
   longer need them, and at the latest before the report. Only what you made, each by its name and never by a pattern: the scratch folders are shared, so keep yours in a folder of its own. Set `TMPDIR` to a folder in it before you start browsers, and delete nothing in `/tmp` that does not carry your name: other programs of this computer work there. Your worktree, your branch and the shared Go cache are the coordinator's to remove.
 - **Report**: at most 40 lines. Head commit, what is done, what differs from the brief, questions settled, what was not checked, what the

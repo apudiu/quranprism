@@ -21,8 +21,13 @@ const (
 // who may call, which then run first, so that a stranger takes no place:
 // g.Uploads(g.Permission("…", op)).
 func (g *Guard) Uploads(op huma.Operation) huma.Operation {
-	op.BodyReadTimeout = uploadTime
-	op.Middlewares = append(op.Middlewares, inHuma(places(g.uploads, uploadTime, g.log)))
+	return g.UploadsWithin(uploadTime, op)
+}
+
+// UploadsWithin is Uploads for what is larger than a document and takes longer.
+func (g *Guard) UploadsWithin(limit time.Duration, op huma.Operation) huma.Operation {
+	op.BodyReadTimeout = limit
+	op.Middlewares = append(op.Middlewares, inHuma(places(g.uploads, limit, g.log)))
 	return op
 }
 

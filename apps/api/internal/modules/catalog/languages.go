@@ -9,6 +9,7 @@ import (
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
 )
@@ -51,9 +52,9 @@ type LanguageFilter struct {
 // Languages lists them by their English names.
 func (s *Service) Languages(ctx context.Context, page pagination.Query, f LanguageFilter) ([]LanguageView, int64, error) {
 	rows, err := s.q.ListLanguages(ctx, sqlcdb.ListLanguagesParams{
-		IsDisabled: yesOrNo(f.Disabled), Search: textOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
+		IsDisabled: staff.YesOrNo(f.Disabled), Search: staff.TextOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
-	items, total := viewed(rows, func(r sqlcdb.ListLanguagesRow) LanguageView { return languageView(r.Language) },
+	items, total := staff.Viewed(rows, func(r sqlcdb.ListLanguagesRow) LanguageView { return languageView(r.Language) },
 		func(r sqlcdb.ListLanguagesRow) int64 { return r.Total })
 	return items, total, err
 }
@@ -71,14 +72,14 @@ func (s *Service) CreateLanguage(ctx context.Context, who audit.Actor, req Creat
 		return LanguageView{}, byConstraint["languages_tag"]
 	}
 	p := sqlcdb.CreateLanguageParams{Tag: req.Tag, Direction: req.Direction}
-	put(&p.NameNative, &req.NameNative)
-	put(&p.NameEnglish, &req.NameEnglish)
+	staff.Put(&p.NameNative, &req.NameNative)
+	staff.Put(&p.NameEnglish, &req.NameEnglish)
 	var row sqlcdb.Language
-	err := s.write(ctx, who, func(tx db.Tx) (c *change, err error) {
+	err := s.write(ctx, who, func(tx db.Tx) (c *staff.Change, err error) {
 		if row, err = tx.CreateLanguage(ctx, p); err != nil {
 			return nil, err
 		}
-		return changed("language.create", "language", row.ID, nil, row)
+		return staff.Changed("language.create", "language", row.ID, nil, row)
 	})
 	return languageView(row), err
 }
@@ -86,9 +87,9 @@ func (s *Service) CreateLanguage(ctx context.Context, who audit.Actor, req Creat
 // UpdateLanguage changes names or direction.
 func (s *Service) UpdateLanguage(ctx context.Context, who audit.Actor, id uuid.UUID, req UpdateLanguageRequest) (LanguageView, error) {
 	return s.changeLanguage(ctx, who, id, "language.update", func(l *sqlcdb.Language) {
-		put(&l.NameNative, req.NameNative)
-		put(&l.NameEnglish, req.NameEnglish)
-		put(&l.Direction, req.Direction)
+		staff.Put(&l.NameNative, req.NameNative)
+		staff.Put(&l.NameEnglish, req.NameEnglish)
+		staff.Put(&l.Direction, req.Direction)
 	})
 }
 
@@ -106,14 +107,14 @@ func disableOrEnable(what string, disabled bool) string {
 
 func (s *Service) changeLanguage(ctx context.Context, who audit.Actor, id uuid.UUID, action string, edit func(*sqlcdb.Language)) (LanguageView, error) {
 	var row sqlcdb.Language
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		before, err := tx.LockLanguage(ctx, id)
-		if before, err = held(before, err, errLanguageNotFound); err != nil {
+		if before, err = staff.Held(before, err, errLanguageNotFound); err != nil {
 			return nil, err
 		}
 		row = before
 		edit(&row)
-		c, err := changed(action, "language", id, before, row)
+		c, err := staff.Changed(action, "language", id, before, row)
 		if err != nil || c == nil {
 			return nil, err
 		}

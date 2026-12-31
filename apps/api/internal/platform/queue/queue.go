@@ -126,6 +126,13 @@ func OnceEach(ctx context.Context, c *Client, tx pgx.Tx, jobs []river.JobArgs) e
 	return nil
 }
 
+// Hourly is a job for every hour, and for when a leader starts. It is queued once an hour.
+func Hourly(args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
+		return args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: time.Hour}}
+	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
+}
+
 // Daily is a job for every day at this hour (UTC). It is also queued when a leader starts,
 // because a leader that was not there at that hour cannot know that it missed one. The
 // second one of a day is not taken.

@@ -27,6 +27,8 @@ const SUBJECTS = {
   language: "language",
   translator: "translator",
   edition: "edition",
+  text_version: "text_version",
+  finding: "text_finding",
 } as const;
 type SubjectId = keyof typeof SUBJECTS;
 const SUBJECT_IDS = Object.keys(SUBJECTS) as SubjectId[];
@@ -81,7 +83,9 @@ export default function AuditPage() {
     () => log.data ?? [],
     () => {
       const type = about();
-      return type === undefined || type === "user" || type === "group" ? undefined : SUBJECTS[type];
+      return type === undefined || type === "user" || type === "group" || type === "finding"
+        ? undefined
+        : SUBJECTS[type];
     },
   );
 
@@ -94,6 +98,7 @@ export default function AuditPage() {
       (entry) => entry[isActor ? "actor_user_id" : "subject_id"] === value,
     );
     // The API answers "" for a name that it does not know.
+    if (id === "finding" && found) return subjectOf(found, nameOf);
     return (
       (isActor ? found?.actor_name : found?.subject_name || nameOf(value)?.name) ||
       w(id === "group" ? "oneGroup" : isActor || id === "user" ? "oneUser" : "oneThing")

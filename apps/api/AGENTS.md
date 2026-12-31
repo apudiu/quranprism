@@ -18,7 +18,7 @@ chi middleware → the operation's Guard → Huma checks the input → handler �
 - **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for all that writes), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` (per address) goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/public.go`).
 - The Guard does not know whose a row is: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` with its operation. Never check the name of a group.
-- **Every change by staff writes the audit log** in its transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
+- **Every change by staff writes the audit log** in its transaction (`ADM-12`): `modules/staff` does that, or `audit.RecordTx`.
 
 ## Huma
 
@@ -44,7 +44,7 @@ Every error body is a problem with a stable `code`. Return `httperr.New`, `Inval
 
 ## Personal data
 
-Read `memory/personal-data.md` before you keep anything about people or show them. Store as little as `PRV-15` allows, never an IP address beside a user (`PRV-16`), tokens only as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. Whoever keeps something is a `personal.Keeper`. Others see people through `present_people`, never `users`. A foreign key to `users` is `CASCADE`, or `SET NULL` where the row stays. A constraint that fails logs the values: ask first, or `ON CONFLICT DO NOTHING`.
+Read `memory/personal-data.md` before you keep or show anything about people. Store as little as `PRV-15` allows, never an IP address beside a user (`PRV-16`), tokens only as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text with it. Whoever keeps something is a `personal.Keeper`. Others see people through `present_people`, never `users`. A foreign key to `users` is `CASCADE`, or `SET NULL` where the row stays. A constraint that fails logs the values: ask first, or `ON CONFLICT DO NOTHING`.
 
 ## Jobs and messages
 

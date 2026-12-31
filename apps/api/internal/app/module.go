@@ -11,6 +11,7 @@ import (
 	contentmod "github.com/apudiu/quranprism/api/internal/modules/content"
 	notifymod "github.com/apudiu/quranprism/api/internal/modules/notify"
 	privacymod "github.com/apudiu/quranprism/api/internal/modules/privacy"
+	recitationmod "github.com/apudiu/quranprism/api/internal/modules/recitation"
 	usermod "github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/cache"
@@ -51,6 +52,7 @@ var Domains = fx.Options(
 	usermod.Module,
 	authmod.Module,
 	contentmod.Module,
+	recitationmod.Module,
 	bookmarkmod.Module,
 	notifymod.Module,
 	privacymod.Module,
