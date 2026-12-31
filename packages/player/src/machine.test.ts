@@ -231,6 +231,17 @@ describe("repeating and sleeping", () => {
     expect(room.view.passage).toEqual({ from: 3, to: 3 });
     room.send({ type: "next" });
     expect(room.view.repeat.mode).toBe("off");
+    const two = new Room().start(setupOf(["ar"], [[112, 1, 113, 5]]));
+    two.send({ type: "repeat", repeat: range });
+    two.send({ type: "go", item: 0, surah: 113, ayah: 2 });
+    expect(two.view.repeat.mode).toBe("off");
+  });
+
+  it("counts anew after a jump", () => {
+    const { room } = heard({ type: "repeat", repeat: { mode: "passage", times: 2 } }, 5_000);
+    expect(room.view).toMatchObject({ passage: { from: 2 }, repeat: { left: 1 } });
+    room.send({ type: "next" });
+    expect(room.view.repeat).toMatchObject({ left: 2 });
   });
 
   it("does not repeat the Bismillah with the first Ayah (PB-21)", () => {
@@ -409,6 +420,50 @@ describe("a setup that changes while it plays", () => {
     const room = during(three, without("fr"));
     room.send({ type: "setup", setup: three });
     expect(room.asked).toHaveLength(3);
+  });
+
+  it("reads everything again after a jump back, also what was off meanwhile", () => {
+    const room = new Room().start(setupOf(["ar", "en"], [[112, 1, 112, 4]]));
+    room.send({ type: "go", item: 0, surah: 112, ayah: 3 });
+    room.output.advance(1_003 + 500 + 1_000);
+    const only = setupOf(["ar"], [[112, 1, 112, 4]]);
+    room.send({ type: "setup", setup: only });
+    room.send({ type: "go", item: 0, surah: 112, ayah: 2 });
+    room.output.heard.length = 0;
+    room.output.advance(300);
+    room.send({ type: "setup", setup: setupOf(["ar", "en"], [[112, 1, 112, 4]]) });
+    expect(names(room).slice(0, 3)).toEqual(["ar-1 2-2", "en-1 2-2", "ar-1 3-3"]);
+  });
+
+  it("goes on in the pause, and waits if somebody jumps before the answer is here", () => {
+    const room = during(without("fr"), without("fr"));
+    room.slow = true;
+    room.send({ type: "setup", setup: withReciter("ar", "ar-2") });
+    room.send({ type: "next" });
+    expect(room.view.status).toBe("loading");
+    room.slow = false;
+    room.answer();
+    expect(names(room).slice(-3)).toEqual(["ar-2 3-3", "en-1 3-3", "fr-1 3-3"]);
+  });
+
+  it("does not go back to a Reciter who was replaced while the answer is on its way", () => {
+    const room = during(three, three);
+    room.slow = true;
+    room.send({ type: "setup", setup: withReciter("en", "en-2") });
+    room.send({ type: "seek_file", ms: 100 });
+    expect(room.output.sounding).toBeNull();
+  });
+
+  it("hears nothing in the late answer of a language that is off again", () => {
+    const room = during(without("fr"), without("fr"));
+    room.slow = true;
+    room.send({ type: "setup", setup: three });
+    room.send({ type: "setup", setup: without("fr") });
+    const { commands } = room.output;
+    const before = commands.length;
+    room.answer();
+    expect(commands).toHaveLength(before);
+    expect(names(room)).toEqual(["ar-1 2-2", "en-1 2-2", "ar-1 3-3", "en-1 3-3"]);
   });
 
   it("begins the item anew if the place is not in the setup any more", () => {

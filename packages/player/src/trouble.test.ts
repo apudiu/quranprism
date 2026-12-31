@@ -76,6 +76,38 @@ describe("a file that does not load (PB-31)", () => {
     );
   });
 
+  it("begins at the start of another recording of the same words", () => {
+    const room = new Room().start(setup);
+    while (!room.output.sounding?.startsWith("en-1/112/3")) room.output.advance(50);
+    room.output.advance(400);
+    room.output.broken.add(BROKEN);
+    room.api = again({ release: "b", duration_ms: () => 2_000 });
+    room.output.advance(10_000);
+    expect(room.output.heard).toContainEqual(
+      expect.objectContaining({ url: "en-1/112/3-3?1b", from_ms: 0, to_ms: 2_000 }),
+    );
+  });
+
+  it("gets all its tries again when it came further, as on a poor line", () => {
+    const room = new Room((c) =>
+      fakeAnswer({
+        surah: c.surah,
+        language: c.language,
+        slug: c.reciter,
+        duration_ms: () => 20_000,
+      }),
+    ).start(setupOf(["ar"], [[112, 4, 112, 4]]));
+    for (let turn = 0; turn < 8; turn++) {
+      room.output.advance(1_500);
+      room.output.offline = true;
+      room.output.advance(100);
+      room.output.offline = false;
+      room.output.advance(1_000);
+    }
+    expect(room.view.status).toBe("playing");
+    expect(room.asked).toHaveLength(1);
+  });
+
   it("does not ask for ever if each new address is broken too", () => {
     let release = 0;
     const room = roomWith((command) => {
