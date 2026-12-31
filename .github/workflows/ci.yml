@@ -87,6 +87,10 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -f infra/docker/api.Dockerfile apps/api
-      - run: docker build -f infra/docker/api.Dockerfile --target worker apps/api
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - run: make test-media # builds the image of the worker
       - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=web .
       - run: docker build -f infra/docker/web.Dockerfile --build-arg APP=admin --build-arg VITE_WEB_URL=https://quranprism.example .

@@ -123,7 +123,7 @@ client: openapi ## write the TypeScript client from it
 
 ## --- check ---
 
-.PHONY: check lint lint-api lint-web format typecheck test test-api test-web test-integration build tidy drift
+.PHONY: check lint lint-api lint-web format typecheck test test-api test-web test-integration test-media build tidy drift
 
 check: lint typecheck test build drift ## everything that needs no containers
 
@@ -158,6 +158,14 @@ test-web:
 
 test-integration: ## tests against a real Postgres, Redis, S3 and ffmpeg (needs Docker and ffmpeg)
 	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
+
+# With the very ffmpeg that goes live, and as its user. The tests run inside of the image.
+test-media: ## the tests of the audio in the image of the worker (needs Docker)
+	docker build -q -t qp-test-media -f infra/docker/api.Dockerfile --target worker apps/api
+	CGO_ENABLED=0 $(GO) test -c -tags=integration -o tmp/media.test ./internal/platform/media
+	docker run --rm --tmpfs /tmp:exec,mode=1777 -v "$(CURDIR)/apps/api:/src:ro" -w /src/internal/platform/media \
+	  --entrypoint /src/tmp/media.test qp-test-media
+	docker rmi -f qp-test-media >/dev/null
 
 build: ## production builds of everything, to see that they work (what is deployed are the images)
 	$(GO) build -o bin/qp ./cmd/qp
