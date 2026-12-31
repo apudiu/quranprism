@@ -93,3 +93,5 @@ rule), high (data or addresses).
 | S82 | After a phone call or another app took the sound | Playback waits for the listener and does not go on by itself | Nobody should be surprised by a voice | low |
 | S83 | Previous, next and the place on the lock screen | The place is that of the file being heard, and jumping there stays inside it | Title and voice on the lock screen belong to that file | low |
 | S84 | A link from a mail that is used, too old or unknown | One sentence for all three, with a way to get a new one | The API answers alike for all three, and the reader does the same in each case | low |
+| S85 | Long recordings | A file above 1 MB (about a minute) is played from its address and not from memory, in every browser | WebKit began long files from memory at a wrong place. A wrong beginning is worse than a short gap | low |
+| S86 | The site is open in two tabs | The tab that starts to play goes on, the others pause and wait for the listener | Two voices over each other help nobody; the PRD says nothing about it | low |
