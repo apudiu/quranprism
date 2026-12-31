@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useMe } from "~/lib/account";
+import { keepToken, readToken } from "~/lib/mail-token";
 import { useSession } from "~/lib/session";
 import { fakeBrowser, openTab, signedInAs, until, type FakeAPI, type Tab } from "~/lib/testing";
 
@@ -413,6 +414,9 @@ it("a page that comes back from the browser's memory is loaded again", async () 
   expect(hidden()).toBe(false);
   transition("pagehide");
   expect(hidden()).toBe(true);
+  keepToken("/verify-email", "x");
   transition("pageshow");
   expect(replacePage).toHaveBeenCalledWith("/en/search?q=2");
+  // Nor is a link of whoever was here before.
+  expect(readToken("/verify-email")).toBeUndefined();
 });

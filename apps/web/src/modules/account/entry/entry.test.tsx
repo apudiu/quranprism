@@ -1,7 +1,7 @@
 // Signing up, signing in and a forgotten password, as somebody does it.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { keepToken } from "~/lib/mail-token";
+import { keepToken, readToken } from "~/lib/mail-token";
 import { fakeBrowser, signedInAs, until, type FakeAPI } from "~/lib/testing";
 import {
   at,
@@ -193,6 +193,14 @@ it("signs in and goes back to where somebody was", async () => {
   await openApp("/en/sign-in?to=%2Fen%2Fsearch%3Fq%3D2");
   await signIn();
   await at("/en/search?q=2");
+});
+
+it("ends a link that somebody opened in this tab before (ACC-2)", async () => {
+  await openApp("/en/sign-in");
+  keepToken("/verify-email", "of-somebody-else");
+  await signIn();
+  await at("/en");
+  expect(readToken("/verify-email")).toBeUndefined();
 });
 
 it.each(["https://evil.example", "//evil.example/en/search", "/\\evil.example"])(
