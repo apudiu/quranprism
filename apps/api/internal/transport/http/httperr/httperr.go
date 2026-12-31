@@ -32,6 +32,10 @@ type E struct {
 	Message string // for people, safe to show
 	Field   string // the input it is about, as "body.password"; may be empty
 
+	// Details name everything that was wrong when it is more than one thing. Location is
+	// then what a program compares.
+	Details []FieldProblem
+
 	RetryAfter time.Duration // sent as the Retry-After header; 0 for none
 }
 
@@ -121,6 +125,7 @@ func From(err error) *Problem {
 		if e.Field != "" {
 			out.Errors = []FieldProblem{{Location: e.Field, Message: e.Message}}
 		}
+		out.Errors = append(out.Errors, e.Details...)
 		out.retryAfter = e.RetryAfter
 		return out
 	}

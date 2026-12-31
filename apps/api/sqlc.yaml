@@ -22,3 +22,6 @@ sql:
             go_type:
               import: "github.com/google/uuid"
               type: "UUID"
+          # An expression of a view, which sqlc takes for never null.
+          - column: "permission_record_list.days_left"
+            go_type: {type: "int32", pointer: true}

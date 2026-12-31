@@ -13,14 +13,15 @@ import (
 )
 
 type Config struct {
-	App    AppConfig
-	HTTP   HTTPConfig
-	DB     DBConfig
-	Redis  RedisConfig
-	NATS   NATSConfig
-	JWT    JWTConfig
-	Mailer MailerConfig
-	S3     S3Config
+	App     AppConfig
+	HTTP    HTTPConfig
+	DB      DBConfig
+	Redis   RedisConfig
+	NATS    NATSConfig
+	JWT     JWTConfig
+	Mailer  MailerConfig
+	S3      S3Config
+	Catalog CatalogConfig
 }
 
 // AppConfig — environment selector and the user-facing base URL used when
@@ -114,6 +115,26 @@ type S3Config struct {
 	SetupSecretKey string `env:"S3_SETUP_SECRET_KEY"`
 }
 
+// What an installation shows: only what is published, or also what waits for a permission
+// and is seen by rights holders with an access link (SRC-16).
+const (
+	CatalogPublic = "public"
+	CatalogDemo   = "demo"
+)
+
+// CatalogConfig has to say what the database says, which keeps the mode it was made with.
+type CatalogConfig struct {
+	Mode string `env:"CATALOG_MODE" envDefault:"public"`
+}
+
+// Check refuses a mode that there is not.
+func (c CatalogConfig) Check() error {
+	if c.Mode != CatalogPublic && c.Mode != CatalogDemo {
+		return fmt.Errorf("config: CATALOG_MODE is %q, and has to be %q or %q", c.Mode, CatalogPublic, CatalogDemo)
+	}
+	return nil
+}
+
 // Load reads and validates the Config from the environment. Returned errors
 // describe the first missing/invalid field; fail fast at startup.
 func Load() (*Config, error) {
@@ -123,6 +144,9 @@ func Load() (*Config, error) {
 	}
 	if len(cfg.JWT.Secrets) == 0 || cfg.JWT.Secrets[0] == "" {
 		return nil, fmt.Errorf("config: JWT_SECRETS must contain at least one non-empty secret")
+	}
+	if err := cfg.Catalog.Check(); err != nil {
+		return nil, err
 	}
 	return &cfg, nil
 }
