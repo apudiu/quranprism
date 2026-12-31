@@ -13,7 +13,8 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 ## Small
 
 3. `README.txt` says that all times are in UTC; `data.json` has them in the zone of the machine (`+06:00` here). Right only while the worker runs in UTC.
-4. A question, no fault: somebody who is disabled while leaving cannot sign in, so they cannot stop the deletion, and are erased.
+4. The copy does not say that the account is disabled, although whoever is disabled gets it from staff.
+5. A question, no fault: somebody who is disabled while leaving cannot sign in, so they cannot stop the deletion, and are erased.
 
 ## Seen to be right
 
@@ -27,7 +28,8 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 - The commands (8): a wrong id, no reason, an empty reason, no terminal, a wrong address: nothing done, code 1. The file is 0600 also with umask 000, and never written over another. The address stands neither in the shell's history nor in the log, only on the screen; after an erasing the log keeps the reason of `user.erase` and not whom.
 - Mails (9): 45 mails, all kinds in five languages, text and HTML: tokens only as `#token=`, no link to the file. Sending a change again: five an hour, the old link ends, 404 without one, 401 for a guest.
 - Cleaning (7): each term on its edge (a minute before, five seconds after): right for all nine. 397,000 of a million attempts in 14 s, 1000 at a time, each step some 35 ms (load 25).
+- The worker killed with SIGKILL (6), 120 times at random moments while 40 copies were made and 120 people erased, then three erasing jobs at once: all copies there, nobody half erased, no row, job or file left. That each got exactly one last mail is not proven: Mailpit keeps only 500 mails, and the big day ran beside it.
 
 ## Not checked yet, in this order
 
-SIGKILL at each step (running now); 10,000 people (running now: 13 a second, so about 13 minutes of the 30 that the job may take; load 28); the test over the schema; faults put in.
+Faults put in (60, running now), the test over the schema (running now), 10,000 people to the end, the last mail after a SIGKILL.
