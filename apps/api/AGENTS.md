@@ -1,6 +1,6 @@
 # apps/api: rules for the Go module
 
-Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra). Why it is built so: ADR 0001 (fx), 0003 (Huma, errors, client).
+Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra). Why: ADR 0001 (fx), 0003 (Huma, errors, client).
 
 ## Layout
 
@@ -18,7 +18,7 @@ chi middleware (request id, client, log, recover, CORS) → the operation's Guar
 - **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for all that writes), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/public.go`).
 - The Guard does not know whose a row is: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` together with the operation that asks for it. Never check the name of a group.
-- **Every change by staff writes the audit log** in the same transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
+- **Every change by staff writes the audit log** in its transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
 
 ## Huma
 
@@ -31,7 +31,7 @@ chi middleware (request id, client, log, recover, CORS) → the operation's Guar
 
 ## Errors
 
-Every error body is a problem with a stable `code`; `detail` may be reworded. Return `httperr.New`, `Invalid` or `InvalidAs` (422 for one field) as sentinels of the module; `E.Details` names several places at once. Anything else becomes a 500 whose cause is only in the log. A 429 comes from `TooManyRequests`. Behind the Guard a 401 only says that the session is over.
+Every error body is a problem with a stable `code`; `detail` may change. Return `httperr.New`, `Invalid` or `InvalidAs` (422 for one field) as sentinels of the module; `E.Details` names several places at once. Anything else becomes a 500 whose cause is only in the log. A 429 comes from `TooManyRequests`. Behind the Guard a 401 only says that the session is over.
 
 ## SQL
 
@@ -52,7 +52,7 @@ Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-
 
 ## Files and audio
 
-Read `memory/files-and-audio.md` before a job or an operation that has to do with a file.
+Read `memory/files-and-audio.md` before any work with a file.
 
 - `storage.Receive` takes a stream to the disk, `Put` stores it whole or not at all. **A key is written once**: other content is `ErrExists`. Close what `Receive` and `Fetch` return.
 - `ErrUnreachable` means later: a job runs again, an operation answers 503.
