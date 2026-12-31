@@ -245,7 +245,7 @@ describe("the volume (PB-28)", () => {
     load();
     output.do({ type: "play" });
     vi.advanceTimersByTime(60_000);
-    expect(element.set - set).toBeLessThan(15);
+    expect(element.set - set).toBeLessThan(60);
   });
 
   it("is not set at all on an iPhone", async () => {

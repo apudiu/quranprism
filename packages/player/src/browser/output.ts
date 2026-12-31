@@ -20,8 +20,11 @@ const AWAKE_MS = 10_000;
 /** So close to its end a file is looked at more often, to know when it was over. */
 const NEAR_THE_END_MS = 1_500;
 const LOOK_CLOSELY_EVERY_MS = 50;
-/** Something that takes the volume back more often than this in one file means it. */
-const PUT_BACK_TIMES = 10;
+/**
+ * Something that takes the volume back more often than this in one file means it. One change of
+ * WebKit alone comes as up to nine events.
+ */
+const PUT_BACK_TIMES = 50;
 
 interface Held {
   /** Null for the silence that only keeps the page awake. */
