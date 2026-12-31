@@ -121,6 +121,7 @@ export default {
       rules: {
         "qp/no-bare-form": "error",
         "qp/no-bare-note": "error",
+        "qp/no-tests-in-glob": "error",
         "qp/form-record": "error",
         "qp/spacing-steps": "error",
         "qp/logical-sides": "error",

@@ -13,7 +13,9 @@ export type { SameTexts, TextKey } from "~/lib/i18n/types";
  * An area is a folder with a messages.en.ts, and one such file for each other language. A page
  * loads those of its areas, in one language alone.
  */
-const files = import.meta.glob<object>("/src/**/messages.*.ts", { import: "texts" });
+const files = import.meta.glob<object>(["/src/**/messages.*.ts", "!/src/**/*.test.*"], {
+  import: "texts",
+});
 
 type Lookup = ReturnType<typeof createTranslator<Record<string, string>>>;
 /** By the name of the file. On the server for as long as it runs. */
