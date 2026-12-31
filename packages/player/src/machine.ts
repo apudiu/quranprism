@@ -858,7 +858,6 @@ function fallAsleep(d: Draft, leavesSurah: boolean): boolean {
 function finish(d: Draft): void {
   stop(d);
   d.doing = { kind: "finished" };
-  d.at = d.queue.length;
   if (d.playing) d.io.out.push({ type: "pause" });
   d.playing = false;
   d.sleep = null;

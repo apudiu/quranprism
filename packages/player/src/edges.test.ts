@@ -235,6 +235,31 @@ it("hears all of a repeated passage again, also if something is changed then", (
   expect(listen(room)).toEqual(["ar 2-2", "en 2-2", "ar 2-2", "en 2-2"]);
 });
 
+it("hears again what somebody goes back to, also if something is changed then", () => {
+  const setup = setupOf(["ar", "en"], [[112, 2, 112, 3]]);
+  const room = new Room().start(setup);
+  while (room.files.length < 2) room.output.advance(100);
+  room.send({ type: "seek_surah", ms: 0 });
+  room.output.advance(300);
+  room.send({ type: "setup", setup: { ...setup, pause_passage_ms: 0 } });
+  expect(listen(room).slice(-4)).toEqual(["ar 2-2", "en 2-2", "ar 3-3", "en 3-3"]);
+});
+
+it("finds an Ayah in the item that has it when no joined Ayahs bring it in any more", () => {
+  const items: Parameters<typeof setupOf>[1] = [
+    [108, 3, 108, 3],
+    [108, 1, 108, 2],
+  ];
+  const room = new Room();
+  const position = {
+    ...{ item_index: 0, surah: 108, ayah: 2, language: "ar", reciter: "ar-1", offset_ms: 300 },
+    updated_at: new Date(0).toISOString(),
+  };
+  room.send({ type: "open", setup: setupOf(["ar"], items), position });
+  room.send({ type: "play" });
+  expect(listen(room)).toEqual(["ar 2-2[300-1002]"]);
+});
+
 it("stays in its item when somebody seeks while an answer is missing", () => {
   const items: Parameters<typeof setupOf>[1] = [
     [108, 3, 108, 3],

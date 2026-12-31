@@ -128,7 +128,11 @@ export class Room {
         true,
       );
     expect(doing.kind === "stuck").toBe(state.trouble?.stuck === true);
-    if (doing.kind === "finished") expect(state.playing).toBe(false);
+    if (doing.kind === "finished") {
+      expect(state.playing).toBe(false);
+      // Nothing is left to seek in.
+      expect(state.queue[state.at]).toBeUndefined();
+    }
     const { repeat } = state;
     if ("times" in repeat && repeat.times !== null) {
       expect(repeat.left).toBeGreaterThanOrEqual(1);
