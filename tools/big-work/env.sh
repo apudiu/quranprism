@@ -8,7 +8,7 @@ WORK=${QP_WORK:-$(dirname "$REPO")/.qp-work}
 TRUNK=${QP_TRUNK:-}
 LOG=${QP_LOG:-}
 case $TRUNK in dev|main) echo "$TRUNK is not the branch of a big work" >&2; exit 1;; esac
-export GOCACHE=${QP_GOCACHE:-/var/tmp/qp-gocache}
+export GOCACHE=${QP_GOCACHE:-$WORK/qp-gocache}  # beside the worktrees: the system disk is small
 export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$WORK/ms-playwright}  # WebKit for the phone journeys
 export GOLANGCI_LINT_CACHE=$GOCACHE/golangci RYUK_RECONNECTION_TIMEOUT=5m PATH=$PATH:$HOME/go/bin
 # While somebody else needs this machine: `date -d '08:15' +%s > $WORK/.shared`. Until then what these scripts start has a low
