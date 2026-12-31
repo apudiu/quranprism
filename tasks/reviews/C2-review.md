@@ -9,7 +9,7 @@ Slice `f2673f7..5c5c974`, reviewed by somebody who did not build it. Faults were
 1. **A damaged MP3 passes, with numbers that cannot be.** `media.go:144` refuses only when more than about a quarter of a second is missing, and nobody reads what the decoder says.
    Of 36 files with 1 to 5 broken frames (of 193) all passed, and ffmpeg had reported errors for 34 of them. Eight got a loudness of +13 LUFS and true peaks of +23 to +83 dB.
    The player would turn such a file down by 33 dB. Chrome did not play the one that was tried to its end. Of 60 files with 1 to 200 wrong bytes four got true peaks of +9 to +38 dB.
-   Refuse as `damaged` when the decoder reports an error (whole files, files cut out of a longer one and files with a cut last frame gave none), and a true peak that no recording has.
+   Refuse as `damaged` when the decoder reports an error (of 90 files that rightly pass, whole or cut, ffmpeg reported something for one: the one with a Lyrics3 tag behind the sound), and a true peak that no recording has.
 2. **Files made by LAME itself are refused as `not_mp3` by ffmpeg 6.1 and 8.0.** `media.go:218` compares with `mp3,audio`, and these versions write `mp3,audio,` when LAME's header holds a gain. Nine of nine such files. With 9.1, the version of the worker's image, they pass (but for the one with a cover).
    So `make worker` on a machine and the CI refuse the most common files there are. The tests see nothing, because their files are written by ffmpeg, whose header has no gain. Read the answer in a way that does not hang on commas, and add a file with LAME's header to the tests.
 
@@ -59,4 +59,9 @@ The cover picture is the one that will come up, since publishers add them. The b
 
 Not noticed:
 - storage: `Fetch` does not compare the fingerprint; CORS allows `PUT` and `DELETE`; no end for an exchange; no limit for the first answer.
-- media: **no memory limit** (`TestMemoryHasALimit` passes without it, so it proves nothing); no processor limit; frames that hold nothing pass (`media.go:144`); a change of channels passes; endless output is read on until the time limit; only the left side counts for silence; processor instructions not switched off; no list of protocols; not only MP3 (each of the last two is covered by the other checks).
+- media: **no memory limit** (`TestMemoryHasALimit` passes without it, so it proves nothing; tried by hand, the limit works: 300 MB are given, 700 MB are not); no processor limit; frames that hold nothing pass (`media.go:144`); a change of channels passes; endless output is read on until the time limit; only the left side counts for silence; processor instructions not switched off; no list of protocols; not only MP3 (each of the last two is covered by the other checks).
+
+## Not checked
+
+- Real AWS S3 and R2, and Safari on a real iPhone. Real recordings: how many have a cover, other rubbish or a noisy room is not known; all sounds here were tones and noise.
+- ARM. The CI itself. The whole stack in Docker (`make up`) and the other integration tests: only those of `media` and `storage` were run, and the images by hand.
