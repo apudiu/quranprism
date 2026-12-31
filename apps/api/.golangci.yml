@@ -35,3 +35,8 @@ linters:
   exclusions:
     paths:
       - internal/db/sqlc
+    rules:
+      # Persian and Bangla are spelt with invisible joiners. Escaped, nobody could review them.
+      - path: internal/modules/.*/words\.go
+        linters: [staticcheck]
+        text: ST1018

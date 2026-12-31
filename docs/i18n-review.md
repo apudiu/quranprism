@@ -14,6 +14,14 @@ The files are `messages.<language>.ts` in the folder of the line, under `apps/we
 | `modules/listening/search` | The search | draft | draft | draft | draft |
 | `server/stand-in/surahs.json` | The meanings of the names of the Surahs (`S49`), until the catalog has them | draft | draft | draft | draft |
 
+Emails, and the page behind "stop these emails". They are in Go, under `apps/api/internal/`.
+
+| File | What it is | fr | zh-Hans | fa | bn |
+|---|---|---|---|---|---|
+| `modules/auth/words.go` | Confirming an address, a new password, a change of address | draft | draft | draft | draft |
+| `modules/notify/words.go` | The emails of notifications, and stopping them | draft | draft | draft | draft |
+| `platform/mailer/letter.go` | The greeting at the top of every email | draft | draft | draft | draft |
+
 ## Words that have to be right
 
 Religious words are written as Muslims write them in that language, and the same everywhere. Please check these first.
@@ -24,4 +32,5 @@ Religious words are written as Muslims write them in that language, and the same
 | Surah | sourate | 章 | سوره | সূরা | zh: is 章 enough, or 苏拉? |
 | Ayah | verset | 节 | آیه | আয়াত | |
 | Reciter | récitateur | 诵读者 | قاری | ক্বারী | bn: ক্বারী or কারী? |
+| Assalamu alaikum, | Assalamou alaykoum, | 愿您平安： | سلام علیکم، | আসসালামু আলাইকুম, | zh: is this what Muslims write, or 安赛俩目? |
 | human voice | voix humaine | 真人诵读 | صدای انسان | মানুষের কণ্ঠ | Does it sound respectful beside the Quran? |

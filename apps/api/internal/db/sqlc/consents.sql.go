@@ -7,9 +7,49 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const deleteConsentsOfUser = `-- name: DeleteConsentsOfUser :exec
+DELETE FROM consents WHERE user_id = $1
+`
+
+func (q *Queries) DeleteConsentsOfUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteConsentsOfUser, userID)
+	return err
+}
+
+const listConsentsOfUser = `-- name: ListConsentsOfUser :many
+SELECT kind, version, given_at FROM consents WHERE user_id = $1 ORDER BY given_at, kind
+`
+
+type ListConsentsOfUserRow struct {
+	Kind    string    `json:"kind"`
+	Version string    `json:"version"`
+	GivenAt time.Time `json:"given_at"`
+}
+
+func (q *Queries) ListConsentsOfUser(ctx context.Context, userID uuid.UUID) ([]ListConsentsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listConsentsOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConsentsOfUserRow{}
+	for rows.Next() {
+		var i ListConsentsOfUserRow
+		if err := rows.Scan(&i.Kind, &i.Version, &i.GivenAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const recordConsents = `-- name: RecordConsents :exec
 INSERT INTO consents (user_id, kind, version)

@@ -16,6 +16,8 @@ Current working reality of the repo (what is built + committed unless noted).
 - **Files and media** (`b8d423d`): two S3 buckets with separate keys for API and worker, SeaweedFS in development; the worker measures MP3s with ffmpeg and never changes them.
 - **Web app base** (`c540831`): rendered on the server, five UI languages, right to left, green and gold (W10), installable, place for the player; Surahs from a stand-in until C7. `packages/app` holds what web and admin share.
 - **Sources, permissions, languages, Translators, Editions, country blocks** (`2f4dcf3`): module `catalog`, 37 operations for staff, the one rule of permission in SQL, purging, `CATALOG_MODE`. After an update: `make migrate` and `make seed`.
+- **Core of the player** (`143838d`): `packages/player`, decides what is heard next, without sound, page or network; 167 tests, `bun run test:long` for the long random ones.
+- **Personal data, bookmarks, notifications** (`c69d859`): `internal/personal` (what is kept of people, exported and erased), modules `bookmark` and `notify`, emails in five languages with one click to stop them. After an update: `make migrate`.
 
 ## Active Tasks
 

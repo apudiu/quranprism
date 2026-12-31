@@ -112,7 +112,7 @@ Track = { ayah_from, ayah_to, duration_ms, loudness_lufs, true_peak_db, url,
 A shared address of a Surah carries `?v=ar.al-husary-murattal,en.rowwad-…` (order = order of layers) and, for a range, `&to=7`.
 
 **Position** (`PB-11`): `{item_index, surah, ayah, language, reciter, offset_ms, passage_from, passage_to, updated_at}`. `reciter` is the slug: without it `PB-12` cannot see that another voice reads there now, and the offset would land in the middle of a strange file. When it differs or is missing, playback starts at the beginning of the passage.
-`passage_from` and `passage_to` are the Ayahs of the passage it was taken in: if the passage that holds the Ayah now is another one (a joined translation came or went), it starts at its beginning too, since a part of it may never have been heard (S70). The server stores both and checks only `1 <= passage_from <= ayah <= passage_to <= ` the Ayahs of the Surah.
+`passage_from` and `passage_to` are the Ayahs of the passage it was taken in: if the passage that holds the Ayah now is another one (a joined translation came or went), playback starts at `passage_from`, the first Ayah of the old passage, since the translations of its earlier Ayahs may never have been heard (S70). The server stores both and checks only `1 <= passage_from <= ayah <= passage_to <= ` the Ayahs of the Surah.
 
 **Items that meet inside a joined passage**: each is extended by itself (`PB-20`), so the passage is heard in both, and the player says so at each. So: every Ayah exactly once for each layer **and item** (S45). The long seek covers the Surah that is playing (S8).
 
@@ -123,7 +123,7 @@ element (A15): there the output says `canSetVolume: false`, the volume controls 
 
 - **Transactions.** `db.InTx` hands out one value with the queries and the `pgx.Tx`, which River's `InsertTx` needs. C1 changes this once, for everybody.
 - **Personal data.** Every module with data about a user provides, through the fx group `personal_data`, `Export(ctx, userID) (name, any, error)` and `Erase(ctx, tx, userID) error`. A test lists all foreign keys to `users` and fails on a table that nobody claims. **What has no key is listed here** (A13): `login_attempts` (address), `email_change` and token tables, archives of exports in the private
-  bucket, the arguments of jobs (ids only, never names or addresses), `demo_link.label`, the consents. Whoever adds such a place adds it to this list.
+  bucket, the arguments of jobs (ids only, never names or addresses), `demo_link.label`, the consents, `notifications.actors` (ids without a key). The package is `internal/personal`; the row in `users` is deleted, and comes last. Whoever adds such a place adds it to this list.
 - **Names of people are never copied**: `notification.actors`, the audit log and reports hold ids, and the name is looked up when read. A deleted person is null, and the page says "a former user".
 - **Notifications.** `notify.Send(ctx, tx, Event{Type, Recipient, Actor *uuid, EntityType, EntityID, Data})` writes the row by the rule of `NOT-4` and queues the email in the caller's transaction. Types are those of `NOT-10`. To oneself: dropped.
 - **Withdrawal** (`PL-21`). The package `catalog` defines `type Withdrawals interface { Check(ctx, tx) error }`; whoever changes something that could end an offer (Source, permission, block, Edition, Reciter, Surah) calls it in the same transaction. Until U4 it does nothing; U4 provides the real one: it queues one job (many calls, one job) that compares the playlists with the view and tells each owner once.

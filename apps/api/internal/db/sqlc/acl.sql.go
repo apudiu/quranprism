@@ -555,6 +555,15 @@ func (q *Queries) LockLastAdminCheck(ctx context.Context) error {
 	return err
 }
 
+const removeUserFromAllGroups = `-- name: RemoveUserFromAllGroups :exec
+DELETE FROM group_user WHERE user_id = $1
+`
+
+func (q *Queries) RemoveUserFromAllGroups(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeUserFromAllGroups, userID)
+	return err
+}
+
 const removeUserFromGroup = `-- name: RemoveUserFromGroup :exec
 DELETE FROM group_user
 WHERE group_id = $1 AND user_id = $2

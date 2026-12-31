@@ -15,6 +15,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/secret"
 )
 
 // Whoever asks for a link gets the same answer in the same time, whether or not the address
@@ -100,15 +101,23 @@ func (w *linkWorker) send(ctx context.Context, args linkArgs) error {
 		if err != nil {
 			return err
 		}
-		return w.mail.Send(ctx, w.svc.verificationMail(account.Email, token))
+		return w.post(ctx, verificationMail, account, token)
 	}
-	token, hash := newToken()
+	token, hash := secret.New()
 	if err := w.svc.q.CreatePasswordResetToken(ctx, sqlcdb.CreatePasswordResetTokenParams{
 		UserID: account.ID, TokenHash: hash, ExpiresAt: time.Now().Add(resetTTL),
 	}); err != nil {
 		return fmt.Errorf("auth: create reset token: %w", err)
 	}
-	return w.mail.Send(ctx, w.svc.resetMail(account.Email, token))
+	return w.post(ctx, resetMail, account, token)
+}
+
+func (w *linkWorker) post(ctx context.Context, kind mailKind, to sqlcdb.User, token string) error {
+	m, err := w.svc.letter(kind, to.UiLanguage, to.Email, token, "")
+	if err != nil {
+		return err
+	}
+	return w.mail.Send(ctx, m)
 }
 
 // forget completes the job and deletes it. River deletes none that still runs, so it is

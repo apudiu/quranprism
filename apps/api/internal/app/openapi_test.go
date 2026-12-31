@@ -15,6 +15,9 @@ type operation struct {
 	Description string                `json:"description"`
 	Security    []map[string][]string `json:"security"`
 	Parameters  []param               `json:"parameters"`
+	Responses   map[string]struct {
+		Content map[string]any `json:"content"`
+	} `json:"responses"`
 }
 
 func operations(t *testing.T) map[string]map[string]operation {
@@ -39,6 +42,7 @@ func TestOnlyTheseOperationsArePublic(t *testing.T) {
 		"sign-up", "verify-email", "resend-verification", "log-in", "refresh-session", "log-out",
 		"forgot-password", "reset-password", "confirm-email-change",
 		"list-surahs", "get-surah", "list-ayahs", "get-ayah", "list-juz",
+		"show-unsubscribe", "unsubscribe",
 	}
 	seen := 0
 	for path, methods := range operations(t) {
@@ -107,6 +111,17 @@ func TestPermissionsOfTheAdminOperations(t *testing.T) {
 	}
 	if seen != len(want) {
 		t.Errorf("%d operations, want %d", seen, len(want))
+	}
+}
+
+// Also one that describes its answers itself says that there are errors, and in which form.
+func TestEveryOperationNamesItsErrors(t *testing.T) {
+	for path, methods := range operations(t) {
+		for method, op := range methods {
+			if op.Responses["default"].Content["application/problem+json"] == nil {
+				t.Errorf("%s %s does not", method, path)
+			}
+		}
 	}
 }
 
