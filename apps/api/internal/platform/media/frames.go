@@ -16,8 +16,13 @@ import (
 // frames of the file are counted here, one after the other: that shows what lies between
 // and behind them, and whether the header tells the truth about their number.
 
-// mostTags is how much of a file may be titles and the like. A picture is larger.
-const mostTags = 64 << 10
+const (
+	mostTags  = 1 << 20 // at each end; a cover needs no more
+	mostStray = 1441    // the largest frame: what is left when something was cut off
+	mostZeros = 64 << 10
+)
+
+var notMP3 = refuse("not_mp3", "it is no MP3, or something stands in front of the sound that is no tag. Export it as MP3")
 
 type frames struct {
 	sha256               string
@@ -26,10 +31,18 @@ type frames struct {
 	perFrame             int   // samples
 	count                int64 // without the one that only holds a header
 	audioBytes           int64
-	cut                  bool // the last frame is not whole
+	added                int64 // samples of the encoder that players leave out
+	cut                  bool  // the last frame is not whole
+	first                header
+	from, to             int64 // where the frames lie in the file
+	stray                int64 // bytes behind them that are nothing
+	tags                 tags
 }
 
 func (f *frames) samples() int64 { return f.count * int64(f.perFrame) }
+
+// heard is how many samples a player hears.
+func (f *frames) heard() int64 { return f.samples() - f.added }
 
 func (f *frames) bitRate() int {
 	return int(f.audioBytes * 8 * int64(f.sampleRate) / f.samples())
@@ -78,10 +91,54 @@ func readHeader(b []byte) (header, bool) {
 	return h, true
 }
 
+// isFree is true for a header that does not name its bit rate.
+func isFree(b []byte) bool {
+	if len(b) < 4 || b[2]>>4 != 0 {
+		return false
+	}
+	_, ok := readHeader([]byte{b[0], b[1], b[2] | 0x90, b[3]})
+	return ok
+}
+
+// headerAt is where the header of an encoder lies in the first frame.
+func headerAt(h header) int {
+	switch {
+	case h.mpeg1 && h.channels == 2:
+		return 4 + 32
+	case h.mpeg1 || h.channels == 2:
+		return 4 + 17
+	}
+	return 4 + 9
+}
+
+// decoderDelay is how many samples every decoder needs before the first one comes out.
+const decoderDelay = 529
+
+// added is how many samples the header of the encoder says to leave out, at both ends. The
+// programs that write this part are the ones whose word players take for it.
+func added(h header, frame []byte) int64 {
+	at := headerAt(h)
+	if len(frame) < at+8 || string(frame[at:at+4]) == "VBRI" {
+		return 0
+	}
+	flags := int(frame[at+7])
+	at += 8 + 4*(flags&1) + 4*(flags>>1&1) + 100*(flags>>2&1) + 4*(flags>>3&1) // counts, table, quality
+	if len(frame) < at+24 {
+		return 0
+	}
+	switch string(frame[at : at+4]) {
+	case "LAME", "Lavf", "Lavc":
+	default:
+		return 0
+	}
+	v := int64(frame[at+21])<<16 | int64(frame[at+22])<<8 | int64(frame[at+23])
+	return v>>12 + decoderDelay + max(0, v&0xfff-decoderDelay)
+}
+
 // told is the number of frames that the first frame names, if it is a header that some
 // encoders write (Xing, Info or VBRI).
 func told(h header, frame []byte) (count int64, isHeader bool) {
-	at := 4 + map[[2]bool]int{{true, true}: 17, {true, false}: 32, {false, true}: 9, {false, false}: 17}[[2]bool{h.mpeg1, h.channels == 1}]
+	at := headerAt(h)
 	if len(frame) >= at+12 && (string(frame[at:at+4]) == "Xing" || string(frame[at:at+4]) == "Info") {
 		if frame[at+7]&1 == 0 {
 			return 0, true
@@ -94,6 +151,7 @@ func told(h header, frame []byte) (count int64, isHeader bool) {
 	return 0, false
 }
 
+// readFrames reads the whole file: its fingerprint, its tags and its frames.
 func readFrames(path string) (*frames, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -101,128 +159,136 @@ func readFrames(path string) (*frames, error) {
 	}
 	defer func() { _ = file.Close() }()
 	hash := sha256.New()
-	in := &counted{r: io.TeeReader(file, hash)}
-	r := bufio.NewReaderSize(in, 1<<16)
-
-	f, err := walk(r)
+	size, err := io.Copy(hash, file)
+	if err != nil {
+		return nil, fmt.Errorf("media: %w", err)
+	}
+	f, err := walk(file, size)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := io.Copy(io.Discard, r); err != nil {
-		return nil, fmt.Errorf("media: %w", err)
-	}
-	f.sha256, f.bytes = hex.EncodeToString(hash.Sum(nil)), in.n
+	f.sha256, f.bytes = hex.EncodeToString(hash.Sum(nil)), size
 	return f, nil
 }
 
-type counted struct {
-	r io.Reader
-	n int64
-}
+func walk(file io.ReaderAt, size int64) (*frames, error) {
+	var f frames
+	begin := make([]byte, min(size, mostTags+1))
+	if _, err := file.ReadAt(begin, 0); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("media: %w", err)
+	}
+	n, more := f.tags.front(begin)
+	if n > mostTags || more && size > mostTags {
+		return nil, refuse("tags_too_large", "its tags have more than 1 MB. Make the cover smaller, or remove it")
+	}
+	if more || int64(n) == size {
+		return nil, notMP3
+	}
+	f.from = int64(n)
 
-func (c *counted) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	return n, err
-}
-
-func walk(r *bufio.Reader) (*frames, error) {
-	if err := skipTags(r); err != nil {
+	// The tags behind go first: a last frame that is cut off would reach into them.
+	end := make([]byte, min(size-f.from, mostTags+1))
+	if _, err := file.ReadAt(end, size-int64(len(end))); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("media: %w", err)
+	}
+	size -= int64(len(end) - f.tags.back(end))
+	if err := f.walk(bufio.NewReaderSize(io.NewSectionReader(file, f.from, size-f.from), 1<<16)); err != nil {
 		return nil, err
 	}
-	var f frames
-	var first header
+	if !f.cut {
+		rest := make([]byte, min(size-f.to, mostTags+1))
+		if _, err := file.ReadAt(rest, f.to); err != nil && !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("media: %w", err)
+		}
+		if err := f.checkRest(rest); err != nil {
+			return nil, err
+		}
+	}
+	return &f, f.tags.refusal()
+}
+
+func (f *frames) walk(r *bufio.Reader) error {
+	f.to = f.from
 	var named int64
 	for {
 		b, err := r.Peek(4)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("media: %w", err)
+			return fmt.Errorf("media: %w", err)
 		}
 		h, ok := readHeader(b)
 		if !ok {
+			if f.first.length == 0 && isFree(b) {
+				return refuse("free_format", "it is an MP3 in free format, which many browsers do not play. Export it with 64 to 192 kbps")
+			}
 			break
 		}
-		begin := first.length == 0
+		begin := f.first.length == 0
 		if begin {
-			first = h
+			f.first = h
 			f.sampleRate, f.channels, f.perFrame = h.sampleRate, h.channels, h.perFrame
-		} else if h.sampleRate != first.sampleRate || h.channels != first.channels {
-			return nil, refuse("foreign_data", "it changes its sample rate or its channels on the way")
+		} else if !f.goesOn(h) {
+			return refuse("format_changes", "it changes its sample rate or its channels on the way, as when two files were joined. Export it anew as one file")
 		}
 		frame, err := r.Peek(h.length)
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
-				return nil, fmt.Errorf("media: %w", err)
+				return fmt.Errorf("media: %w", err)
 			}
 			f.cut = true
 			break
 		}
 		isHeader := false
 		if begin {
-			named, isHeader = told(h, frame)
+			if named, isHeader = told(h, frame); isHeader {
+				f.added = added(h, frame)
+			}
 		}
 		if !isHeader {
 			f.count++
 			f.audioBytes += int64(h.length)
 		}
 		_, _ = r.Discard(h.length)
+		f.to += int64(h.length)
 	}
 	if f.count == 0 {
-		return nil, refuse("not_mp3", "it is no MP3")
+		return notMP3
 	}
 	// Some encoders count the header as a frame, and some do not.
 	if named > 0 && (named < f.count-1 || named > f.count+1) {
-		return nil, refuse("false_length", fmt.Sprintf("its header names %d frames, and it has %d", named, f.count))
-	}
-	if !f.cut {
-		if err := checkRest(r); err != nil {
-			return nil, err
-		}
-	}
-	return &f, nil
-}
-
-// skipTags goes past ID3v2 tags and the zeros that some programs leave behind them.
-func skipTags(r *bufio.Reader) error {
-	size := 0
-	for {
-		b, err := r.Peek(10)
-		if err != nil || string(b[:3]) != "ID3" {
-			break
-		}
-		n := 10 + int(b[6]&0x7f)<<21 + int(b[7]&0x7f)<<14 + int(b[8]&0x7f)<<7 + int(b[9]&0x7f)
-		if b[5]&0x10 != 0 {
-			n += 10 // the same again at its end
-		}
-		if size += n; size > mostTags {
-			return refuse("foreign_data", "there is a picture or something else that is large in its tags")
-		}
-		if _, err := r.Discard(n); err != nil {
-			return refuse("not_mp3", "it is no MP3")
-		}
-	}
-	for ; size <= mostTags; size++ {
-		if b, err := r.Peek(1); err != nil || b[0] != 0 {
-			break
-		}
-		_, _ = r.Discard(1)
+		return refuse("false_length", fmt.Sprintf("its header names %d frames, and it has %d: it was cut or joined after it was made, or did not arrive whole. Export it anew", named, f.count))
 	}
 	return nil
 }
 
-// checkRest lets only the known tags stand behind the last frame.
-func checkRest(r *bufio.Reader) error {
-	rest, err := io.ReadAll(io.LimitReader(r, mostTags+1))
-	if err != nil {
-		return fmt.Errorf("media: %w", err)
+// goesOn says whether h can follow in the same file.
+func (f *frames) goesOn(h header) bool {
+	return h.sampleRate == f.sampleRate && h.channels == f.channels && h.perFrame == f.perFrame
+}
+
+// checkRest looks at what lies behind the last frame and in front of the last tags.
+func (f *frames) checkRest(rest []byte) error {
+	foreign := false
+	for i := 0; i+4 <= len(rest) && !foreign; i++ {
+		h, ok := readHeader(rest[i:])
+		foreign = ok && f.goesOn(h) && h.mpeg1 == f.first.mpeg1 && i+h.length <= len(rest) // the sound goes on there
 	}
-	known := len(bytes.Trim(rest, "\x00")) == 0
-	for _, tag := range []string{"TAG", "APETAGEX", "LYRICSBEGIN", "ID3"} {
-		known = known || bytes.HasPrefix(rest, []byte(tag))
+	whole := len(rest)
+	rest = bytes.TrimLeft(rest, "\x00")
+	zeros := whole - len(rest)
+	for _, tag := range []string{"ID3", "APETAGEX", "TAG"} { // in front of a tag that was taken off already
+		if bytes.HasPrefix(rest, []byte(tag)) {
+			n, _ := f.tags.front(rest)
+			rest = rest[n:]
+			break
+		}
 	}
-	if !known || len(rest) > mostTags {
-		return refuse("foreign_data", "there is something between its frames or behind them that is no audio")
+	stray := len(bytes.TrimRight(rest, "\x00"))
+	zeros += len(rest) - stray
+	foreign = foreign || stray > mostStray || zeros > mostZeros
+	if foreign {
+		return refuse("foreign_data", "there is something between its frames, or a lot behind them, that is neither sound nor a tag. Export it anew, or ask the source for a clean file")
 	}
+	f.stray = int64(stray + zeros)
 	return nil
 }
 

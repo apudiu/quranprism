@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,19 +38,39 @@ type Audio struct {
 	TruePeakDB   float64 // dBTP
 	// Silence at the ends, and the longest one between them.
 	SilenceStartMS, SilenceEndMS, SilenceInsideMS int64
-	// FullScaleSamples lie within 1 dB of the loudest that a file can hold, or beyond. A
-	// clean recording has a few at most. Where the microphone or the program was driven too
-	// hard, the tops of the waves are cut off, and there are hundreds in each second.
+	// FullScaleSamples lie within 1 dB of the loudest that a file can hold, or beyond.
+	// Cut tops of waves give thousands in each second. Two limits: a clean file that was
+	// brought close to full scale has some too (up to about 50 a second), and one that was
+	// turned down after its tops were cut has none.
 	FullScaleSamples int
+	// NoiseDB is the level (dBFS) that the quietest tenth of the file stays below: that of
+	// the room, if the voice pauses. SilenceUnclear in Findings says that there is a long
+	// part which is quieter than the voice, but not by enough to call it silence.
+	NoiseDB float64
 	// AbruptEnd says that the sound stops instead of fading, or that the last frame is
 	// not whole. Whether a word is missing, only a listener can tell (ADM-20).
 	AbruptEnd bool
+	// TagBytes are titles, the cover and the like. StrayBytes lie behind the sound and mean
+	// nothing.
+	TagBytes, StrayBytes int64
+	Findings             []string
 }
 
-// Refusal says why a file cannot be used. Trying again does not help. Every other error
-// is ours.
+// Findings do not keep a file from being used. Staff see them, because the file is served
+// just as it is.
+const (
+	Cover          = "cover"           // CoverOf shows it
+	Tags           = "tags"            // TagBytes; most files have some
+	TrailingBytes  = "trailing_bytes"  // StrayBytes
+	SilenceUnclear = "silence_unclear" // see Audio.NoiseDB
+)
+
+// Refusal says why a file cannot be used, in a sentence that staff can act on. Trying again
+// does not help. Every other error is ours.
 type Refusal struct {
-	Code    string // not_mp3, foreign_data, false_length, damaged, no_sound
+	// Code is one of not_mp3, free_format, false_length, format_changes, foreign_data,
+	// tags_too_large, two_pictures, cover_unusable, embedded_file, damaged, no_sound.
+	Code    string
 	Message string
 	cause   error
 }
@@ -58,23 +80,33 @@ func (r *Refusal) Unwrap() error { return r.cause }
 
 func refuse(code, message string) error { return &Refusal{Code: code, Message: message} }
 
+func damaged(cause string) error {
+	return &Refusal{Code: "damaged", Message: "a part of it is damaged and cannot be played. Upload it again, or ask the source for a whole file", cause: errors.New(cause)}
+}
+
 // ErrTimeout means that ffmpeg did not come to an end in time.
 var ErrTimeout = errors.New("media: ffmpeg took too long")
 
 const (
-	timeLimit = 2 * time.Minute // for each program; ffmpeg decodes more than an hour of audio in it
+	timeLimit = 2 * time.Minute // for each run; ffmpeg decodes more than an hour of audio in it
 	memory    = 512 << 20
 	errorText = 64 << 10 // of what ffmpeg says, the end is kept
+
+	// No recording is louder. Between two samples at full scale an MP3 rises by about 3 dB
+	// where its source was clipped; twice full scale is a frame that was decoded from
+	// rubbish. Loudness is a mean, and at 0 LUFS a file would be nothing but full scale.
+	mostPeak     = 6.0
+	mostLoudness = 0.0
 )
 
 // Meter measures files.
 type Meter struct {
-	ffmpeg, ffprobe string
-	limit           time.Duration
+	ffmpeg string
+	limit  time.Duration
 }
 
 // New takes the ffmpeg that the PATH has. Check says whether there is one.
-func New() *Meter { return &Meter{ffmpeg: "ffmpeg", ffprobe: "ffprobe", limit: timeLimit} }
+func New() *Meter { return &Meter{ffmpeg: "ffmpeg", limit: timeLimit} }
 
 // Module provides the *Meter.
 var Module = fx.Module("media", fx.Provide(New))
@@ -123,26 +155,21 @@ func (m *Meter) Measure(ctx context.Context, path string) (*Audio, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Absolute and with its protocol, no name can be an option or an address.
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("media: %w", err)
 	}
-	input := []string{"-protocol_whitelist", "file,pipe", "-f", "mp3", "-i", "file:" + abs}
-	if err := m.probe(ctx, input); err != nil {
-		return nil, err
-	}
+	input := input(abs, frames)
 
-	pcm := newLevels(frames.sampleRate, frames.channels, frames.samples()+int64(frames.perFrame))
+	pcm := newLevels(frames.sampleRate, frames.channels, frames.samples())
 	said, err := m.decode(ctx, pcm, input,
 		"[0:a:0]asplit=2[m][p];[m]"+loudness+"[n]", "-map", "[p]", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1", "-map", "[n]", "-f", "null", "-")
 	if err != nil {
 		return nil, err
 	}
-	// Encoders add up to 4,095 samples at each end and name them in the header, and the
-	// decoder adds 529 of its own. More than that missing means frames that hold nothing.
-	if lost := frames.samples() - pcm.samples(); lost > 2*4095+529+2*int64(frames.perFrame) {
-		return nil, refuse("damaged", "a part of it cannot be decoded")
+	// One frame of difference, because some headers count themselves.
+	if lost := frames.heard() - pcm.samples(); lost > int64(frames.perFrame) {
+		return nil, damaged(fmt.Sprintf("%d samples are missing", lost))
 	}
 	sound, ok := pcm.sound()
 	if !ok {
@@ -155,17 +182,45 @@ func (m *Meter) Measure(ctx context.Context, path string) (*Audio, error) {
 		SilenceStartMS: pcm.ms(sound.from), SilenceEndMS: pcm.ms(pcm.samples() - sound.to), SilenceInsideMS: pcm.ms(sound.pause),
 		FullScaleSamples: pcm.full,
 		AbruptEnd:        sound.stops || frames.cut,
+		NoiseDB:          pcm.noise(),
+		TagBytes:         frames.tags.bytes, StrayBytes: frames.stray,
 	}
+	for finding, there := range map[string]bool{
+		Cover: len(frames.tags.pictures) > 0, Tags: a.TagBytes > 0, TrailingBytes: a.StrayBytes > 0, SilenceUnclear: sound.unclear,
+	} {
+		if there {
+			a.Findings = append(a.Findings, finding)
+		}
+	}
+	slices.Sort(a.Findings)
 	if a.TruePeakDB, err = number(truePeak, said); err != nil {
 		return nil, err
+	}
+	if a.TruePeakDB > mostPeak {
+		return nil, damaged(fmt.Sprintf("a peak of %g dB", a.TruePeakDB))
 	}
 	if graph := shortSound(sound, frames.sampleRate); graph != "" {
 		if said, err = m.decode(ctx, nil, input, graph, "-map", "[n]", "-f", "null", "-"); err != nil {
 			return nil, err
 		}
 	}
-	a.LoudnessLUFS, err = number(integrated, said)
-	return a, err
+	if a.LoudnessLUFS, err = number(integrated, said); err != nil {
+		return nil, err
+	}
+	if a.LoudnessLUFS > mostLoudness {
+		return nil, damaged(fmt.Sprintf("a loudness of %g LUFS", a.LoudnessLUFS))
+	}
+	return a, nil
+}
+
+// CoverOf takes the cover out of the MP3 at path, for whoever decides about the file. It is
+// nil if there is none. Its type comes from its content, and is one that browsers show.
+func (m *Meter) CoverOf(path string) (*Picture, error) {
+	frames, err := readFrames(path)
+	if err != nil || len(frames.tags.pictures) == 0 {
+		return nil, err
+	}
+	return &frames.tags.pictures[0], nil
 }
 
 // loudness measures by EBU R 128. A mono file comes out of both speakers, as loud as a
@@ -206,49 +261,41 @@ func number(what *regexp.Regexp, said string) (float64, error) {
 	return x, nil
 }
 
-// probe refuses whatever else ffmpeg sees in the file: pictures, or a second stream.
-func (m *Meter) probe(ctx context.Context, input []string) error {
-	var out tail
-	args := append([]string{"-v", "error"}, input...)
-	said, err := m.run(ctx, m.ffprobe, &out, append(args, "-show_entries", "stream=codec_type,codec_name", "-of", "csv=p=0")...)
-	if err != nil {
-		return broken(err, said)
-	}
-	streams := strings.Fields(string(out.b))
-	if len(streams) == 0 || streams[0] != "mp3,audio" {
-		return refuse("not_mp3", "it is no MP3")
-	}
-	if len(streams) > 1 {
-		return refuse("foreign_data", "there is a picture or a second stream in it")
-	}
-	return nil
+// input names the frames of a file and nothing else of it, so that no tag can confuse
+// ffmpeg. An absolute path with its protocol is never read as an option or an address.
+func input(abs string, f *frames) []string {
+	return []string{"-protocol_whitelist", "subfile,file", "-f", "mp3", "-i", fmt.Sprintf("subfile,,start,%d,end,%d,,:file:%s", f.from, f.to, abs)}
 }
 
-func (m *Meter) decode(ctx context.Context, pcm *levels, input []string, graph string, output ...string) (string, error) {
-	args := []string{"-nostdin", "-hide_banner", "-nostats", "-v", "info",
+func (m *Meter) arguments(input []string, graph string) []string {
+	args := []string{"-nostdin", "-hide_banner", "-nostats", "-v", "level+info",
 		// Without the special instructions of a processor, all of them reckon the same.
 		"-cpuflags", "0",
 		"-threads", "1", "-filter_complex_threads", "1", "-max_alloc", strconv.Itoa(memory / 4)}
-	args = append(append(args, input...), "-filter_complex", graph)
-	if pcm == nil {
-		said, err := m.run(ctx, m.ffmpeg, &tail{}, append(args, output...)...)
-		return said, broken(err, said)
-	}
-	said, err := m.run(ctx, m.ffmpeg, pcm, append(args, output...)...)
-	if pcm.samples() > pcm.most { // then err only says that nobody listened to the end
-		return "", refuse("false_length", "more comes out of it than its frames hold")
-	}
-	return said, broken(err, said)
+	return append(append(args, input...), "-filter_complex", graph)
 }
 
-// broken is a refusal if the program ended by itself and called the file bad.
-func broken(err error, said string) error {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.Exited() {
-		return &Refusal{Code: "damaged", Message: "it cannot be decoded", cause: fmt.Errorf("%w: %s", err, lastLine(said))}
+func (m *Meter) decode(ctx context.Context, pcm *levels, input []string, graph string, output ...string) (string, error) {
+	var out io.Writer = &tail{}
+	if pcm != nil {
+		out = pcm
 	}
-	return err
+	said, err := m.run(ctx, m.ffmpeg, out, append(m.arguments(input, graph), output...)...)
+	var exit *exec.ExitError
+	switch complaint := complaint.FindString(said); {
+	case pcm != nil && pcm.samples() > pcm.most: // err then only says that nobody listened to the end
+		return "", damaged("more comes out of it than its frames hold")
+	case errors.As(err, &exit) && exit.Exited(): // by itself, and not killed
+		return "", damaged(fmt.Sprintf("%s: %s", err, lastLine(said)))
+	case err != nil:
+		return "", err
+	case complaint != "": // it goes on after a frame that it cannot decode
+		return "", damaged(complaint)
+	}
+	return said, nil
 }
+
+var complaint = regexp.MustCompile(`(?m)^.*\[(error|fatal|panic)\].*$`)
 
 func lastLine(said string) string {
 	lines := strings.Split(strings.TrimSpace(said), "\n")
