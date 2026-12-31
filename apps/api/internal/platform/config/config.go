@@ -20,6 +20,7 @@ type Config struct {
 	NATS   NATSConfig
 	JWT    JWTConfig
 	Mailer MailerConfig
+	S3     S3Config
 }
 
 // AppConfig — environment selector and the user-facing base URL used when
@@ -82,6 +83,35 @@ type MailerConfig struct {
 	Password  string `env:"SMTP_PASSWORD" envDefault:""`
 	TLSPolicy string `env:"SMTP_TLS"      envDefault:"none"` // none | opportunistic | mandatory
 	From      string `env:"MAILER_FROM,required"`
+}
+
+// S3Config names the two buckets and how to reach them. Nothing here is required when a
+// program starts: storage.New says what is missing to those that need it.
+type S3Config struct {
+	// Endpoint is empty for AWS. For R2: https://<account>.r2.cloudflarestorage.com, with
+	// the region "auto".
+	Endpoint string `env:"S3_ENDPOINT"`
+	Region   string `env:"S3_REGION" envDefault:"auto"`
+	// PathStyle puts the bucket into the path and not into the name of the host.
+	PathStyle bool `env:"S3_PATH_STYLE"`
+	// BrowserEndpoint is where browsers reach the store, for signed addresses, if that is
+	// another address than Endpoint.
+	BrowserEndpoint string `env:"S3_BROWSER_ENDPOINT"`
+
+	PrivateBucket string `env:"S3_PRIVATE_BUCKET"`
+	PublicBucket  string `env:"S3_PUBLIC_BUCKET"`
+	// PublicURL is the address of the public bucket for listeners, usually that of the CDN.
+	PublicURL string `env:"S3_PUBLIC_URL"`
+
+	// What serves requests has keys that cannot delete from the private bucket. A process
+	// needs only its own pair.
+	AccessKey       string `env:"S3_ACCESS_KEY"`
+	SecretKey       string `env:"S3_SECRET_KEY"`
+	WorkerAccessKey string `env:"S3_WORKER_ACCESS_KEY"`
+	WorkerSecretKey string `env:"S3_WORKER_SECRET_KEY"`
+	// The keys of storage:setup, which makes the buckets of a development stack.
+	SetupAccessKey string `env:"S3_SETUP_ACCESS_KEY"`
+	SetupSecretKey string `env:"S3_SETUP_SECRET_KEY"`
 }
 
 // Load reads and validates the Config from the environment. Returned errors

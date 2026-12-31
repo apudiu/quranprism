@@ -1,0 +1,26 @@
+{
+  "identities": [
+    {
+      "name": "setup",
+      "credentials": [{ "accessKey": "qp_setup", "secretKey": "qp_setup_dev" }],
+      "actions": ["Admin"]
+    },
+    {
+      "name": "requests",
+      "credentials": [{ "accessKey": "qp_requests", "secretKey": "qp_requests_dev" }],
+      "actions": ["Read:qp-private", "Write:qp-private", "List:qp-private", "Read:qp-public", "List:qp-public"]
+    },
+    {
+      "name": "jobs",
+      "credentials": [{ "accessKey": "qp_jobs", "secretKey": "qp_jobs_dev" }],
+      "actions": [
+        "Read:qp-private",
+        "Write:qp-private",
+        "List:qp-private",
+        "Read:qp-public",
+        "Write:qp-public",
+        "List:qp-public"
+      ]
+    }
+  ]
+}
