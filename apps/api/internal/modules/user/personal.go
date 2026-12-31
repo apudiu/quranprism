@@ -31,8 +31,9 @@ func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID)
 	}
 	return "account", struct {
 		User
+		IsDisabled          bool       `json:"is_disabled"`
 		DeletionRequestedAt *time.Time `json:"deletion_requested_at,omitempty"`
-	}{*FromRow(row), timeOrNil(row.DeletionRequestedAt)}, nil
+	}{*FromRow(row), row.IsDisabled, timeOrNil(row.DeletionRequestedAt)}, nil
 }
 
 func (personalData) Erase(ctx context.Context, tx db.Tx, id uuid.UUID) error {

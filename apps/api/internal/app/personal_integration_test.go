@@ -95,6 +95,111 @@ func TestEveryPlaceWithPersonalDataIsClaimed(t *testing.T) {
 	}
 }
 
+// Whoever adds a column to the rows of a person, or a text to any other table, is told here:
+// the copy (PRV-1) would lack the one, and the erasing would miss the other.
+func TestEveryNewColumnIsLookedAt(t *testing.T) {
+	a := apptest.Start(t)
+	theirs, claimed := map[string]bool{}, map[string]bool{}
+	for _, p := range everythingPersonal(a).Places() {
+		claimed[p.Table+"."+p.Column] = true
+		if p.Fate != personal.Stays {
+			theirs[p.Table] = true
+		}
+	}
+	there, looked := map[string]bool{}, map[string]bool{}
+	for _, list := range []map[string]string{inTheCopy, notInTheCopy, aboutThings} {
+		for table, columns := range list {
+			columns, _, _ = strings.Cut(columns, ":")
+			for _, c := range strings.Fields(columns) {
+				looked[table+"."+c] = true
+			}
+		}
+	}
+	for _, c := range a.Rows(`SELECT c.table_name::TEXT, c.column_name::TEXT, (c.udt_name IN ('text', 'varchar', 'bpchar', 'citext', '_text', '_citext', '_varchar', 'json', 'jsonb', 'inet', 'bytea'))::TEXT
+		FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.table_name NOT LIKE 'river%'`) {
+		name := c[0] + "." + c[1]
+		there[name] = true
+		switch {
+		case looked[name]:
+		case theirs[c[0]]:
+			t.Errorf("%s is new in the rows of a person. Put it into the copy and into inTheCopy, or into notInTheCopy with the reason", name)
+		case c[2] == "true" && !claimed[name] && nobody[name] == "":
+			t.Errorf("%s is a new text. If it can be about somebody, a module claims it (internal/personal); if not, it goes into aboutThings", name)
+		}
+	}
+	for name := range looked {
+		if !there[name] {
+			t.Errorf("%s is in a list, and is not there any more", name)
+		}
+	}
+}
+
+// inTheCopy and notInTheCopy are all columns of the tables whose rows go with the person. Why
+// something is not in the copy stands behind the colon.
+var inTheCopy = map[string]string{
+	"users":                    "id email name avatar_url ui_language email_verified_at is_disabled deletion_requested_at created_at",
+	"consents":                 "kind version given_at",
+	"refresh_sessions":         "user_agent created_at",
+	"login_attempts":           "email succeeded created_at",
+	"email_changes":            "new_email",
+	"group_user":               "group_id",
+	"bookmarks":                "surah_id ayah_number note_md created_at updated_at",
+	"bookmark_categories":      "id name created_at",
+	"bookmark_category_link":   "category_id",
+	"notifications":            "id type entity_type entity_id actor_user_id actor_count actors data seen_at read_at created_at updated_at",
+	"notification_preferences": "type email",
+	"data_exports":             "state requested_at ready_at",
+}
+
+var notInTheCopy = map[string]string{
+	"users":                     "password_hash updated_at deleted_at: a secret; when the row was written; set for nobody who is there",
+	"consents":                  "id user_id: whose it is stands above everything",
+	"refresh_sessions":          "id user_id token_hash family_id expires_at revoked_at rotated_at last_used_at: secrets, and how a session goes on; the copy has one line for each sign-in",
+	"login_attempts":            "id user_id: as above",
+	"email_changes":             "user_id old_token_hash new_token_hash expires_at created_at: secrets, for a day",
+	"email_verification_tokens": "id user_id token_hash expires_at used_at created_at: secrets, for a day",
+	"password_reset_tokens":     "id user_id token_hash expires_at used_at created_at: secrets, for an hour",
+	"group_user":                "user_id created_at: the copy names the groups of now",
+	"bookmarks":                 "id user_id: the Ayah says which",
+	"bookmark_categories":       "user_id: as above",
+	"bookmark_category_link":    "bookmark_id user_id: the category stands with the bookmark",
+	"notifications":             "recipient_user_id: as above",
+	"notification_preferences":  "user_id updated_at: as above",
+	"notification_emails":       "user_id type job_id claimed_at sent_at: when we may write again, for a week",
+	"notification_unsubscribes": "token_hash user_id type created_at: secrets",
+	"data_exports":              "id user_id expires_at bytes object_key: where the file lies",
+	"erasures":                  "id user_id email ui_language export_ids erased_at: whoever stands here has no account any more",
+}
+
+// aboutThings are the texts of all other tables. None is about a user of ours, or it is claimed.
+// What only sounds as if it were stands in nobody, with its reason.
+var aboutThings = map[string]string{
+	"arabic_sources":      "version url license notice lines_sha256 data_file_sha256 findings words_sha256",
+	"audio_files":         "kind object_key url sha256 findings evidence evidence_note text_sha256",
+	"audio_uploads":       "object_key sha256 evidence evidence_note text_sha256 state problem_code problem",
+	"audit_log":           "action subject_type",
+	"ayahs":               "text sha256",
+	"country_blocks":      "country reason",
+	"editions":            "slug title edition isbn reviser numbering state",
+	"groups":              "description",
+	"import_checks":       "kind pattern reason",
+	"installation":        "mode",
+	"languages":           "tag direction",
+	"listening_checks":    "files_sha256 withdrawn_reason",
+	"permission_records":  "uses countries credit update_duties document_key document_type document_sha256 withdrawn_reason",
+	"permissions":         "subject action description",
+	"reciters":            "slug kind style riwayah state",
+	"segments":            "raw notes_raw spoken raw_sha256 spoken_sha256 spoken_without_added_sha256",
+	"sources":             "slug kind url description state criteria reason",
+	"surah_comparisons":   "verdict compared_with",
+	"surah_meanings":      "language meaning",
+	"surahs":              "revelation_place bismillah",
+	"text_versions":       "state file_key file_sha256 mapping_key version format rows_sha256 segments_sha256 reason",
+	"translators":         "bio",
+	"voice_confirmations": "document_key document_type document_sha256 take_keys withdrawn_reason",
+}
+
 // nobody are the columns that look as if they were about people and are not.
 var nobody = map[string]string{
 	"audit_log.actor_kind":              "a person, the command line or the system",

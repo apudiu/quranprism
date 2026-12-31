@@ -73,7 +73,7 @@ func TestStaffHandOverAndErase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, err := io.ReadAll(f); err != nil || !bytes.Contains(data, []byte("amina@b.test")) || bytes.Contains(data, []byte("yusuf")) {
+	if data, err := io.ReadAll(f); err != nil || !bytes.Contains(data, []byte("amina@b.test")) || !bytes.Contains(data, []byte(`"is_disabled": true`)) || bytes.Contains(data, []byte("yusuf")) {
 		t.Errorf("%v: %s", err, data)
 	}
 	if got := log("user.export"); got != "[[cli "+id+" mail 7]]" {

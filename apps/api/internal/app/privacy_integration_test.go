@@ -79,6 +79,9 @@ func startAt(t *testing.T, store string, options ...fx.Option) *home {
 	return p
 }
 
+// As on a machine far from UTC, so that a test notices a time in another zone.
+func init() { time.Local = time.FixedZone("somewhere", 6*60*60) }
+
 // kind is a job without arguments.
 type kind struct{ name string }
 
@@ -203,6 +206,12 @@ func TestACopyOfOnesOwnData(t *testing.T) {
 		if !strings.Contains(files["data.json"], needed) {
 			t.Errorf("no %q in %s", needed, files["data.json"])
 		}
+	}
+	if strings.Contains(files["data.json"], "+06:00") || !strings.Contains(files["data.json"], `Z"`) {
+		t.Errorf("the README promises UTC: %s", files["data.json"])
+	}
+	if data["account"].(fields)["is_disabled"] != false {
+		t.Errorf("%v", data["account"])
 	}
 	if strings.Contains(files["data.json"], "yusuf") {
 		t.Errorf("somebody else is in it: %s", files["data.json"])
@@ -1235,13 +1244,18 @@ func TestACopyIsOfOneMoment(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	var wg sync.WaitGroup
+	begun := make(chan struct{})
 	wg.Go(func() {
 		for n := 0; ctx.Err() == nil; n++ { // a category and its bookmark, always both
 			_, _ = p.Pool.Exec(ctx, `WITH u AS (SELECT id FROM users),
 				c AS (INSERT INTO bookmark_categories (user_id, name) SELECT id, 'c' || $1::TEXT FROM u)
 				INSERT INTO bookmarks (user_id, surah_id, ayah_number, note_md) SELECT id, 2, 1, 'b' FROM u`, fmt.Sprint(n))
+			if n == 0 {
+				close(begun)
+			}
 		}
 	})
+	<-begun
 	p.copyOf(b)
 	stop()
 	wg.Wait()

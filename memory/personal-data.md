@@ -20,9 +20,12 @@ Whoever asks gets everything, whoever leaves is gone everywhere (`docs/prd/priva
 - **Redis.** Limits for a person or an address go through `middleware.NewPersonLimit`: only those does `Guard.Forget` know. The key is a hash, and that is personal data too.
 - **The store.** `erasures` holds what is still to be removed. A new kind of private file needs its ids there.
 - **The audit log**, inside of `changes`: ids of staff in "who decided". They become zeros. Never write a name or an address into it: only the names of who listened or confirmed a voice are there, and become a dash (S92, `recitation/personal.go`).
+- **The errors of jobs.** River keeps them for days. `queue.Discreet` takes ids and addresses out of them, and `Forget` leaves out the job that calls it, or it would wait for itself.
+- **A former address.** `login_attempts.user_id` says whose attempt it was. An attempt at an address that had none in the last 30 days belongs to nobody.
+- **A new column** in a table of theirs, or a new text anywhere: `TestEveryNewColumnIsLookedAt` asks whether the copy has it.
 - **The log.** Not the id either in the ordinary life of an account: what is logged cannot be erased.
 - **The log of the database**: a constraint that fails writes the values. Lock the person first and look whether they are there.
 
 **Why erasing has two halves.** No transaction holds Redis, the store and a mail. The first half is the transaction: all rows, and a row in `erasures` that says what is left. The second is a job that can run again from the start. A job that runs while its person is erased cannot be deleted, so the second half waits for it.
 
-**Time.** `privacy.Clock` can be set in a test, `privacy.Probe` lets a test kill a job after each step (`internal/app/privacy_integration_test.go`).
+**Time.** What deletes for good asks the database for the time (`databaseNow`), not the machine. `privacy.Clock` can be set in a test, `privacy.Probe` lets a test kill a job after each step (`internal/app/privacy_integration_test.go`).
