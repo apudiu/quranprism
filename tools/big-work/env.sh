@@ -14,7 +14,8 @@ export GOLANGCI_LINT_CACHE=$GOCACHE/golangci RYUK_RECONNECTION_TIMEOUT=5m PATH=$
 # The owner's own programs come first (W12): what these scripts start has the lowest priority for processor and disk. While the
 # owner uses this machine, `date -d '+6 hours' +%s > $WORK/.shared`: until then it also keeps to the slow cores (or to those
 # in $WORK/.shared-cores, such as 8-19), and with a file $WORK/.no-gpu off the graphics card. Beside it runs lower.py, for containers and for what is started otherwise.
-renice -n 19 -p $$ >/dev/null 2>&1; ionice -c3 -p $$ >/dev/null 2>&1
+# The owner can lift that for one session: a time in $WORK/.normal, as in .shared, and lower.py does not run.
+[ -r "$WORK/.normal" ] && [ "$(date +%s)" -lt "$(cat "$WORK/.normal")" ] || { renice -n 19 -p $$; ionice -c3 -p $$; } >/dev/null 2>&1
 SHARED=; [ -r "$WORK/.shared" ] && [ "$(date +%s)" -lt "$(cat "$WORK/.shared")" ] && SHARED=1
 if [ -n "$SHARED" ]; then
   taskset -cp "$(cat "$WORK/.shared-cores" 2>/dev/null || cat /sys/devices/cpu_atom/cpus 2>/dev/null || echo "0-$(( $(nproc --all) - 9 ))")" $$ >/dev/null 2>&1
