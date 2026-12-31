@@ -25,6 +25,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [solid-2-pitfalls](memory/solid-2-pitfalls.md): any change in web or admin
 - [kobalte-2-pitfalls](memory/kobalte-2-pitfalls.md): dialogs, menus, tabs, choosing from a list
 - [two-copies-of-solid](memory/two-copies-of-solid.md): nothing reacts, no effect runs
+- [admin-app-in-a-browser](memory/admin-app-in-a-browser.md): a white page in Chrome, or a test that sends a file
 
 **Tools and data**
 - [bun-traps](memory/bun-traps.md): scripts, images, or a check that passes too easily
