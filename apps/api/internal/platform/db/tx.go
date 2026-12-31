@@ -12,14 +12,30 @@ import (
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 )
 
-// InTx runs fn in one transaction: committed when fn returns nil, else taken back.
-func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlcdb.Queries) error) error {
+// Tx is one transaction: the queries, and the transaction itself for what is no query of
+// ours, such as River's InsertTx.
+type Tx struct {
+	*sqlcdb.Queries
+	Pgx pgx.Tx
+}
+
+// InTx runs fn in one transaction: committed when fn returns nil, else taken back. A caller
+// that needs nothing but the queries may ask for them alone.
+func InTx[T Tx | *sqlcdb.Queries](ctx context.Context, pool *pgxpool.Pool, fn func(T) error) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("db: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // does nothing after a commit
-	if err := fn(sqlcdb.New(tx)); err != nil {
+
+	var given T
+	switch g := any(&given).(type) {
+	case *Tx:
+		*g = Tx{Queries: sqlcdb.New(tx), Pgx: tx}
+	case **sqlcdb.Queries:
+		*g = sqlcdb.New(tx)
+	}
+	if err := fn(given); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

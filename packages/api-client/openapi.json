@@ -27,6 +27,40 @@
         ],
         "type": "object"
       },
+      "ArabicCredit": {
+        "additionalProperties": false,
+        "properties": {
+          "license": {
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Tanzil Project"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "examples": [
+              "https://tanzil.net"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "version": {
+            "examples": [
+              "Uthmani, 1.1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "version",
+          "license"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -94,6 +128,98 @@
           "subject_type",
           "subject_name",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Ayah": {
+        "additionalProperties": false,
+        "properties": {
+          "hizb": {
+            "description": "1 to 60",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "hizb_quarter": {
+            "description": "1 to 240",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "juz": {
+            "description": "1 to 30",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "number": {
+            "description": "Its number in the Surah.",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ordinal": {
+            "description": "Its number in the whole Quran, 1 to 6236. For ranges and sorting only.",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "sajdah": {
+            "$ref": "#/components/schemas/Sajdah",
+            "description": "Null where there is none."
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "text": {
+            "description": "Tanzil Uthmani 1.1. To be shown as it is, never changed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surah",
+          "number",
+          "ordinal",
+          "text",
+          "juz",
+          "hizb",
+          "hizb_quarter",
+          "sajdah"
+        ],
+        "type": "object"
+      },
+      "AyahList": {
+        "additionalProperties": false,
+        "properties": {
+          "bismillah": {
+            "description": "What stands before Ayah 1 as an item of its own. Null for Surahs 1 and 9.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Ayah"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ArabicCredit"
+          }
+        },
+        "required": [
+          "bismillah",
+          "items",
+          "source"
         ],
         "type": "object"
       },
@@ -278,6 +404,71 @@
           "description",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "Juz": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_count": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_from": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "number": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "surah_from": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "surah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "surah_from",
+          "ayah_from",
+          "surah_to",
+          "ayah_to",
+          "ayah_count"
+        ],
+        "type": "object"
+      },
+      "JuzList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Juz"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -633,6 +824,33 @@
         ],
         "type": "object"
       },
+      "Sajdah": {
+        "additionalProperties": false,
+        "properties": {
+          "not_counted_by": {
+            "description": "The schools of law of which our source says that they do not count this one. Others may differ too.",
+            "items": {
+              "enum": [
+                "hanafi",
+                "maliki",
+                "shafii",
+                "hanbali"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reviewed": {
+            "description": "Whether a scholar has confirmed this.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "not_counted_by",
+          "reviewed"
+        ],
+        "type": "object"
+      },
       "SignupRequest": {
         "additionalProperties": false,
         "properties": {
@@ -692,6 +910,101 @@
         "required": [
           "user_id",
           "verification_sent"
+        ],
+        "type": "object"
+      },
+      "Surah": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_count": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "bismillah": {
+            "description": "That Bismillah as this Surah has it, since not all are written alike. Null when there is none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bismillah_prefix": {
+            "description": "Whether a Bismillah stands before Ayah 1 as an item of its own. False for Surah 1, where it is Ayah 1, and for Surah 9, which has none.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Its place in the Mushaf, 1 to 114.",
+            "examples": [
+              2
+            ],
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "meaning": {
+            "description": "What the name means, in the language asked for.",
+            "examples": [
+              "The Cow"
+            ],
+            "type": "string"
+          },
+          "meaning_reviewed": {
+            "description": "Whether somebody who speaks the language has confirmed the meaning.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The Arabic name in Latin letters.",
+            "examples": [
+              "Al-Baqarah"
+            ],
+            "type": "string"
+          },
+          "name_arabic": {
+            "type": "string"
+          },
+          "revelation_order": {
+            "description": "Its place in the order of revelation, 1 to 114.",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "revelation_place": {
+            "enum": [
+              "makkah",
+              "madinah"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name_arabic",
+          "name",
+          "meaning",
+          "meaning_reviewed",
+          "revelation_place",
+          "revelation_order",
+          "ayah_count",
+          "bismillah_prefix",
+          "bismillah"
+        ],
+        "type": "object"
+      },
+      "SurahList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Surah"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -2245,6 +2558,49 @@
         ]
       }
     },
+    "/v1/juz": {
+      "get": {
+        "operationId": "list-juz",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JuzList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The 30 Juz and where they begin and end",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/me": {
       "delete": {
         "operationId": "delete-me",
@@ -2392,6 +2748,266 @@
         "summary": "Ask for a copy of all own data",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/v1/surahs": {
+      "get": {
+        "operationId": "list-surahs",
+        "parameters": [
+          {
+            "description": "The language of the meanings.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the meanings.",
+              "enum": [
+                "en",
+                "fr",
+                "zh-Hans",
+                "fa",
+                "bn"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurahList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "All 114 Surahs",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/surahs/{surah}": {
+      "get": {
+        "operationId": "get-surah",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The language of the meaning.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the meaning.",
+              "enum": [
+                "en",
+                "fr",
+                "zh-Hans",
+                "fa",
+                "bn"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Surah"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One Surah",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/surahs/{surah}/ayahs": {
+      "get": {
+        "operationId": "list-ayahs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AyahList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The Arabic text of a Surah",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/surahs/{surah}/ayahs/{ayah}": {
+      "get": {
+        "operationId": "get-ayah",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ayah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ayah"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One Ayah",
+        "tags": [
+          "content"
         ]
       }
     }

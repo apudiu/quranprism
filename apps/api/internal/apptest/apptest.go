@@ -178,7 +178,7 @@ func Start(t *testing.T) *App {
 	var handler *chi.Mux
 	var rdb *goredis.Client
 	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
-		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains, fx.Provide(app.NewRouter),
+		fx.Provide(func() mailer.Mailer { return a.Mail }), app.API,
 		fx.Populate(&handler, &a.Pool, &rdb), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
 	if err := program.Start(t.Context()); err != nil {
 		t.Fatal(err)
@@ -198,6 +198,29 @@ func Start(t *testing.T) *App {
 	t.Cleanup(srv.Close)
 	a.URL = srv.URL
 	return a
+}
+
+// Process starts another program on the same database, such as a worker, until the test
+// ends or stop is called. The worker of Start stops first, or it would take the jobs of this one.
+func (a *App) Process(options ...fx.Option) (stop func()) {
+	a.t.Helper()
+	if a.worker != nil {
+		a.StopWorker()
+		// Cut off, it does not give up being the leader, and the next one would wait 15 seconds.
+		a.Exec(`DELETE FROM river_leader`)
+	}
+	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
+		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains)...)
+	if err := program.Start(a.t.Context()); err != nil {
+		a.t.Fatal(err)
+	}
+	stop = sync.OnceFunc(func() {
+		if err := program.Stop(context.Background()); err != nil {
+			a.t.Error(err)
+		}
+	})
+	a.t.Cleanup(stop)
+	return stop
 }
 
 // Exec changes the database behind the back of the API.
