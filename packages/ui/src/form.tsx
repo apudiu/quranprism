@@ -433,7 +433,7 @@ function RecordForm<R extends FormRecord>(props: FormProps<R>): JSX.Element {
         : ui.text.required;
 
   /** What the browser and the parts themselves know to be wrong. */
-  const invalid = (el: HTMLFormElement, data: FormData): Problems => {
+  const invalid = (el: HTMLFormElement, data: FormData, own: Problems = {}): Problems => {
     const wrong: Problems = {};
     const { text } = ui;
     for (const control of el.elements) {
@@ -448,10 +448,11 @@ function RecordForm<R extends FormRecord>(props: FormProps<R>): JSX.Element {
             ? text.invalidEmail
             : text.invalid;
     }
-    // A hidden input, which a picker fills in, is not validated by the browser.
+    // A hidden input, which a picker fills in, is not validated by the browser, and neither is a
+    // group of boxes to tick. The form may have better words for it than "Fill this in".
     for (const field of fields.values()) {
       if (field.required && !data.get(field.name) && isAnyOn(el, field.name)) {
-        wrong[field.name] ??= text.required;
+        wrong[field.name] ??= own[field.name] ?? text.required;
       }
     }
     return wrong;
@@ -548,7 +549,8 @@ function RecordForm<R extends FormRecord>(props: FormProps<R>): JSX.Element {
       } else data.append(c.name, c.value);
     }
     for (const read of readers) read(data);
-    const wrong = { ...untrack(() => props.check?.(data)), ...invalid(el, data) };
+    const own = untrack(() => props.check?.(data));
+    const wrong = { ...own, ...invalid(el, data, own) };
     // Blanks are no reason, and no API takes them for one. A form can have better words for it.
     for (const c of el.querySelectorAll("textarea")) {
       const name = nameOf(c);

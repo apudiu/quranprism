@@ -66,3 +66,22 @@ it("says once what the API found wrong with them", async () => {
   expect(document.body.textContent.split("Too much.")).toHaveLength(2);
   expect(describedBy(document.querySelector("fieldset")!)).toEqual(["Too much."]);
 });
+
+it("asks for a tick in the words of the form", async () => {
+  const sent = vi.fn(() => false);
+  show(() => (
+    <Form
+      record={{ id: "1" }}
+      save={{ isPending: false, isBlocked: false }}
+      check={() => ({ role_ids: "Tick at least one." })}
+      onSubmit={sent}
+    >
+      <CheckboxGroup name="role_ids" label="Roles" options={OPTIONS} required />
+    </Form>
+  ));
+  send();
+  await until(() =>
+    expect(describedBy(document.querySelector("fieldset")!)).toEqual(["Tick at least one."]),
+  );
+  expect(sent).not.toHaveBeenCalled();
+});

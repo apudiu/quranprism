@@ -1,6 +1,6 @@
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
-/** "2.4 MB": in steps of 1,000, as the settings of a phone and the limits of the API count. */
+/** "2.4 MB": in steps of 1,000, as a phone counts. */
 export function formatBytes(bytes: number, locale: string): string {
   let value = bytes;
   let step = 0;
