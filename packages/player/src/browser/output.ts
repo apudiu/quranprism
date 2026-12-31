@@ -1,0 +1,268 @@
+import type { AudioOutput } from "../output";
+import type { OutputCommand, Report } from "../state";
+import { Ahead } from "./ahead";
+import { silenceOf } from "./silence";
+
+/** A file that neither sounds nor comes any further for so long does not come. */
+const STALLED_MS = 15_000;
+const LOOK_EVERY_MS = 1_000;
+/**
+ * A file that ends so much sooner than was announced was cut off. Browsers and ffmpeg differ by
+ * less, and mostly the browser plays longer.
+ */
+const CUT_OFF_MS = 250;
+/** The next file is fetched once so much of this one is there: it must not take its line. */
+const ENOUGH_S = 20;
+const AWAKE_MS = 10_000;
+
+interface Held {
+  /** Null for the silence that only keeps the page awake. */
+  n: number | null;
+  /** Null for a silence. */
+  url: string | null;
+  length_ms: number;
+  /** Where it begins, or was last heard. */
+  at_ms: number;
+  /** What was said of it last. After that there is nothing more to say. */
+  over: "ended" | "failed" | null;
+  /** It comes over the network while it is played. */
+  is_streamed: boolean;
+}
+
+/**
+ * The player's sound in a browser: one audio element that gets one file after the other.
+ *
+ * What the browser tells comes late, twice, or for the file before. So an event is only the
+ * moment to look at the element, and what the element says is what is reported.
+ */
+export class BrowserOutput implements AudioOutput {
+  readonly can_set_volume: boolean;
+  readonly #audio: HTMLAudioElement;
+  readonly #ahead = new Ahead();
+  #report: (report: Report) => void = () => {};
+  #held: Held | null = null;
+  /** Whether there should be sound now. The element may see that differently. */
+  #wants = false;
+  /** The address of the silence in the element, to be given back. */
+  #silence: string | null = null;
+  #clock: ReturnType<typeof setInterval> | undefined;
+  /** Since when nothing has moved, counted in looks, because a page may sleep in between. */
+  #still = { ms: 0, at: -1, looked: 0 };
+
+  constructor(audio: HTMLAudioElement, can_set_volume: boolean) {
+    this.#audio = audio;
+    this.can_set_volume = can_set_volume;
+
+    const look = (): void => this.#look();
+    const on = (type: keyof HTMLMediaElementEventMap, then: () => void): void =>
+      audio.addEventListener(type, then);
+    on("play", look);
+    on("pause", look);
+    on("playing", () => {
+      this.#look();
+      this.#tell();
+    });
+    on("timeupdate", () => {
+      this.#tell();
+      this.#fetchAhead();
+    });
+    on("waiting", () => this.#wait());
+    on("ended", () => this.#end());
+    on("error", () => this.#fail());
+    on("progress", () => {
+      this.#still.ms = 0;
+      this.#fetchAhead();
+    });
+
+    // A page that comes back may have missed what happened to its sound.
+    document.addEventListener("visibilitychange", look);
+    document.addEventListener("resume", look);
+    addEventListener("pageshow", look);
+    // Whoever leaves the page stops it, or a browser would go on by itself when they come back.
+    const leave = (): void => {
+      if (this.#wants) this.#interrupted();
+    };
+    document.addEventListener("freeze", leave);
+    addEventListener("pagehide", leave);
+  }
+
+  listen(report: (report: Report) => void): void {
+    this.#report = report;
+  }
+
+  do(command: OutputCommand): void {
+    switch (command.type) {
+      case "load":
+        return this.#load(command);
+      case "silence":
+        this.#rest();
+        this.#beSilent(command.n, command.ms);
+        return;
+      case "play":
+        return this.#play();
+      case "pause":
+        this.#rest();
+        return;
+      case "stop":
+        this.#held = null;
+        // More is to come: a page without a sound would be put to sleep before it is there.
+        if (this.#wants) this.#play();
+        else this.#rest();
+        return;
+      case "gain":
+        this.#audio.volume = command.gain;
+        return;
+      case "prepare":
+        this.#ahead.name(command.url);
+        this.#fetchAhead();
+        return;
+    }
+  }
+
+  // -------------------------------------------------------------- what is in place
+
+  #load({ n, url, offset_ms, duration_ms, gain }: Extract<OutputCommand, { type: "load" }>): void {
+    const audio = this.#audio;
+    const old = this.#held;
+    const isInPlace = old?.url === url && old.over !== "failed" && !audio.error;
+    this.#rest();
+    // Before the first sound of this file, and after the last of the one before.
+    if (gain !== null) audio.volume = gain;
+    const held = { n, url, length_ms: duration_ms, at_ms: offset_ms, over: null };
+    if (isInPlace) this.#held = { ...held, is_streamed: old.is_streamed };
+    else {
+      const src = this.#ahead.take(url);
+      this.#hold({ ...held, is_streamed: src === null }, src ?? url);
+    }
+    if (isInPlace || offset_ms > 0) audio.currentTime = offset_ms / 1_000;
+  }
+
+  /** Without a number it goes on until something else comes. */
+  #beSilent(n: number | null, ms: number): Held {
+    const held = { n, url: null, length_ms: ms, at_ms: 0, over: null, is_streamed: false };
+    const src = URL.createObjectURL(silenceOf(ms));
+    this.#hold(held, src);
+    this.#silence = src;
+    return held;
+  }
+
+  #hold(held: Held, src: string): void {
+    this.#held = held;
+    this.#audio.loop = held.n === null;
+    this.#audio.src = src;
+    if (this.#silence !== null) URL.revokeObjectURL(this.#silence);
+    this.#silence = null;
+  }
+
+  #rest(): void {
+    this.#wants = false;
+    clearInterval(this.#clock);
+    this.#clock = undefined;
+    if (!this.#audio.paused) this.#audio.pause();
+  }
+
+  #play(): void {
+    const audio = this.#audio;
+    // With nothing in place this is the tap that allows a sound later, or a wait for answers.
+    const { n, at_ms } = this.#held ?? this.#beSilent(null, AWAKE_MS);
+    this.#wants = true;
+    this.#still = { ms: 0, at: -1, looked: performance.now() };
+    this.#clock ??= setInterval(() => this.#watch(), LOOK_EVERY_MS);
+    // To play from the end would mean to begin again.
+    if (audio.ended) return this.#end();
+    if (audio.error) {
+      // It failed while nobody wanted to hear it: that was another moment.
+      audio.load();
+      audio.currentTime = at_ms / 1_000;
+    }
+    audio.play().catch((error: unknown) => {
+      if (!this.#wants || this.#held?.n !== n || this.#held.over) return;
+      if (error instanceof DOMException && error.name === "NotAllowedError") this.#interrupted();
+      else this.#look();
+    });
+  }
+
+  #fetchAhead(): void {
+    if (!this.#wants || !this.#held) return;
+    if (!this.#held.is_streamed || this.#hasEnough()) this.#ahead.start();
+  }
+
+  #hasEnough(): boolean {
+    const { networkState, NETWORK_IDLE, buffered, currentTime, duration } = this.#audio;
+    if (networkState === NETWORK_IDLE) return true;
+    const until = Math.min(duration - 0.1, currentTime + ENOUGH_S);
+    for (let i = 0; i < buffered.length; i++)
+      if (buffered.start(i) <= currentTime && buffered.end(i) >= until) return true;
+    return false;
+  }
+
+  // -------------------------------------------------------------- what is reported
+
+  /** Whether the element does what it should. If not, the system did something to it. */
+  #look(): void {
+    const audio = this.#audio;
+    if (!this.#wants) {
+      // A browser may go on by itself after a call. Nobody asked for it.
+      if (!audio.paused) audio.pause();
+    } else if (audio.error) this.#fail();
+    else if (audio.paused && !audio.ended) this.#interrupted();
+  }
+
+  #interrupted(): void {
+    const n = this.#held?.n ?? null;
+    this.#rest();
+    this.#report({ type: "interrupted", n });
+  }
+
+  /** What is in place and should sound: only of that is anything said. */
+  #current(): (Held & { n: number }) | null {
+    const held = this.#held;
+    return this.#wants && held && held.n !== null && !held.over
+      ? (held as Held & { n: number })
+      : null;
+  }
+
+  #tell(): void {
+    const { paused, ended, seeking, readyState, HAVE_FUTURE_DATA, currentTime } = this.#audio;
+    const held = this.#current();
+    if (!held?.url || paused || ended || seeking || readyState < HAVE_FUTURE_DATA) return;
+    const offset_ms = currentTime * 1_000;
+    this.#held = { ...held, at_ms: offset_ms };
+    this.#report({ type: "time", n: held.n, offset_ms });
+  }
+
+  #wait(): void {
+    const held = this.#current();
+    if (held?.url && this.#audio.readyState < this.#audio.HAVE_FUTURE_DATA)
+      this.#report({ type: "waiting", n: held.n });
+  }
+
+  #end(): void {
+    const held = this.#current();
+    if (!held || !this.#audio.ended) return;
+    if (held.url !== null && this.#audio.currentTime * 1_000 < held.length_ms - CUT_OFF_MS)
+      return this.#fail();
+    this.#held = { ...held, over: "ended" };
+    this.#report({ type: "ended", n: held.n });
+  }
+
+  #fail(): void {
+    const held = this.#current();
+    if (!held) return;
+    this.#held = { ...held, over: "failed" };
+    if (held.url !== null) this.#ahead.forget(held.url);
+    this.#report({ type: "failed", n: held.n });
+  }
+
+  /** The one thing that no event tells: that nothing happens any more. */
+  #watch(): void {
+    this.#look();
+    if (!this.#current()) return;
+    const now = performance.now();
+    const { currentTime } = this.#audio;
+    const { ms, at, looked } = this.#still;
+    const passed = Math.min(now - looked, 2 * LOOK_EVERY_MS);
+    this.#still = { ms: currentTime === at ? ms + passed : 0, at: currentTime, looked: now };
+    if (this.#still.ms >= STALLED_MS) this.#fail();
+  }
+}

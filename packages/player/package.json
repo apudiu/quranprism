@@ -5,10 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./browser": "./src/browser/index.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "bun --bun tsc --noEmit",
+    "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p src/browser",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
     "test": "bun --bun vitest run",
     "test:long": "bun --bun vitest run --config vitest.long.config.ts"
