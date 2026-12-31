@@ -1,5 +1,7 @@
 // A page with the real player, an API that is made up, and tones in the place of voices.
 //   bun bench/server.ts        and open what it prints, from a phone in the same network too
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 
@@ -117,6 +119,7 @@ export async function openBench({
     const piece = file.slice(start, end + 1);
     const headers = {
       "Content-Type": "audio/mpeg",
+      "Content-Length": `${piece.length}`,
       "Access-Control-Allow-Origin": "*",
       "Accept-Ranges": "bytes",
       "Cache-Control": fault ? "no-store" : "public, max-age=31536000, immutable",
@@ -143,9 +146,7 @@ export async function openBench({
 
   // A line that breaks is what a test asked for.
   const error = (): Response => new Response("", { status: 500 });
-  const bucket = isApart
-    ? Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 120, fetch: other, error })
-    : null;
+  const bucket = isApart ? await openBucket(other) : null;
   const server = Bun.serve({
     port,
     hostname,
@@ -176,10 +177,45 @@ export async function openBench({
     line: null,
     async close() {
       await server.stop(true);
-      await bucket?.stop(true);
+      bucket?.close();
     },
   };
   return bench;
+}
+
+/**
+ * `Bun.serve` leaves out the length of an answer that comes in pieces. A real bucket says it, and
+ * without it WebKit cannot jump.
+ */
+async function openBucket(
+  answer: (request: Request) => Promise<Response>,
+): Promise<{ port: number; close: () => void }> {
+  const server = createServer((request, response) => {
+    const { range } = request.headers;
+    const asked = new Request(`http://127.0.0.1${request.url}`, {
+      headers: range === undefined ? {} : { Range: range },
+    });
+    void answer(asked)
+      .then(async ({ status, headers, body }) => {
+        response.writeHead(status, Object.fromEntries(headers));
+        response.flushHeaders();
+        for await (const piece of body ?? []) {
+          if (response.destroyed) return;
+          response.write(piece);
+        }
+        response.end();
+      })
+      // A line that breaks is what a test asked for.
+      .catch(() => response.destroy());
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    port: (server.address() as AddressInfo).port,
+    close() {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
 }
 
 function trickle(bytes: Uint8Array, { kind, bytes_per_s = 0 }: Fault): ReadableStream<Uint8Array> {
