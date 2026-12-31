@@ -287,7 +287,11 @@ describe("against the model that follows the PRD by hand", () => {
     { weight: 1, arbitrary: fc.record({ do: fc.constant("mix" as const) }) },
     { weight: 2, arbitrary: spot.map((to) => ({ do: "go" as const, ...to })) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant("next" as const) }) },
-    { weight: 1, arbitrary: fc.record({ do: fc.constant("reopen" as const) }) },
+    // Null: with the languages of before.
+    {
+      weight: 2,
+      arbitrary: fc.option(voices, { freq: 2 }).map((stack) => ({ do: "reopen" as const, stack })),
+    },
     {
       weight: 2,
       // Null: the first of those that are chosen, often the only one.
@@ -356,7 +360,7 @@ describe("against the model that follows the PRD by hand", () => {
         const every = [
           stack,
           ...[...beforePlay, ...moments.map(({ act: what }) => what)].map((what) =>
-            what.do === "change" || what.do === "blink" ? (what.stack ?? []) : [],
+            "stack" in what ? (what.stack ?? []) : [],
           ),
         ].flat();
         const files = every.flatMap((name) =>
@@ -470,9 +474,21 @@ describe("against the model that follows the PRD by hand", () => {
               const position = positionOf(room.state, 0);
               const place = model.leave(at_ms);
               compare();
+              if (what.stack) {
+                // Who was there stays in the same order: a position does not tell another one.
+                const placeOf = (name: string) =>
+                  now.findIndex((old) => old.split("-")[0] === name.split("-")[0]);
+                const stay = what.stack
+                  .filter((name) => placeOf(name) >= 0)
+                  .sort((a, b) => placeOf(a) - placeOf(b));
+                now = what.stack.map((name) =>
+                  placeOf(name) >= 0 ? (stay.shift() ?? name) : name,
+                );
+              }
               room = newRoom();
               noted = 0;
               owed.forgetRounds();
+              if (what.stack) owed.switchTo(canBeHeard());
               room.send({ type: "open", setup: setup(), position });
               model = new Model(items, now, answer, withdrawn, place);
               if (isPlaying) room.send({ type: "play" });
