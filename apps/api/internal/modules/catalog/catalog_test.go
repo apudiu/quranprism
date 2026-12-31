@@ -8,9 +8,13 @@ import (
 
 // A constraint with another name than here would answer 500 instead of saying what is wrong.
 func TestTheConstraintsWithAnAnswerExist(t *testing.T) {
-	raw, err := os.ReadFile("../../../migrations/20261231120000_create_catalog.sql")
-	if err != nil {
-		t.Fatal(err)
+	var raw []byte
+	for _, name := range []string{"20261231120000_create_catalog.sql", "20261231140000_create_text_versions.sql"} {
+		one, err := os.ReadFile("../../../migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = append(raw, one...)
 	}
 	// PostgreSQL makes the names that end in _fkey itself, and the integration tests break those.
 	own := regexp.MustCompile(`_fkey$`)

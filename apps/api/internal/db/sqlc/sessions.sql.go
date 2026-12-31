@@ -49,6 +49,15 @@ func (q *Queries) DeleteExpiredRefreshSessions(ctx context.Context) error {
 	return err
 }
 
+const deleteSessionsOfUser = `-- name: DeleteSessionsOfUser :exec
+DELETE FROM refresh_sessions WHERE user_id = $1
+`
+
+func (q *Queries) DeleteSessionsOfUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionsOfUser, userID)
+	return err
+}
+
 const getRefreshSession = `-- name: GetRefreshSession :one
 SELECT id, user_id, family_id,
        (revoked_at IS NOT NULL OR expires_at <= clock_timestamp())::BOOLEAN AS ended,
@@ -78,6 +87,42 @@ func (q *Queries) GetRefreshSession(ctx context.Context, tokenHash string) (GetR
 		&i.Reused,
 	)
 	return i, err
+}
+
+const listSessionsOfUser = `-- name: ListSessionsOfUser :many
+SELECT COALESCE(MAX(user_agent), '')::TEXT AS user_agent, MIN(created_at)::TIMESTAMPTZ AS signed_in_at,
+       MAX(created_at)::TIMESTAMPTZ AS last_used_at
+FROM refresh_sessions
+WHERE user_id = $1
+GROUP BY family_id
+ORDER BY MIN(created_at)
+`
+
+type ListSessionsOfUserRow struct {
+	UserAgent  string    `json:"user_agent"`
+	SignedInAt time.Time `json:"signed_in_at"`
+	LastUsedAt time.Time `json:"last_used_at"`
+}
+
+// One line for each sign-in, for the export (PRV-2). Never a hash.
+func (q *Queries) ListSessionsOfUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listSessionsOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionsOfUserRow{}
+	for rows.Next() {
+		var i ListSessionsOfUserRow
+		if err := rows.Scan(&i.UserAgent, &i.SignedInAt, &i.LastUsedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeAllRefreshSessionsForUser = `-- name: RevokeAllRefreshSessionsForUser :exec

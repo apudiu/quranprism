@@ -1,0 +1,60 @@
+import { message } from "@qp/ui";
+
+/** The words of the pages about Translators. */
+export const words = {
+  translator: "Translator",
+  back: "Translators",
+  name: "Name",
+  nameHint: "As the publisher writes it. For a team, the name of the team.",
+  language: "Language",
+  languageHint: "The one they translate into. It can never be changed.",
+  chooseLanguage: "Choose a language",
+  bio: "About them",
+  bioHint: "In a few sentences. Listeners can read it.",
+  none: "Nothing yet",
+  state: "State",
+  active: "Active",
+  disabled: "Disabled",
+  addedOn: "Added on",
+
+  find: "Find Translators",
+  search: "Name",
+  anyLanguage: "All languages",
+  anyState: "Active and disabled",
+  empty: "There are no Translators yet. Each belongs to one language.",
+
+  add: "New Translator",
+  create: "Add Translator",
+  created: "Translator added",
+  edit: "Edit",
+  save: "Save",
+  saved: "Saved",
+  cancel: "Cancel",
+  exists: "This language has a Translator of this name already.",
+  noArabic: "Arabic is what is translated, and has no Translators.",
+
+  disabledNote: "Nothing of this Translator is offered to listeners.",
+  disable: "Disable",
+  disableTitle: message<{ name: string }>("Disable {{ name }}?"),
+  disableText: message<{ published: string }>(
+    "Nothing of this Translator is offered to listeners any more, from now on. {{ published }}",
+  ),
+  publishedNone: "None of their Editions is published at present.",
+  publishedOne: "That is 1 published Edition.",
+  publishedMany: message<{ count: string }>("That is {{ count }} published Editions."),
+  publishedUnknown: "How many published Editions that are could not be read.",
+  publishedWait: "How many published Editions that are is still being counted.",
+  disableDone: "Translator disabled",
+  enable: "Enable",
+  enableTitle: message<{ name: string }>("Enable {{ name }}?"),
+  enableText:
+    "Their Editions that are published are offered to listeners again at once, as far as a permission allows it.",
+  enableDone: "Translator enabled",
+
+  editions: "Editions",
+  noEditions: "There is no Edition of theirs yet.",
+  addEdition: "New Edition",
+  title: "Title",
+  year: "Year",
+  source: "Source",
+};

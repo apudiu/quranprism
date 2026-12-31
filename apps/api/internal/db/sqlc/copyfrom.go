@@ -48,6 +48,129 @@ func (q *Queries) CreateAyahs(ctx context.Context, arg []CreateAyahsParams) (int
 	return q.db.CopyFrom(ctx, []string{"ayahs"}, []string{"surah_id", "number", "ordinal", "text", "sha256", "juz", "hizb", "hizb_quarter"}, &iteratorForCreateAyahs{rows: arg})
 }
 
+// iteratorForCreateImportChecks implements pgx.CopyFromSource.
+type iteratorForCreateImportChecks struct {
+	rows                 []CreateImportChecksParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCreateImportChecks) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCreateImportChecks) Values() ([]any, error) {
+	return []any{
+		r.rows[0].TextVersionID,
+		r.rows[0].Position,
+		r.rows[0].Kind,
+		r.rows[0].Pattern,
+		r.rows[0].SurahID,
+		r.rows[0].AyahFrom,
+		r.rows[0].AyahTo,
+		r.rows[0].Details,
+	}, nil
+}
+
+func (r iteratorForCreateImportChecks) Err() error {
+	return nil
+}
+
+// What a person answers.
+func (q *Queries) CreateImportChecks(ctx context.Context, arg []CreateImportChecksParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"import_checks"}, []string{"text_version_id", "position", "kind", "pattern", "surah_id", "ayah_from", "ayah_to", "details"}, &iteratorForCreateImportChecks{rows: arg})
+}
+
+// iteratorForCreateSegments implements pgx.CopyFromSource.
+type iteratorForCreateSegments struct {
+	rows                 []CreateSegmentsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCreateSegments) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCreateSegments) Values() ([]any, error) {
+	return []any{
+		r.rows[0].TextVersionID,
+		r.rows[0].SurahID,
+		r.rows[0].AyahFrom,
+		r.rows[0].AyahTo,
+		r.rows[0].Raw,
+		r.rows[0].NotesRaw,
+		r.rows[0].Runs,
+		r.rows[0].Notes,
+		r.rows[0].Spoken,
+		r.rows[0].RawSha256,
+		r.rows[0].SpokenSha256,
+		r.rows[0].SpokenWithoutAddedSha256,
+	}, nil
+}
+
+func (r iteratorForCreateSegments) Err() error {
+	return nil
+}
+
+// Segments.
+func (q *Queries) CreateSegments(ctx context.Context, arg []CreateSegmentsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"segments"}, []string{"text_version_id", "surah_id", "ayah_from", "ayah_to", "raw", "notes_raw", "runs", "notes", "spoken", "raw_sha256", "spoken_sha256", "spoken_without_added_sha256"}, &iteratorForCreateSegments{rows: arg})
+}
+
+// iteratorForCreateSurahComparisons implements pgx.CopyFromSource.
+type iteratorForCreateSurahComparisons struct {
+	rows                 []CreateSurahComparisonsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCreateSurahComparisons) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCreateSurahComparisons) Values() ([]any, error) {
+	return []any{
+		r.rows[0].TextVersionID,
+		r.rows[0].SurahID,
+		r.rows[0].Ayahs,
+		r.rows[0].Verdict,
+		r.rows[0].ComparedWith,
+		r.rows[0].ComparedBy,
+		r.rows[0].ComparedAt,
+		r.rows[0].SameAs,
+	}, nil
+}
+
+func (r iteratorForCreateSurahComparisons) Err() error {
+	return nil
+}
+
+func (q *Queries) CreateSurahComparisons(ctx context.Context, arg []CreateSurahComparisonsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"surah_comparisons"}, []string{"text_version_id", "surah_id", "ayahs", "verdict", "compared_with", "compared_by", "compared_at", "same_as"}, &iteratorForCreateSurahComparisons{rows: arg})
+}
+
 // iteratorForCreateSurahs implements pgx.CopyFromSource.
 type iteratorForCreateSurahs struct {
 	rows                 []CreateSurahsParams

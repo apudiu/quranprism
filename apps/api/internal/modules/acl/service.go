@@ -366,11 +366,11 @@ func (s *Service) AddUserToGroup(ctx context.Context, actor audit.Actor, userID,
 			}
 			return fmt.Errorf("acl: get group: %w", err)
 		}
-		if _, err := qtx.GetUserByID(ctx, userID); err != nil {
+		if _, err := qtx.LockUser(ctx, userID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrUserNotFound
 			}
-			return fmt.Errorf("acl: get user: %w", err)
+			return fmt.Errorf("acl: lock user: %w", err)
 		}
 		if err := qtx.JoinUserToGroup(ctx, sqlcdb.JoinUserToGroupParams{
 			GroupID: groupID,
@@ -410,6 +410,13 @@ func (s *Service) RemoveUserFromGroup(ctx context.Context, actor audit.Actor, us
 
 		if err := s.guardLastAdminMembershipRemove(ctx, qtx, userID, groupID); err != nil {
 			return err
+		}
+		// Or the log could name somebody who is erased at the same moment.
+		if _, err := qtx.LockUser(ctx, userID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrMembershipNotFound
+			}
+			return fmt.Errorf("acl: lock user: %w", err)
 		}
 
 		if err := qtx.RemoveUserFromGroup(ctx, sqlcdb.RemoveUserFromGroupParams{

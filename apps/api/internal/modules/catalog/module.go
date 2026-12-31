@@ -3,6 +3,7 @@ package catalog
 import (
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -18,5 +19,6 @@ var Module = fx.Module("catalog",
 		),
 		fx.Annotate(jobs, fx.ResultTags(`group:"jobs"`)),
 	),
+	personal.Provide(newPersonalData),
 	fx.Invoke(refuseOtherMode),
 )

@@ -172,3 +172,6 @@ SELECT EXISTS (
 SELECT EXISTS (
     SELECT 1 FROM group_permission WHERE group_id = $1 AND permission_id = $2
 )::BOOLEAN AS exists;
+
+-- name: RemoveUserFromAllGroups :exec
+DELETE FROM group_user WHERE user_id = $1;

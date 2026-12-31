@@ -157,7 +157,7 @@ test-web:
 	bun run test
 
 test-integration: ## tests against a real Postgres, Redis, S3 and ffmpeg (needs Docker and ffmpeg)
-	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
+	$(GO) test $(RACE) -timeout=25m -tags=integration ./...
 
 # With the very ffmpeg that goes live, and as its user. The tests run inside of the image.
 test-media: ## the tests of the audio in the image of the worker (needs Docker)

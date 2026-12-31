@@ -23,3 +23,14 @@ UPDATE login_attempts SET succeeded = TRUE WHERE id = $1;
 -- name: DeleteOldLoginAttempts :exec
 -- Keeps the table from growing without end. Safe to run at any time.
 DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days';
+
+-- name: ListLoginAttemptsOfUser :many
+SELECT a.succeeded, a.created_at
+FROM login_attempts a
+JOIN users u ON u.email = a.email
+WHERE u.id = $1
+ORDER BY a.created_at;
+
+-- name: DeleteLoginAttemptsOfUser :exec
+-- They are kept by address, so this works only as long as the row of the user is there.
+DELETE FROM login_attempts WHERE email = (SELECT u.email FROM users u WHERE u.id = $1);

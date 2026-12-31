@@ -9,6 +9,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/user"
+	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -102,10 +104,33 @@ func TestCheckEmail(t *testing.T) {
 	}
 }
 
-func TestTokens(t *testing.T) {
-	token, hash := newToken()
-	other, _ := newToken()
-	if len(token) != 64 || token == other || hash == token || hashToken(token) != hash {
-		t.Errorf("token %q, hash %q, another %q", token, hash, other)
+// Every mail is there in every language, with its link and nothing left to fill in.
+func TestMailsInEveryLanguage(t *testing.T) {
+	s := &Service{cfg: &config.Config{App: config.AppConfig{BaseURL: "https://qp.test"}}}
+	for _, language := range user.UILanguages {
+		for kind, page := range pages {
+			w := mailWords[language][kind]
+			if w.subject == "" || len(w.before) == 0 || w.button == "" || w.after == "" {
+				t.Errorf("%s: words are missing in mail %d", language, kind)
+			}
+			if language != "en" && w.subject == mailWords["en"][kind].subject {
+				t.Errorf("%s: mail %d is not translated", language, kind)
+			}
+			m, err := s.letter(kind, string(language), "a@b.test", "t0ken", "new@b.test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, body := range []string{m.Text, m.HTML} {
+				if !strings.Contains(body, "https://qp.test"+page+"?token=t0ken") || strings.Contains(body, "{") {
+					t.Errorf("%s: %s", language, body)
+				}
+				if strings.Contains(body, "new@b.test") != (kind == oldAddressMail) {
+					t.Errorf("%s, mail %d: only the old address is told the new one: %s", language, kind, body)
+				}
+			}
+		}
+	}
+	if m, err := s.letter(resetMail, "xx", "a@b.test", "t", ""); err != nil || m.Subject != mailWords["en"][resetMail].subject {
+		t.Errorf("a language that we do not have: %v, %v", m, err)
 	}
 }

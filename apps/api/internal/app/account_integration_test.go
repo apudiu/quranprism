@@ -138,14 +138,8 @@ func TestNoAnswerTellsWhetherAnAddressIsKnown(t *testing.T) {
 // The jobs that send links hold an address, so they go once they are done or given up.
 func noJobLeft(t *testing.T, app *apptest.App) {
 	t.Helper()
-	left := 0
-	for range 200 {
-		if left = app.Count(`SELECT COUNT(*) FROM river_job`); left == 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Errorf("%d jobs are left", left)
+	// Five attempts take four seconds, because the queue is looked at once a second.
+	eventually(t, "no job is left", func() bool { return app.Count(`SELECT COUNT(*) FROM river_job`) == 0 })
 }
 
 // The request does the same for every address: it queues one job, and nothing else. What is

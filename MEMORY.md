@@ -9,7 +9,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 **Database**
 - [sqlc-conventions](memory/sqlc-conventions.md): writing queries or `sqlc.yaml`
 - [migrations-after-a-merge](memory/migrations-after-a-merge.md): merging a branch with migrations
-- [order-of-locks-on-a-user](memory/order-of-locks-on-a-user.md): changing sessions, password or address of a user
+- [order-of-locks-on-a-user](memory/order-of-locks-on-a-user.md): changing, erasing or writing to a user, or a deadlock
 - [postgres-18-volume](memory/postgres-18-volume.md): PostgreSQL in a container
 
 **API**
@@ -18,6 +18,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [ids-compared-as-text](memory/ids-compared-as-text.md): "is this my own?"
 - [jobs-and-messages](memory/jobs-and-messages.md): a job, a timer, or something sent through NATS
 - [catalog-rules](memory/catalog-rules.md): showing, storing or playing something that has a Source
+- [sending-mail](memory/sending-mail.md): a new email, or a change to how they are sent
 - [files-and-audio](memory/files-and-audio.md): taking, measuring, showing or playing a file
 - [bcrypt-under-the-race-detector](memory/bcrypt-under-the-race-detector.md): Go tests that are very slow
 
@@ -26,6 +27,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [kobalte-2-pitfalls](memory/kobalte-2-pitfalls.md): dialogs, menus, tabs, choosing from a list
 - [sound-in-browsers](memory/sound-in-browsers.md): the audio element, or a test that hears or hides a page
 - [two-copies-of-solid](memory/two-copies-of-solid.md): nothing reacts, no effect runs
+- [admin-app-in-a-browser](memory/admin-app-in-a-browser.md): a white page in Chrome, or a test that sends a file
 
 **Tools and data**
 - [bun-traps](memory/bun-traps.md): scripts, images, or a check that passes too easily

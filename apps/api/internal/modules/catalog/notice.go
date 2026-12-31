@@ -72,9 +72,11 @@ func jobs(s *Service) queue.Jobs {
 		Register: func(w *river.Workers) {
 			river.AddWorker(w, &purgeFilesWorker{svc: s})
 			river.AddWorker(w, &permissionNoticeWorker{svc: s})
+			river.AddWorker(w, &textImportWorker{svc: s})
+			river.AddWorker(w, &textCheckWorker{svc: s})
 		},
 		// An hour into the day by which permissions are counted, so that no clock that is a
 		// little slow still says yesterday.
-		Periodic: []*river.PeriodicJob{queue.Daily(1, PermissionNoticeArgs{})},
+		Periodic: []*river.PeriodicJob{queue.Daily(1, PermissionNoticeArgs{}), queue.Daily(3, TextCheckArgs{})},
 	}
 }

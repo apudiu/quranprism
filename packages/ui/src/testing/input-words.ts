@@ -35,5 +35,12 @@ export const inputWords: InputText = {
   clear: "Clear",
   clearAll: "Clear all",
   clearSearch: "Clear the search",
+  chooseOrDrop: "Choose a file, or drop it here",
+  chooseFile: "A file is needed.",
+  fileTooLarge: (size, most) => `${size} is more than ${most}.`,
+  fileOfOtherKind: "Not this kind of file.",
+  fileEmpty: "Nothing in it.",
+  removeFile: "Take the file away",
+  uploading: "Uploading",
   reason: "Reason",
 };

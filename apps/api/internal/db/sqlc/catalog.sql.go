@@ -420,6 +420,35 @@ func (q *Queries) FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, 
 	return i, err
 }
 
+const forgetBlockCreator = `-- name: ForgetBlockCreator :exec
+UPDATE country_blocks SET created_by = NULL WHERE created_by = $1::UUID
+`
+
+func (q *Queries) ForgetBlockCreator(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetBlockCreator, dollar_1)
+	return err
+}
+
+const forgetPermissionStaff = `-- name: ForgetPermissionStaff :exec
+UPDATE permission_records
+SET created_by = NULLIF(created_by, $1::UUID), withdrawn_by = NULLIF(withdrawn_by, $1::UUID)
+WHERE created_by = $1::UUID OR withdrawn_by = $1::UUID
+`
+
+func (q *Queries) ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPermissionStaff, userID)
+	return err
+}
+
+const forgetSourceDecider = `-- name: ForgetSourceDecider :exec
+UPDATE sources SET decided_by = NULL WHERE decided_by = $1::UUID
+`
+
+func (q *Queries) ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetSourceDecider, dollar_1)
+	return err
+}
+
 const getEdition = `-- name: GetEdition :one
 SELECT id, slug, translator_id, source_id, title, year, edition, isbn, reviser, numbering, state, created_at, updated_at FROM editions WHERE id = $1
 `
@@ -447,7 +476,8 @@ func (q *Queries) GetEdition(ctx context.Context, id uuid.UUID) (Edition, error)
 
 const getEditionStanding = `-- name: GetEditionStanding :one
 SELECT (s.state = 'approved')::BOOLEAN AS source_approved, (NOT t.is_disabled)::BOOLEAN AS translator_enabled,
-    EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), TRUE))::BOOLEAN AS text_display_covered
+    EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), TRUE))::BOOLEAN AS text_display_covered,
+    EXISTS (SELECT FROM text_versions v WHERE v.edition_id = e.id AND v.state = 'published')::BOOLEAN AS has_text
 FROM editions e
 JOIN sources s ON s.id = e.source_id
 JOIN translators t ON t.id = e.translator_id
@@ -458,14 +488,20 @@ type GetEditionStandingRow struct {
 	SourceApproved     bool `json:"source_approved"`
 	TranslatorEnabled  bool `json:"translator_enabled"`
 	TextDisplayCovered bool `json:"text_display_covered"`
+	HasText            bool `json:"has_text"`
 }
 
-// What an Edition needs before it is published, beside its text. Whether the text is the
-// latest is asked anew for each Surah that is offered.
+// What an Edition needs before it is published. Whether its text is the latest is asked anew
+// for each Surah that is offered, and whether there is still one that is published.
 func (q *Queries) GetEditionStanding(ctx context.Context, id uuid.UUID) (GetEditionStandingRow, error) {
 	row := q.db.QueryRow(ctx, getEditionStanding, id)
 	var i GetEditionStandingRow
-	err := row.Scan(&i.SourceApproved, &i.TranslatorEnabled, &i.TextDisplayCovered)
+	err := row.Scan(
+		&i.SourceApproved,
+		&i.TranslatorEnabled,
+		&i.TextDisplayCovered,
+		&i.HasText,
+	)
 	return i, err
 }
 

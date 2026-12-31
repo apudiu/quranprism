@@ -369,3 +369,23 @@ func hexSHA256(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// PinnedAyah is an Ayah as the files of this program have it.
+type PinnedAyah struct {
+	Surah, Number int16
+	Text          string
+}
+
+// Pinned are all Ayahs in their order, for whoever has to match something with them. It asks
+// no database, and what comes out of it is not for listeners: that is the Service.
+func Pinned() ([]PinnedAyah, error) {
+	p, err := load()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PinnedAyah, len(p.ayahs))
+	for i, a := range p.ayahs {
+		out[i] = PinnedAyah{a.SurahID, a.Number, a.Text}
+	}
+	return out, nil
+}

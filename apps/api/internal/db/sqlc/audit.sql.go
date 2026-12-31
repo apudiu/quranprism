@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const forgetInAuditLog = `-- name: ForgetInAuditLog :exec
+UPDATE audit_log
+SET actor_user_id = NULLIF(actor_user_id, $1::UUID),
+    subject_id    = CASE WHEN subject_type = 'user' THEN NULLIF(subject_id, $1::UUID) ELSE subject_id END,
+    changes       = CASE WHEN subject_type = 'user' AND subject_id = $1::UUID
+                         THEN audit_changes_of_nobody(changes) ELSE changes END
+WHERE actor_user_id = $1::UUID
+   OR (subject_type = 'user' AND subject_id = $1::UUID)
+`
+
+// PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on. The one
+// change that the trigger lets through.
+func (q *Queries) ForgetInAuditLog(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetInAuditLog, userID)
+	return err
+}
+
 const listAuditLog = `-- name: ListAuditLog :many
 WITH page AS (
     SELECT a.id, a.actor_user_id, a.actor_kind, a.action, a.subject_type, a.subject_id, a.changes, a.created_at, COUNT(*) OVER() AS total

@@ -12,6 +12,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
+	"github.com/apudiu/quranprism/api/internal/platform/secret"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -94,7 +95,7 @@ func (s *Service) Refresh(ctx context.Context, token, userAgent string) (*Sessio
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 	defer cancel()
 
-	hash := hashToken(token)
+	hash := secret.Hash(token)
 	found, err := s.q.GetRefreshSession(ctx, hash)
 	if db.IsNoRows(err) {
 		return nil, httperr.Unauthorized()
@@ -144,7 +145,7 @@ func (s *Service) Refresh(ctx context.Context, token, userAgent string) (*Sessio
 
 // Logout ends the session of a token. For one that is not known there is nothing to do.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	found, err := s.q.GetRefreshSession(ctx, hashToken(token))
+	found, err := s.q.GetRefreshSession(ctx, secret.Hash(token))
 	if db.IsNoRows(err) {
 		return nil
 	}
@@ -178,7 +179,7 @@ func (s *Service) endSessions(ctx context.Context, id uuid.UUID, end func(*sqlcd
 
 // newSession adds a token to a family. The caller holds the lock on the user.
 func (s *Service) newSession(ctx context.Context, q *sqlcdb.Queries, id, family uuid.UUID, userAgent string) (*Session, error) {
-	token, hash := newToken()
+	token, hash := secret.New()
 	expires := time.Now().Add(s.cfg.JWT.RefreshTTL)
 	if err := q.CreateRefreshSession(ctx, sqlcdb.CreateRefreshSessionParams{
 		UserID: id, FamilyID: family, TokenHash: hash, UserAgent: cleanUserAgent(userAgent), ExpiresAt: expires,
@@ -194,7 +195,7 @@ func (s *Service) newSession(ctx context.Context, q *sqlcdb.Queries, id, family 
 
 // sessionFamily is the family of a token of this user, or none.
 func sessionFamily(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID, token string) (uuid.UUID, error) {
-	row, err := q.GetRefreshSession(ctx, hashToken(token))
+	row, err := q.GetRefreshSession(ctx, secret.Hash(token))
 	if db.IsNoRows(err) || err == nil && (row.Ended || row.UserID != id) {
 		return uuid.Nil, nil
 	}

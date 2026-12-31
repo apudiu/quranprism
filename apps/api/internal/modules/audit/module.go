@@ -3,6 +3,7 @@ package audit
 import (
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -16,4 +17,5 @@ var Module = fx.Module("audit",
 			fx.ResultTags(`group:"routes"`),
 		),
 	),
+	personal.Provide(newPersonalData),
 )

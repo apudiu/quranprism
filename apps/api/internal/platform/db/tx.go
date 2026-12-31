@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -61,4 +62,24 @@ func BrokenConstraint(err error) string {
 		return ""
 	}
 	return pgErr.ConstraintName
+}
+
+// Again runs a transaction once more when PostgreSQL has ended it because two were waiting for
+// each other. fn has to stand that: nothing in it reaches outside of the database.
+func Again(ctx context.Context, fn func() error) error {
+	const tries = 5
+	var err error
+	for try := range tries {
+		if err = fn(); !deadlocked(err) || ctx.Err() != nil {
+			return err
+		}
+		// Not at once, or the same two could meet again.
+		time.Sleep(time.Duration(try+1) * 20 * time.Millisecond)
+	}
+	return err
+}
+
+func deadlocked(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "40P01"
 }

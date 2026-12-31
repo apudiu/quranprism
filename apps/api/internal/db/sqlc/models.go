@@ -49,6 +49,29 @@ type Ayah struct {
 	HizbQuarter int16  `json:"hizb_quarter"`
 }
 
+type Bookmark struct {
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	SurahID    int16     `json:"surah_id"`
+	AyahNumber int16     `json:"ayah_number"`
+	NoteMd     *string   `json:"note_md"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type BookmarkCategory struct {
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type BookmarkCategoryLink struct {
+	BookmarkID uuid.UUID `json:"bookmark_id"`
+	CategoryID uuid.UUID `json:"category_id"`
+	UserID     uuid.UUID `json:"user_id"`
+}
+
 type Consent struct {
 	ID      uuid.UUID `json:"id"`
 	UserID  uuid.UUID `json:"user_id"`
@@ -122,6 +145,22 @@ type GroupUser struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ImportCheck struct {
+	ID            uuid.UUID          `json:"id"`
+	TextVersionID uuid.UUID          `json:"text_version_id"`
+	Position      int32              `json:"position"`
+	Kind          string             `json:"kind"`
+	Pattern       string             `json:"pattern"`
+	SurahID       *int16             `json:"surah_id"`
+	AyahFrom      *int16             `json:"ayah_from"`
+	AyahTo        *int16             `json:"ayah_to"`
+	Details       []byte             `json:"details"`
+	Answer        []byte             `json:"answer"`
+	Reason        string             `json:"reason"`
+	AnsweredBy    pgtype.UUID        `json:"answered_by"`
+	AnsweredAt    pgtype.Timestamptz `json:"answered_at"`
+}
+
 type Installation struct {
 	OneRow    bool      `json:"one_row"`
 	Mode      string    `json:"mode"`
@@ -143,6 +182,44 @@ type LoginAttempt struct {
 	ID        uuid.UUID `json:"id"`
 	Email     string    `json:"email"`
 	Succeeded bool      `json:"succeeded"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Notification struct {
+	ID              uuid.UUID          `json:"id"`
+	RecipientUserID uuid.UUID          `json:"recipient_user_id"`
+	Type            string             `json:"type"`
+	EntityType      string             `json:"entity_type"`
+	EntityID        uuid.UUID          `json:"entity_id"`
+	ActorUserID     pgtype.UUID        `json:"actor_user_id"`
+	ActorCount      int32              `json:"actor_count"`
+	Actors          []uuid.UUID        `json:"actors"`
+	Data            []byte             `json:"data"`
+	SeenAt          pgtype.Timestamptz `json:"seen_at"`
+	ReadAt          pgtype.Timestamptz `json:"read_at"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+type NotificationEmail struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	Type      string             `json:"type"`
+	JobID     int64              `json:"job_id"`
+	ClaimedAt time.Time          `json:"claimed_at"`
+	SentAt    pgtype.Timestamptz `json:"sent_at"`
+}
+
+type NotificationPreference struct {
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
+	Email     bool      `json:"email"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type NotificationUnsubscribe struct {
+	TokenHash string    `json:"token_hash"`
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -256,6 +333,21 @@ type SajdahNote struct {
 	Reviewed     bool     `json:"reviewed"`
 }
 
+type Segment struct {
+	TextVersionID            uuid.UUID `json:"text_version_id"`
+	SurahID                  int16     `json:"surah_id"`
+	AyahFrom                 int16     `json:"ayah_from"`
+	AyahTo                   int16     `json:"ayah_to"`
+	Raw                      string    `json:"raw"`
+	NotesRaw                 string    `json:"notes_raw"`
+	Runs                     []byte    `json:"runs"`
+	Notes                    []byte    `json:"notes"`
+	Spoken                   string    `json:"spoken"`
+	RawSha256                string    `json:"raw_sha256"`
+	SpokenSha256             string    `json:"spoken_sha256"`
+	SpokenWithoutAddedSha256 string    `json:"spoken_without_added_sha256"`
+}
+
 type Source struct {
 	ID           uuid.UUID          `json:"id"`
 	Slug         string             `json:"slug"`
@@ -284,11 +376,50 @@ type Surah struct {
 	Bismillah       *string `json:"bismillah"`
 }
 
+type SurahComparison struct {
+	TextVersionID uuid.UUID          `json:"text_version_id"`
+	SurahID       int16              `json:"surah_id"`
+	Ayahs         []int16            `json:"ayahs"`
+	Verdict       *string            `json:"verdict"`
+	ComparedWith  string             `json:"compared_with"`
+	ComparedBy    pgtype.UUID        `json:"compared_by"`
+	ComparedAt    pgtype.Timestamptz `json:"compared_at"`
+	SameAs        pgtype.UUID        `json:"same_as"`
+}
+
 type SurahMeaning struct {
 	SurahID  int16  `json:"surah_id"`
 	Language string `json:"language"`
 	Meaning  string `json:"meaning"`
 	Reviewed bool   `json:"reviewed"`
+}
+
+type TextVersion struct {
+	ID             uuid.UUID          `json:"id"`
+	EditionID      uuid.UUID          `json:"edition_id"`
+	State          string             `json:"state"`
+	FileKey        string             `json:"file_key"`
+	FileBytes      int64              `json:"file_bytes"`
+	FileSha256     string             `json:"file_sha256"`
+	MappingKey     string             `json:"mapping_key"`
+	RetrievedOn    pgtype.Date        `json:"retrieved_on"`
+	Version        string             `json:"version"`
+	ReleasedAt     pgtype.Timestamptz `json:"released_at"`
+	Format         string             `json:"format"`
+	About          []byte             `json:"about"`
+	Rules          int16              `json:"rules"`
+	RowsSha256     string             `json:"rows_sha256"`
+	Problems       []byte             `json:"problems"`
+	ProblemCount   int32              `json:"problem_count"`
+	SegmentCount   int32              `json:"segment_count"`
+	SegmentsSha256 string             `json:"segments_sha256"`
+	PassedAt       pgtype.Timestamptz `json:"passed_at"`
+	Reason         string             `json:"reason"`
+	DecidedBy      pgtype.UUID        `json:"decided_by"`
+	DecidedAt      pgtype.Timestamptz `json:"decided_at"`
+	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      time.Time          `json:"created_at"`
 }
 
 type Translator struct {

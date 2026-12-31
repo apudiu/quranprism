@@ -60,6 +60,16 @@ export interface InputText {
   /** The cross at what was typed. */
   clearSearch: string;
 
+  /** In a field for a file, while there is none, and under it when one is needed. */
+  chooseOrDrop: string;
+  chooseFile: string;
+  /** Under a file that cannot be taken, with its size and the largest one. */
+  fileTooLarge: (size: string, most: string) => string;
+  fileOfOtherKind: string;
+  fileEmpty: string;
+  removeFile: string;
+  uploading: string;
+
   reason: string;
 }
 

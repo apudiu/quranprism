@@ -118,6 +118,7 @@ export const samples = {
   selectSearch: ["Select with search", "Select, from 8 choices on"],
   selectSeveral: ["Select for several", "SelectSeveral"],
   chooseSeveral: ["Several of a few", "ChooseSeveral"],
+  fileField: ["File field", "FileInput"],
   search: ["Search field", "Combobox"],
   searchAdd: ["Search field that can add", "Combobox onAdd"],
   submit: ["Button that sends", "SubmitButton"],
