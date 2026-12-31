@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isPublicPath, loginPath, safeRedirect } from "./paths";
+import { forgotPassword, isPublicPath, loginPath, safeRedirect, webApp } from "./paths";
 
 describe("safeRedirect", () => {
   it.each([
@@ -37,6 +37,18 @@ describe("safeRedirect", () => {
     const url = new URL(loginPath("/groups?a=1&b=2"), "http://x");
     expect(safeRedirect(url.searchParams.get("redirect"))).toBe("/groups?a=1&b=2");
   });
+});
+
+it("knows the web app only when that is another place (ADM-15)", () => {
+  expect([webApp(), forgotPassword()]).toEqual([
+    "https://quranprism.test/",
+    "https://quranprism.test/forgot-password",
+  ]);
+  for (const address of ["", "/", location.origin, `${location.origin}/listen`]) {
+    vi.stubEnv("VITE_WEB_URL", address);
+    expect([webApp(), forgotPassword()], address).toEqual([undefined, undefined]);
+  }
+  vi.unstubAllEnvs();
 });
 
 it("treats the sign-in page as public however the router would match it", () => {

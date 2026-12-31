@@ -19,7 +19,9 @@ COPY apps ./apps
 ARG APP=web
 # Where the browser finds the API. Empty: on the address of the pages, under /v1.
 ARG VITE_API_BASE_URL=
-RUN VITE_API_BASE_URL="${VITE_API_BASE_URL}" sh -c 'bun run generate && bun run --filter "@qp/${APP}" build'
+# Where the web app for listeners is. The admin app does not build without it.
+ARG VITE_WEB_URL=
+RUN VITE_API_BASE_URL="${VITE_API_BASE_URL}" VITE_WEB_URL="${VITE_WEB_URL}" sh -c 'bun run generate && bun run --filter "@qp/${APP}" build'
 
 FROM oven/bun:1.5.0-slim
 

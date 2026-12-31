@@ -7,7 +7,7 @@ import { Page } from "~/components/Page";
 import { useMe } from "~/lib/account";
 import { t } from "~/lib/i18n";
 import { replacePage } from "~/lib/page";
-import { WEB_APP } from "~/lib/paths";
+import { webApp } from "~/lib/paths";
 
 const LEAVE_AFTER_MS = 10_000;
 
@@ -18,10 +18,11 @@ const LEAVE_AFTER_MS = 10_000;
  */
 export function NotStaff(): JSX.Element {
   const me = useMe();
+  const web = webApp();
   const [isStaying, setStaying] = createSignal(false);
   createEffect(isStaying, (stays) => {
-    if (stays) return;
-    const timer = setTimeout(() => replacePage(WEB_APP), LEAVE_AFTER_MS);
+    if (stays || !web) return;
+    const timer = setTimeout(() => replacePage(web), LEAVE_AFTER_MS);
     return () => clearTimeout(timer);
   });
   return (
@@ -32,16 +33,18 @@ export function NotStaff(): JSX.Element {
             ? t("notStaff.unconfirmed", { email: me.data.email })
             : t("notStaff.text", { email: me.data?.email ?? "" })
         }
-        detail={isStaying() ? undefined : t("notStaff.leaving")}
+        detail={isStaying() || !web ? undefined : t("notStaff.leaving")}
         action={
-          <div class="flex flex-wrap gap-2">
-            <Button href={WEB_APP} variant="primary">
-              {t("notStaff.go")}
-            </Button>
-            <Show when={!isStaying()}>
-              <Button onClick={() => setStaying(true)}>{t("notStaff.stay")}</Button>
-            </Show>
-          </div>
+          web && (
+            <div class="flex flex-wrap gap-2">
+              <Button href={web} variant="primary">
+                {t("notStaff.go")}
+              </Button>
+              <Show when={!isStaying()}>
+                <Button onClick={() => setStaying(true)}>{t("notStaff.stay")}</Button>
+              </Show>
+            </div>
+          )
         }
       />
     </Page>

@@ -5,6 +5,8 @@ import { fileRoutes } from "filesystem-routing/vite";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { webAddress } from "./src/lib/web-address";
+
 // The shared tsconfig gives app code no globals of a server on purpose. This file needs one.
 declare const process: { env: Record<string, string | undefined> };
 
@@ -24,6 +26,20 @@ const noDesignPages: Plugin = {
       const page = file.moduleIds.find((id) => id.includes("/src/modules/design/"));
       if (page) this.error(`${file.fileName} has ${page}, which belongs to no build`);
     }
+  },
+};
+
+/** Without it nobody who is sent to the web app would arrive (ADM-15). */
+const needsWebAddress: Plugin = {
+  name: "needs-web-address",
+  apply: "build",
+  configResolved({ env }) {
+    const given = env.VITE_WEB_URL as string | undefined;
+    if (webAddress(given)) return;
+    throw new Error(
+      `VITE_WEB_URL is ${given ? `"${given}"` : "missing"}. A build of the admin app needs the full address of the ` +
+        'web app for listeners, such as "https://quranprism.example": for the image as --build-arg (docs/RUNNING.md).',
+    );
   },
 };
 
@@ -47,8 +63,10 @@ export default defineConfig(({ mode }) => ({
     fileRoutes({ types: true }),
     tailwindcss(),
     noDesignPages,
+    needsWebAddress,
   ],
   test: {
+    env: { VITE_WEB_URL: "https://quranprism.test" },
     environment: "jsdom",
     // More than what one step may wait (lib/testing.tsx).
     testTimeout: 30_000,

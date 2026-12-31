@@ -1,4 +1,5 @@
 // The frame of the whole app: what is in it, for whom, and that it stays when a page breaks.
+import { focusManager } from "@tanstack/solid-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { replacePage } from "~/lib/page";
@@ -62,7 +63,55 @@ it("tells somebody who may open nothing, and takes them to the web app (ADM-15)"
   expect(api.times(LIST)).toBe(0);
   expect(replacePage).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(replacePage).toHaveBeenCalledOnce();
+  expect(replacePage).toHaveBeenCalledExactlyOnceWith("https://quranprism.test/");
+});
+
+it("only says so when the address of the web app leads back here, and never loads itself", async () => {
+  vi.stubEnv("VITE_WEB_URL", `${location.origin}/`);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  api.permissions.ann = [];
+  openApp("/groups");
+  await shows("This is for staff");
+  expect(text()).not.toContain("10 seconds");
+  expect(main().querySelector("a, button")).toBeNull();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(replacePage).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
+});
+
+it("asks again who it is at each return to the tab, also after a moment", async () => {
+  openApp("/groups");
+  await shows("Editors");
+  const before = api.times("GET /v1/me");
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await until(() => expect(api.times("GET /v1/me")).toBe(before + 1));
+  focusManager.setFocused(undefined);
+});
+
+it("takes everything away when the API says that the account is disabled (ACC-7)", async () => {
+  openApp("/groups");
+  await shows("Editors");
+  api.fail(LIST, 403, { code: "account_disabled" });
+  await comeBack();
+  await until(() => expect(replacePage).toHaveBeenCalledWith("/login?redirect=%2Fgroups"));
+  await until(() => expect(text()).not.toContain("Editors"));
+  document.documentElement.style.visibility = "";
+});
+
+it("asks before a sign-out that would lose what was typed", async () => {
+  openApp("/groups");
+  await shows("Editors");
+  const form = main().appendChild(document.createElement("form"));
+  form.dataset.unsaved = "";
+  inFrame("header", "Account of ann@example.com")!.click();
+  await dialogShows("ann@example.com");
+  await press("Sign out");
+  await dialogShows("Leave without saving?");
+  expect(api.times("POST /v1/auth/logout")).toBe(0);
+  await press("Leave");
+  await until(() => expect(replacePage).toHaveBeenCalledWith("/login"));
+  document.documentElement.style.visibility = "";
 });
 
 it("stays there when that is asked for", async () => {

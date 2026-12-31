@@ -11,7 +11,7 @@ import { useSignOut } from "~/components/shell/sign-out";
 import { useMe } from "~/lib/account";
 import { t } from "~/lib/i18n";
 import { useMenu } from "~/lib/menu";
-import { WEB_APP } from "~/lib/paths";
+import { webApp } from "~/lib/paths";
 
 /**
  * Who is signed in, and nothing to press: it stands where More was pressed. Each on one line, so
@@ -35,12 +35,16 @@ export function AccountLinks(): JSX.Element {
   return (
     <>
       <ul class="space-y-0.5">
-        <li>
-          {/* The account itself is kept there: the name, the password, the data. */}
-          <NavLink href={WEB_APP} icon={ExternalLink} current={undefined}>
-            {t("shell.webApp")}
-          </NavLink>
-        </li>
+        <Show when={webApp()}>
+          {(web) => (
+            <li>
+              {/* The account itself is kept there: the name, the password, the data. */}
+              <NavLink href={web()} icon={ExternalLink} current={undefined}>
+                {t("shell.webApp")}
+              </NavLink>
+            </li>
+          )}
+        </Show>
         {/* It leaves the menu open: whoever tries one may want the next. */}
         <li>
           <ThemeSwitch row />

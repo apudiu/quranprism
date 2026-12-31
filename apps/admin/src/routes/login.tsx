@@ -15,7 +15,7 @@ import { ErrorNotice } from "~/components/ErrorNotice";
 import { Page } from "~/components/Page";
 import { EndedNotice } from "~/components/shell/EndedNotice";
 import { format, t } from "~/lib/i18n";
-import { FORGOT_PASSWORD, safeRedirect } from "~/lib/paths";
+import { forgotPassword, safeRedirect } from "~/lib/paths";
 import { useSession } from "~/lib/session";
 
 /** A wrong password is not told from an unknown address: the API does not either. */
@@ -122,14 +122,18 @@ export default function Login() {
             <ErrorNotice message={t("errors.network")} onRetry={() => void restore()} />
           </div>
         </Show>
-        <p class="mt-4">
-          <a
-            href={FORGOT_PASSWORD}
-            class="touch-target text-brand underline-offset-2 hover:underline"
-          >
-            {t("auth.forgotPassword")}
-          </a>
-        </p>
+        <Show when={forgotPassword()}>
+          {(address) => (
+            <p class="mt-4">
+              <a
+                href={address()}
+                class="touch-target text-brand underline-offset-2 hover:underline"
+              >
+                {t("auth.forgotPassword")}
+              </a>
+            </p>
+          )}
+        </Show>
       </Page>
     </>
   );

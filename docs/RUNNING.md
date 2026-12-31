@@ -61,7 +61,8 @@ Two images. Both take their settings from the environment.
 - **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:worker`, `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `admin:grant`.
   Before each new version: `migrate:up`, `migrate:queue`, `seed:run`. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
-  the API, or `VITE_API_BASE_URL` names the API when the image is built.
+  the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
+  the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
 
 What has to be right in front of them:
 

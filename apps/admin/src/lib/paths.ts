@@ -1,3 +1,5 @@
+import { webAddress } from "~/lib/web-address";
+
 export const HOME = "/";
 export const LOGIN = "/login";
 /** The pages of all shared parts, in development only. */
@@ -5,10 +7,19 @@ export const DEMO = "/design";
 /** One kind of them, such as the buttons. */
 export const demoPart = (kind: string): string => `${DEMO}/${kind}`;
 
-/** Where listeners are. Whoever is no member of staff is sent there (ADM-15). */
-export const WEB_APP = `${(import.meta.env.VITE_WEB_URL ?? "").replace(/\/+$/, "")}/`;
+/**
+ * Where listeners are. Whoever is no member of staff is sent there (ADM-15). undefined when the
+ * address is missing or leads back to this app: going there would load this page again and again.
+ */
+export function webApp(): string | undefined {
+  const address = webAddress(import.meta.env.VITE_WEB_URL);
+  return address && new URL(address).origin !== location.origin ? `${address}/` : undefined;
+}
 /** The email about a new password leads there too. */
-export const FORGOT_PASSWORD = `${WEB_APP}forgot-password`;
+export const forgotPassword = (): string | undefined => {
+  const web = webApp();
+  return web && `${web}forgot-password`;
+};
 
 /** Whether an address is a page or inside it: /groups/7 is at /groups, /groups-old is not. */
 export const isAt = (pathname: string, href: string): boolean =>
