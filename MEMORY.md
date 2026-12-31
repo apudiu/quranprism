@@ -21,6 +21,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [recitation-rules](memory/recitation-rules.md): Reciters, their files, uploads, or what of them is complete
 - [what-is-offered](memory/what-is-offered.md): what listeners may hear, permissions, or a change to that rule
 - [sending-mail](memory/sending-mail.md): a new email, or a change to how they are sent
+- [personal-data](memory/personal-data.md): keeping anything about people, showing people to others, or erasing
 - [files-and-audio](memory/files-and-audio.md): taking, measuring, showing or playing a file
 - [bcrypt-under-the-race-detector](memory/bcrypt-under-the-race-detector.md): Go tests that are very slow
 

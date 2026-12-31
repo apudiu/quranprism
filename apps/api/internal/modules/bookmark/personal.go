@@ -11,9 +11,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
-type personalData struct{ q *sqlcdb.Queries }
+type personalData struct{}
 
-func newPersonalData(q *sqlcdb.Queries) personalData { return personalData{q} }
+func newPersonalData() personalData { return personalData{} }
 
 func (personalData) Places() []personal.Place {
 	return []personal.Place{
@@ -23,13 +23,16 @@ func (personalData) Places() []personal.Place {
 	}
 }
 
-func (p personalData) Export(ctx context.Context, id uuid.UUID) (string, any, error) {
+func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, any, error) {
 	const name = "bookmarks"
-	bookmarks, err := p.q.ExportBookmarks(ctx, id)
-	if err != nil {
-		return name, nil, fmt.Errorf("bookmark: export: %w", err)
-	}
-	categories, err := p.q.ListBookmarkCategories(ctx, id)
+	bookmarks := personal.Paged(func(limit, offset int32) ([]sqlcdb.ExportBookmarksRow, error) {
+		rows, err := q.ExportBookmarks(ctx, sqlcdb.ExportBookmarksParams{UserID: id, MaxRows: limit, Skip: offset})
+		if err != nil {
+			return nil, fmt.Errorf("bookmark: export: %w", err)
+		}
+		return rows, nil
+	})
+	categories, err := q.ListBookmarkCategories(ctx, id)
 	if err != nil {
 		return name, nil, fmt.Errorf("bookmark: export categories: %w", err)
 	}

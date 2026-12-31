@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -68,11 +69,46 @@ func (g *Guard) Limited(scope string, limit int, window time.Duration, op huma.O
 	return op
 }
 
-// Allow is Limited for something other than the address that a request comes from, such as
-// an email address in its body. Redis gets the text only as a hash.
-func (g *Guard) Allow(ctx context.Context, scope, text string, limit int, window time.Duration) error {
-	sum := sha256.Sum256([]byte(text))
-	return take(ctx, g.rdb, g.log, scope, hex.EncodeToString(sum[:]), limit, window)
+// PersonLimit is a limit that counts for one person, wherever they are: for an account, or for
+// an email address in a body. There is no other way to make one than NewPersonLimit, so that
+// Forget knows all of them.
+type PersonLimit struct {
+	scope  string
+	limit  int
+	window time.Duration
+}
+
+var personLimits []PersonLimit
+
+// NewPersonLimit is for package variables.
+func NewPersonLimit(scope string, limit int, window time.Duration) PersonLimit {
+	l := PersonLimit{scope, limit, window}
+	personLimits = append(personLimits, l)
+	return l
+}
+
+// Allow is Limited for a person. Redis gets the id or the address only as a hash.
+func (g *Guard) Allow(ctx context.Context, l PersonLimit, who string) error {
+	return take(ctx, g.rdb, g.log, l.scope, hashed(who), l.limit, l.window)
+}
+
+// Forget deletes everything that is counted for these ids and addresses.
+func (g *Guard) Forget(ctx context.Context, who ...string) error {
+	var keys []string
+	for _, l := range personLimits {
+		for _, w := range who {
+			keys = append(keys, bucket(l.scope, hashed(w)))
+		}
+	}
+	if err := g.rdb.Del(ctx, keys...).Err(); err != nil {
+		return fmt.Errorf("middleware: forget limits: %w", err)
+	}
+	return nil
+}
+
+func hashed(who string) string {
+	sum := sha256.Sum256([]byte(who))
+	return hex.EncodeToString(sum[:])
 }
 
 func secured(op huma.Operation, checks ...func(http.Handler) http.Handler) huma.Operation {

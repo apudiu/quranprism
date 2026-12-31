@@ -61,7 +61,11 @@ func (s *Service) JoinGroupByName(ctx context.Context, userID uuid.UUID, groupNa
 // ListGroupsForUser returns the names of every group the user belongs
 // to, alphabetical.
 func (s *Service) ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	groups, err := s.q.ListGroupsForUser(ctx, userID)
+	return groupNames(ctx, s.q, userID)
+}
+
+func groupNames(ctx context.Context, q *sqlcdb.Queries, userID uuid.UUID) ([]string, error) {
+	groups, err := q.ListGroupsForUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("acl: list groups for user: %w", err)
 	}
@@ -540,7 +544,7 @@ func (s *Service) SetUserDisabled(ctx context.Context, actor audit.Actor, id uui
 	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
 		// Before the lock on the user, as the other guards have it.
 		if disabled {
-			if err := s.guardLastAdminDisable(ctx, q, id); err != nil {
+			if err := s.GuardLastAdmin(ctx, q, id); err != nil {
 				return err
 			}
 		}
@@ -574,7 +578,9 @@ func (s *Service) SetUserDisabled(ctx context.Context, actor audit.Actor, id uui
 //
 // They count only who can sign in, and take a lock before they count.
 
-func (s *Service) guardLastAdminDisable(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) error {
+// GuardLastAdmin refuses that somebody is barred or leaves who is the last one to hold
+// `group:update` (S27, S89). The caller has locked nobody yet.
+func (s *Service) GuardLastAdmin(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) error {
 	if err := q.LockLastAdminCheck(ctx); err != nil {
 		return fmt.Errorf("acl: guard lock: %w", err)
 	}

@@ -12,24 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteLoginAttemptsOfUser = `-- name: DeleteLoginAttemptsOfUser :exec
-DELETE FROM login_attempts WHERE email = (SELECT u.email FROM users u WHERE u.id = $1)
+const deleteLoginAttemptsOfNobody = `-- name: DeleteLoginAttemptsOfNobody :exec
+DELETE FROM login_attempts a WHERE a.email = $1 AND a.user_id IS NULL AND NOT EXISTS (SELECT FROM users u WHERE u.email = a.email)
 `
 
-// They are kept by address, so this works only as long as the row of the user is there.
+// An attempt that began while its account was being erased. When somebody has the address again,
+// the attempts are theirs.
+func (q *Queries) DeleteLoginAttemptsOfNobody(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, deleteLoginAttemptsOfNobody, email)
+	return err
+}
+
+const deleteLoginAttemptsOfUser = `-- name: DeleteLoginAttemptsOfUser :exec
+DELETE FROM login_attempts a USING users u
+WHERE u.id = $1 AND (a.user_id = u.id OR a.user_id IS NULL AND a.email = u.email)
+`
+
+// Only as long as the row of the user is there.
 func (q *Queries) DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteLoginAttemptsOfUser, id)
 	return err
 }
 
-const deleteOldLoginAttempts = `-- name: DeleteOldLoginAttempts :exec
-DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '30 days'
+const deleteOldLoginAttempts = `-- name: DeleteOldLoginAttempts :execrows
+DELETE FROM login_attempts WHERE id IN (
+    SELECT id FROM login_attempts WHERE created_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-// Keeps the table from growing without end. Safe to run at any time.
-func (q *Queries) DeleteOldLoginAttempts(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteOldLoginAttempts)
-	return err
+type DeleteOldLoginAttemptsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteOldLoginAttempts(ctx context.Context, arg DeleteOldLoginAttemptsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldLoginAttempts, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lastLoginAttempts = `-- name: LastLoginAttempts :many
@@ -72,19 +92,51 @@ func (q *Queries) LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsPa
 	return items, nil
 }
 
+const listAddressesOfUser = `-- name: ListAddressesOfUser :many
+SELECT x.email::TEXT AS email FROM (
+    SELECT me.email FROM users me WHERE me.id = $1
+    UNION SELECT a.email FROM login_attempts a WHERE a.user_id = $1
+    UNION SELECT c.new_email FROM email_changes c WHERE c.user_id = $1) x
+WHERE NOT EXISTS (SELECT FROM users u WHERE u.email = x.email AND u.id <> $1)
+`
+
+// The one of now, those from before, and one that is waiting for its links; none that is
+// somebody else's by now.
+func (q *Queries) ListAddressesOfUser(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAddressesOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLoginAttemptsOfUser = `-- name: ListLoginAttemptsOfUser :many
-SELECT a.succeeded, a.created_at
+SELECT a.email, a.succeeded, a.created_at
 FROM login_attempts a
-JOIN users u ON u.email = a.email
+JOIN users u ON u.id = a.user_id OR a.user_id IS NULL AND u.email = a.email
 WHERE u.id = $1
 ORDER BY a.created_at
 `
 
 type ListLoginAttemptsOfUserRow struct {
+	Email     string    `json:"email"`
 	Succeeded bool      `json:"succeeded"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Also those under an address that they had before, and from before they had the one of now.
 func (q *Queries) ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error) {
 	rows, err := q.db.Query(ctx, listLoginAttemptsOfUser, id)
 	if err != nil {
@@ -94,7 +146,7 @@ func (q *Queries) ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]
 	items := []ListLoginAttemptsOfUserRow{}
 	for rows.Next() {
 		var i ListLoginAttemptsOfUserRow
-		if err := rows.Scan(&i.Succeeded, &i.CreatedAt); err != nil {
+		if err := rows.Scan(&i.Email, &i.Succeeded, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -126,8 +178,10 @@ func (q *Queries) MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) e
 }
 
 const recordLoginAttempt = `-- name: RecordLoginAttempt :one
-INSERT INTO login_attempts (email, succeeded, created_at)
-VALUES ($1, $2, clock_timestamp())
+INSERT INTO login_attempts (email, succeeded, created_at, user_id)
+VALUES ($1, $2, clock_timestamp(), COALESCE(
+    (SELECT u.id FROM users u WHERE u.email = $1 FOR KEY SHARE SKIP LOCKED),
+    (SELECT u.id FROM login_attempts a JOIN users u ON u.id = a.user_id WHERE a.email = $1 ORDER BY a.created_at DESC LIMIT 1 FOR KEY SHARE OF u SKIP LOCKED)))
 RETURNING id
 `
 
@@ -136,6 +190,9 @@ type RecordLoginAttemptParams struct {
 	Succeeded bool   `json:"succeeded"`
 }
 
+// It belongs to whoever has the address, or else to whoever had it at the last attempt that is
+// still there: no list of former addresses is kept only for this (PRV-15). Whoever is being
+// erased this moment is skipped: a sign-in waits for that later, when it has the password.
 func (q *Queries) RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, recordLoginAttempt, arg.Email, arg.Succeeded)
 	var id uuid.UUID

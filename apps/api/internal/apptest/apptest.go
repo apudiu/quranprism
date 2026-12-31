@@ -136,7 +136,7 @@ func (a *App) empty() {
 			return err
 		}
 		for _, sql := range []string{
-			`TRUNCATE users, groups, login_attempts, audit_log, river_job, sources, translators CASCADE`,
+			`TRUNCATE users, groups, login_attempts, audit_log, river_job, erasures, sources, translators CASCADE`,
 			`DELETE FROM languages WHERE tag <> ALL ('{ar, en, fr, zh-Hans, fa, bn}')`, // what the migration put in stays
 			`UPDATE languages SET is_disabled = FALSE`,
 		} {
@@ -164,7 +164,7 @@ func (a *App) StartWorker() {
 	var err error
 	a.worker, err = river.NewClient(riverpgxv5.New(a.Pool), &river.Config{
 		Queues: map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}, Workers: workers,
-		RetryPolicy: soon{}, TestOnly: true, Logger: slog.New(slog.DiscardHandler),
+		RetryPolicy: soon{}, Middleware: queue.Discreet(), TestOnly: true, Logger: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		a.t.Fatal(err)
@@ -501,6 +501,16 @@ func (m *Mailbox) take(to string) (mailer.Mail, bool) {
 	mail := m.mails[i]
 	m.mails = slices.Delete(m.mails, i, i+1)
 	return mail, true
+}
+
+// Any takes the oldest unread mail to an address, if there is one.
+func (m *Mailbox) Any(to string) (mailer.Mail, bool) { return m.take(to) }
+
+// Refuse makes every sending from now on fail, until it is called with nil.
+func (m *Mailbox) Refuse(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Fails = err
 }
 
 // Next takes the oldest unread mail to an address out of the box.

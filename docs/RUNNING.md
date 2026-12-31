@@ -65,7 +65,7 @@ The linter for Go is a program of its own; `make lint-api` says how to get it. T
 
 Three images. All take their settings from the environment.
 
-- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `source:purge`, `admin:grant`.
+- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `source:purge`, `admin:grant`, `user:export`, `user:erase`.
   Before each new version: `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`. When one of them fails, the new version must not go live: `content:ingest` fails when the stored Arabic text is not the pinned one.
   Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **The same file with `--target worker`** holds the same `qp` with `ffmpeg`, for `serve:worker`. It does not start when ffmpeg does not work. The version is pinned, because another one may measure
@@ -102,6 +102,26 @@ Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts 
 ask again without `--confirm` to see it. A purge that got stuck is started again by the job of each day, or by asking for it once more.
 The names, the permission records and their letters stay, as proof of what was allowed. The admin app can do the same.
 
+**When somebody asks for their data or for deletion, and cannot sign in** (S91): the account is disabled, or the mailbox is lost. Whoever can sign in does it in the settings. It has to be done within 30 days (`PRV-1`, `PRV-4`).
+
+1. **Make sure who is asking.** What somebody listens to here can tell their religion, so the harm of answering the wrong person is large. Never go by the name, or by the sender of a mail alone, which can be forged.
+   - The mailbox of the account still works: write to the address **in the account**, not to that of the request, and go on only with an answer from there that repeats a word you sent.
+   - It is lost: ask for things that only the owner knows and that you can compare: about when the account was made, words of a note or a category, whom a playlist was shared with. Say nothing yourself, not even whether there is an account. When it stays in doubt, refuse, and say how to go on.
+   - Ask for no identity card: we have nothing to compare it with, and would keep one more thing.
+2. Find the id in the admin app, under the address.
+3. `qp user:export --id=ID --reason='request of 3 May' --out=copy.zip` writes the same archive that the settings give, for you alone to read. Send it to the address of the account; for a new address, encrypted, with the password by another way. Then delete the file.
+4. `qp user:erase --id=ID --reason='request of 3 May'` shows whose account it is and asks for its address before it does anything. It erases **at once and for good**: the 30 days are for changing one's mind by signing in. A worker removes the rest and sends the last mail. The last administrator is refused. For somebody of ours, look **before it** for other forms of their name in the voice confirmations and listening checks, and for the name in the reasons of withdrawals: the program only finds the name of the account (`S92`). Whoever looks after the database puts a dash there by hand, which the triggers allow for a name and not for a reason.
+
+The audit log keeps both (`user.export`, `user.erase`). After an erasure it does not know any more of whom, so the reason names no person either. In a container `--out=-` writes the archive to the output (`kubectl exec … > copy.zip`).
+
+**When somebody is not erased, or a copy is not made**: the worker logs `somebody could not be erased` with the cause and tries again the next day; `an erasure is still not finished` means that the store, Redis or the queue has refused for three days. The rows are gone then, and the table `erasures` still holds the address.
+
+**What this program cannot reach, and whoever runs it has to set up** (`PRV-5`):
+
+- **Backups**: none older than 30 days, and that goes for the log of the database too (WAL). Whoever restores one brings erased people back: start the worker first, which erases again whose 30 days are over (at its start, or at three in the night by UTC), before the API takes requests; and erase again with `user:erase` whom staff had erased since. So the requests themselves are kept outside of the database, for as long as the backups.
+- **Logs** of the API, the proxy and the CDN: 30 days at most. Ours hold no address and no name, but the paths of staff hold the ids of accounts.
+- **Versions of files**: see the buckets.
+
 **The buckets** (AWS S3 or Cloudflare R2; what development does is in `platform/storage/setup.go`)
 
 | | `private` | `public` |
@@ -113,8 +133,8 @@ The names, the permission records and their letters stay, as proof of what was a
 - Both sets of keys need the right to list: without it S3 answers 403 for a file that is not there, and not 404.
 - **Nobody may replace a file in `private`.** The code never does, but the right to put is also the right to put over something, so the bucket has to refuse it. (The store of development does not know such a rule.)
   - **S3**: a bucket policy denies `s3:PutObject` on `private/*` to everybody when the request has no `If-None-Match`: `"Condition": {"Null": {"s3:if-none-match": "true"}}`. Our `Put` sends it. The rule also refuses copies into `private` and uploads
-    in parts, which we do not use. Do not exempt `s3:ObjectCreationOperation`, as the examples of AWS do: we need no parts. Versioning on, as a second net.
-  - **R2** knows no such policy, and its keys cannot forbid deleting alone. A **bucket lock** without an end refuses both replacing and deleting, by prefix. Set it for the prefixes whose files must stay, and leave out those with files that a job deletes, such as exports
+    in parts, which we do not use. Do not exempt `s3:ObjectCreationOperation`, as the examples of AWS do: we need no parts. Versioning on, as a second net. **But a version outlives the deletion**: a lifecycle rule for `exports/` deletes versions that are not current after one day (`PRV-1`), and one for the rest of the bucket after 30.
+  - **R2** knows no such policy, and its keys cannot forbid deleting alone. A **bucket lock** without an end refuses both replacing and deleting, by prefix. Set it for the prefixes whose files must stay, and leave out those with files that a job deletes, such as `exports/`
     (`PRV-1`): what is locked, the worker cannot delete either, and a person has to lift the rule first. Without a lock, whoever has the keys of the API can replace and delete.
 - A file that was damaged on the way is refused by the store: `Put` sends `Content-MD5`, which S3 and R2 both compare. `Fetch` compares the SHA-256 with that of the file when it was received.
 - When the store does not answer, the API stays ready: only what needs a file fails, and says so.

@@ -26,6 +26,14 @@ type Session struct {
 	Access           jwt.Issued
 	RefreshToken     string
 	RefreshExpiresAt time.Time
+	// DeletionCancelled: this sign-in has stopped the deletion of the account (PRV-4).
+	DeletionCancelled bool
+}
+
+// Returns hears of somebody who has stopped the deletion of their account, in the transaction
+// that does it. The privacy module tells them by mail.
+type Returns interface {
+	Returned(ctx context.Context, tx db.Tx, id uuid.UUID) error
 }
 
 // Login checks the password and begins a session. It works before the address is
@@ -60,7 +68,10 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	}
 
 	var session *Session
-	err = db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
+	err = db.InTx(ctx, s.pool, func(tx db.Tx) error {
+		// Whoever is being erased is waited for, and is gone then: a sign-in stops the deletion
+		// as a whole or comes too late as a whole.
+		q := tx.Queries
 		now, err := q.LockUser(ctx, account.ID)
 		if db.IsNoRows(err) || err == nil && now.PasswordHash != account.PasswordHash {
 			return ErrInvalidCredentials // changed since it was checked
@@ -75,9 +86,15 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 			if err := q.CancelUserDeletionGrace(ctx, account.ID); err != nil {
 				return fmt.Errorf("auth: cancel deletion: %w", err)
 			}
+			if err := s.returns.Returned(ctx, tx, account.ID); err != nil {
+				return err
+			}
 		}
-		session, err = s.newSession(ctx, q, account.ID, uuid.New(), userAgent)
-		return err
+		if session, err = s.newSession(ctx, q, account.ID, uuid.New(), userAgent); err != nil {
+			return err
+		}
+		session.DeletionCancelled = now.DeletionRequestedAt.Valid
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
@@ -118,7 +135,7 @@ func (s *Service) Refresh(ctx context.Context, token, userAgent string) (*Sessio
 		if row.Ended {
 			return nil
 		}
-		if row.Reused || account.IsDisabled {
+		if row.Reused || account.IsDisabled || account.DeletionRequestedAt.Valid {
 			if row.Reused {
 				s.log.WarnContext(ctx, "an old refresh token was used again; the session is ended", "user_id", row.UserID, "family_id", row.FamilyID)
 			}
@@ -191,6 +208,17 @@ func (s *Service) newSession(ctx context.Context, q *sqlcdb.Queries, id, family 
 		return nil, err
 	}
 	return &Session{Access: access, RefreshToken: token, RefreshExpiresAt: expires}, nil
+}
+
+// LeaveTx ends what is open for somebody who has asked for their account to be deleted: every
+// session, and a change of the address. The caller holds the lock on the user.
+func (s *Service) LeaveTx(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) error {
+	for _, end := range []func(context.Context, uuid.UUID) error{q.RevokeAllRefreshSessionsForUser, q.DeleteEmailChange} {
+		if err := end(ctx, id); err != nil {
+			return fmt.Errorf("auth: leave: %w", err)
+		}
+	}
+	return nil
 }
 
 // sessionFamily is the family of a token of this user, or none.

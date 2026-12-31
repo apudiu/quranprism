@@ -29,12 +29,14 @@ LEFT JOIN groups cg ON cg.id::TEXT = p.changes ->> 'group_id'
 ORDER BY p.created_at DESC, p.id;
 
 -- name: ForgetInAuditLog :exec
--- PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on. The one
--- change that the trigger lets through.
+-- PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on, nor who
+-- stands in what was changed. The one change that the trigger lets through.
 UPDATE audit_log
 SET actor_user_id = NULLIF(actor_user_id, sqlc.arg('user_id')::UUID),
     subject_id    = CASE WHEN subject_type = 'user' THEN NULLIF(subject_id, sqlc.arg('user_id')::UUID) ELSE subject_id END,
     changes       = CASE WHEN subject_type = 'user' AND subject_id = sqlc.arg('user_id')::UUID
-                         THEN audit_changes_of_nobody(changes) ELSE changes END
+                         THEN audit_changes_of_nobody(changes)
+                         ELSE replace(changes::TEXT, sqlc.arg('user_id')::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB END
 WHERE actor_user_id = sqlc.arg('user_id')::UUID
-   OR (subject_type = 'user' AND subject_id = sqlc.arg('user_id')::UUID);
+   OR (subject_type = 'user' AND subject_id = sqlc.arg('user_id')::UUID)
+   OR changes::TEXT LIKE '%' || sqlc.arg('user_id')::UUID::TEXT || '%';

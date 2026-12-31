@@ -28,6 +28,37 @@
         },
         "type": "object"
       },
+      "AccountDeletion": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted_from": {
+            "description": "The account is deleted on this day or the one after it. Signing in before that keeps it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "grace_days": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted_from",
+          "grace_days"
+        ],
+        "type": "object"
+      },
+      "AccountDeletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "type": "object"
+      },
       "AddGroupMemberRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1845,39 +1876,85 @@
         ],
         "type": "object"
       },
-      "DataExportResponse": {
+      "DataExport": {
         "additionalProperties": false,
         "properties": {
-          "status": {
+          "can_ask": {
+            "description": "Whether a new copy can be asked for now.",
+            "type": "boolean"
+          },
+          "file": {
+            "$ref": "#/components/schemas/DataExportFile",
+            "description": "What can be fetched now. It may be from an earlier time than the last one that was asked for, while that is being made or when it failed."
+          },
+          "next_at": {
+            "description": "From when on, if it is only a matter of time: one in 24 hours.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "Of the last copy that was asked for. none: there was none within 30 days.",
             "enum": [
-              "queued"
+              "none",
+              "preparing",
+              "ready",
+              "failed",
+              "expired"
             ],
             "type": "string"
           }
         },
         "required": [
-          "status"
+          "state",
+          "can_ask"
         ],
         "type": "object"
       },
-      "DeletionResponse": {
+      "DataExportFile": {
         "additionalProperties": false,
         "properties": {
-          "grace_days": {
-            "description": "Signing in within so many days cancels the deletion.",
+          "bytes": {
             "format": "int64",
             "type": "integer"
           },
-          "status": {
-            "enum": [
-              "deletion_requested"
-            ],
+          "expires_at": {
+            "description": "Then it is deleted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ready_at": {
+            "description": "It holds what there was at that time.",
+            "format": "date-time",
             "type": "string"
           }
         },
         "required": [
-          "status",
-          "grace_days"
+          "ready_at",
+          "expires_at",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "DataExportLink": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "Five minutes from now. Ask for a new one each time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "Opens the file for whoever has it, so it belongs into no log and no mail.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -2502,6 +2579,7 @@
             "type": "string"
           },
           "listened_by": {
+            "description": "A dash after the account of this member of staff was erased. The check still counts.",
             "type": "string"
           },
           "reciter_id": {
@@ -2588,6 +2666,10 @@
           },
           "access_token": {
             "type": "string"
+          },
+          "deletion_cancelled": {
+            "description": "The account was to be deleted, and signing in has stopped that (PRV-4). The page says so.",
+            "type": "boolean"
           },
           "user": {
             "$ref": "#/components/schemas/User"
@@ -6014,6 +6096,7 @@
             "type": "boolean"
           },
           "confirmed_by": {
+            "description": "A dash if it was a member of staff whose account was erased. The confirmation still counts.",
             "type": "string"
           },
           "confirmed_on": {
@@ -13667,6 +13750,35 @@
         ]
       }
     },
+    "/v1/auth/resend-email-change": {
+      "post": {
+        "operationId": "resend-email-change",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the links of a change of the address again",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/resend-verification": {
       "post": {
         "operationId": "resend-verification",
@@ -13854,40 +13966,6 @@
       }
     },
     "/v1/me": {
-      "delete": {
-        "operationId": "delete-me",
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletionResponse"
-                }
-              }
-            },
-            "description": "Accepted"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Ask for the account to be deleted",
-        "tags": [
-          "me"
-        ]
-      },
       "get": {
         "operationId": "get-me",
         "responses": {
@@ -14477,6 +14555,40 @@
       }
     },
     "/v1/me/data-export": {
+      "get": {
+        "operationId": "get-data-export",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How far the copy of all own data is",
+        "tags": [
+          "me"
+        ]
+      },
       "post": {
         "operationId": "request-data-export",
         "responses": {
@@ -14484,7 +14596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataExportResponse"
+                  "$ref": "#/components/schemas/DataExport"
                 }
               }
             },
@@ -14507,6 +14619,95 @@
           }
         ],
         "summary": "Ask for a copy of all own data",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/data-export/link": {
+      "post": {
+        "operationId": "create-data-export-link",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get an address for the copy, for five minutes",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/deletion": {
+      "post": {
+        "operationId": "request-account-deletion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletion"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask for the account to be deleted in 30 days, and sign out everywhere",
         "tags": [
           "me"
         ]

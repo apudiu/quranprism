@@ -564,7 +564,7 @@ func TestSignInCancelsADeletion(t *testing.T) {
 	app := apptest.Start(t)
 	b := app.SignUp(email, password)
 	asked := func() int { return app.Count(`SELECT COUNT(*) FROM users WHERE deletion_requested_at IS NOT NULL`) }
-	b.Send(202, "DELETE", "/v1/me", nil)
+	b.Send(202, "POST", "/v1/me/deletion", fields{"current_password": password})
 	if asked() != 1 {
 		t.Fatal("the deletion is not asked for")
 	}

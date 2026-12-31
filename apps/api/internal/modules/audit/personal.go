@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
@@ -25,7 +26,7 @@ func (personalData) Places() []personal.Place {
 }
 
 // Export leaves the log out: it is about the service, and PRV-2 does not name it.
-func (personalData) Export(context.Context, uuid.UUID) (string, any, error) {
+func (personalData) Export(context.Context, *sqlcdb.Queries, uuid.UUID) (string, any, error) {
 	return "audit_log", nil, nil
 }
 

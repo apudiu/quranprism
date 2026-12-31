@@ -39,14 +39,40 @@ func (q *Queries) CreateRefreshSession(ctx context.Context, arg CreateRefreshSes
 	return err
 }
 
-const deleteExpiredRefreshSessions = `-- name: DeleteExpiredRefreshSessions :exec
-DELETE FROM refresh_sessions
-WHERE expires_at < NOW() OR (revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '7 days')
+const deleteExpiredRefreshSessions = `-- name: DeleteExpiredRefreshSessions :execrows
+DELETE FROM refresh_sessions WHERE id IN (
+    SELECT id FROM refresh_sessions WHERE expires_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteExpiredRefreshSessions(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredRefreshSessions)
-	return err
+type DeleteExpiredRefreshSessionsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteExpiredRefreshSessions(ctx context.Context, arg DeleteExpiredRefreshSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredRefreshSessions, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteRevokedRefreshSessions = `-- name: DeleteRevokedRefreshSessions :execrows
+DELETE FROM refresh_sessions WHERE id IN (
+    SELECT id FROM refresh_sessions WHERE revoked_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
+`
+
+type DeleteRevokedRefreshSessionsParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteRevokedRefreshSessions(ctx context.Context, arg DeleteRevokedRefreshSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRevokedRefreshSessions, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteSessionsOfUser = `-- name: DeleteSessionsOfUser :exec

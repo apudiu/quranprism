@@ -52,6 +52,8 @@ func commands() []command {
 		{newSourcePurgeCmd(), sameMode},
 		{newCheckCatalogCmd(), sameMode},
 		{newAdminGrantCmd(), sameMode},
+		{newUserExportCmd(), sameMode},
+		{newUserEraseCmd(), sameMode},
 		{newOpenAPICmd(), noCheck},
 	}
 }

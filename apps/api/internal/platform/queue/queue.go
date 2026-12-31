@@ -72,6 +72,7 @@ func newRunning(pool *pgxpool.Pool, log *slog.Logger, jobs []Jobs, queues map[st
 		JobTimeout:           LongestJob,
 		RescueStuckJobsAfter: RescueAfter,
 		ErrorHandler:         failures{log},
+		Middleware:           Discreet(),
 	})
 	if err != nil {
 		return runningClient{}, fmt.Errorf("queue: new running client: %w", err)

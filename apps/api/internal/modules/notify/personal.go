@@ -11,9 +11,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
-type personalData struct{ svc *Service }
+type personalData struct{}
 
-func newPersonalData(svc *Service) personalData { return personalData{svc} }
+func newPersonalData() personalData { return personalData{} }
 
 func (personalData) Places() []personal.Place {
 	return []personal.Place{
@@ -30,21 +30,20 @@ func (personalData) Places() []personal.Place {
 }
 
 // Export has what the inbox shows: of others their names and nothing else (PRV-2).
-func (p personalData) Export(ctx context.Context, id uuid.UUID) (string, any, error) {
+func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, any, error) {
 	const name = "notifications"
-	rows, err := p.svc.q.ExportNotifications(ctx, id)
-	if err != nil {
-		return name, nil, fmt.Errorf("notify: export: %w", err)
-	}
-	same := make([]sqlcdb.ListNotificationsRow, len(rows))
-	for i, r := range rows {
-		same[i] = sqlcdb.ListNotificationsRow(r)
-	}
-	received, err := p.svc.withNames(ctx, same)
-	if err != nil {
-		return name, nil, err
-	}
-	preferences, err := p.svc.Preferences(ctx, id)
+	received := personal.Paged(func(limit, offset int32) ([]Notification, error) {
+		rows, err := q.ExportNotifications(ctx, sqlcdb.ExportNotificationsParams{Recipient: id, MaxRows: limit, Skip: offset})
+		if err != nil {
+			return nil, fmt.Errorf("notify: export: %w", err)
+		}
+		same := make([]sqlcdb.ListNotificationsRow, len(rows))
+		for i, r := range rows {
+			same[i] = sqlcdb.ListNotificationsRow(r)
+		}
+		return withNames(ctx, q, same)
+	})
+	preferences, err := preferencesOf(ctx, q, id)
 	if err != nil {
 		return name, nil, err
 	}

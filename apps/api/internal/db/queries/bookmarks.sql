@@ -103,5 +103,6 @@ SELECT b.surah_id AS surah, b.ayah_number AS ayah, b.note_md, b.created_at, b.up
        ARRAY(SELECT c.name FROM bookmark_category_link l JOIN bookmark_categories c ON c.id = l.category_id
              WHERE l.bookmark_id = b.id AND l.user_id = b.user_id ORDER BY c.name)::TEXT[] AS categories
 FROM bookmarks b
-WHERE b.user_id = $1
-ORDER BY b.created_at, b.id;
+WHERE b.user_id = @user_id
+ORDER BY b.created_at, b.id
+LIMIT @max_rows OFFSET @skip;

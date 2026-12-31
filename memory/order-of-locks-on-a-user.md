@@ -11,7 +11,7 @@ metadata:
 2. The inbox of a recipient (`LockInbox`, an advisory lock), several in the order of the ids.
 3. Everything else: sessions, notifications, the hour of an email, the audit log.
 
-Only the check for the last administrator comes before 1 (`LockLastAdminCheck`). Nobody else takes that lock.
+Only the check for the last administrator comes before 1 (`LockLastAdminCheck`). Nobody else takes that lock: `acl.GuardLastAdmin`, for disabling, leaving and erasing by staff.
 
 | Who | Which lock on the person | Why this one |
 |---|---|---|

@@ -34,9 +34,9 @@ import (
 func textOf(a *apptest.App) *content.Service { return textLoggingTo(a, &logged{}) }
 
 // startWithText is the API with a freshly ingested text.
-func startWithText(t *testing.T) *apptest.App {
+func startWithText(t *testing.T, options ...fx.Option) *apptest.App {
 	t.Helper()
-	a := apptest.Start(t)
+	a := apptest.Start(t, options...)
 	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
 	done, err := textOf(a).Ingest(t.Context())
 	if err != nil {
@@ -608,7 +608,7 @@ func TestTheDailyJobThatCannotCheck(t *testing.T) {
 	var log logged
 	a.Process(queue.Worker, log.option())
 	eventually(t, "the job has failed", func() bool {
-		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'content_check' AND state = 'retryable' OR attempt > 1`) == 1
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'content_check' AND (state = 'retryable' OR attempt > 1)`) == 1
 	})
 	closed(t, a)
 	if system(a, "content.check_fail") != 1 || !log.has("ERROR", "job failed") || !log.has("ERROR", "could not be checked") {

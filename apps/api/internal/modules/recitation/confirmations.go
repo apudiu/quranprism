@@ -107,7 +107,7 @@ type VoiceConfirmationView struct {
 	ID              uuid.UUID  `json:"id" format:"uuid"`
 	ReciterID       uuid.UUID  `json:"reciter_id" format:"uuid"`
 	Commissioned    bool       `json:"commissioned"`
-	ConfirmedBy     string     `json:"confirmed_by"`
+	ConfirmedBy     string     `json:"confirmed_by" doc:"A dash if it was a member of staff whose account was erased. The confirmation still counts."`
 	ConfirmedOn     string     `json:"confirmed_on" format:"date"`
 	DocumentName    string     `json:"document_name"`
 	DocumentType    string     `json:"document_type"`

@@ -19,4 +19,5 @@ var Module = fx.Module("notify",
 		fx.Annotate(newJobs, fx.ResultTags(`group:"jobs"`)),
 	),
 	personal.Provide(newPersonalData),
+	personal.ProvideOld(old),
 )

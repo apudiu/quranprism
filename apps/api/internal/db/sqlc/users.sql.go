@@ -93,7 +93,7 @@ func (q *Queries) EraseUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getAccountState = `-- name: GetAccountState :one
-SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled
+SELECT (email_verified_at IS NOT NULL)::BOOLEAN AS verified, is_disabled, (deletion_requested_at IS NOT NULL)::BOOLEAN AS is_leaving
 FROM users
 WHERE id = $1 AND deleted_at IS NULL
 `
@@ -101,12 +101,13 @@ WHERE id = $1 AND deleted_at IS NULL
 type GetAccountStateRow struct {
 	Verified   bool `json:"verified"`
 	IsDisabled bool `json:"is_disabled"`
+	IsLeaving  bool `json:"is_leaving"`
 }
 
 func (q *Queries) GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error) {
 	row := q.db.QueryRow(ctx, getAccountState, id)
 	var i GetAccountStateRow
-	err := row.Scan(&i.Verified, &i.IsDisabled)
+	err := row.Scan(&i.Verified, &i.IsDisabled, &i.IsLeaving)
 	return i, err
 }
 
@@ -275,15 +276,30 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
-const lockUserToErase = `-- name: LockUserToErase :exec
-SELECT id FROM users WHERE id = $1 FOR UPDATE
+const lockUserToErase = `-- name: LockUserToErase :one
+SELECT id, email, name, password_hash, avatar_url, email_verified_at, is_disabled, deletion_requested_at, created_at, updated_at, deleted_at, ui_language FROM users WHERE id = $1 FOR UPDATE
 `
 
 // Stronger than LockUser: it also waits for LockPeople and for rows being written that refer to
 // this one, and lets no new ones begin.
-func (q *Queries) LockUserToErase(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, lockUserToErase, id)
-	return err
+func (q *Queries) LockUserToErase(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, lockUserToErase, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.AvatarUrl,
+		&i.EmailVerifiedAt,
+		&i.IsDisabled,
+		&i.DeletionRequestedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.UiLanguage,
+	)
+	return i, err
 }
 
 const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec
@@ -295,6 +311,17 @@ WHERE id = $1 AND deleted_at IS NULL
 
 func (q *Queries) MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markUserEmailVerified, id)
+	return err
+}
+
+const sayWhoIsErased = `-- name: SayWhoIsErased :exec
+SELECT set_config('qp.erased_person', $1::UUID::TEXT, TRUE)
+`
+
+// For the rest of the transaction. The triggers of tables that never change let the one change
+// through that an erasing needs, and only then.
+func (q *Queries) SayWhoIsErased(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, sayWhoIsErased, userID)
 	return err
 }
 
@@ -317,13 +344,18 @@ func (q *Queries) SetUserDisabled(ctx context.Context, arg SetUserDisabledParams
 
 const startUserDeletionGrace = `-- name: StartUserDeletionGrace :exec
 UPDATE users
-SET deletion_requested_at = NOW(),
+SET deletion_requested_at = $1::TIMESTAMPTZ,
     updated_at            = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+WHERE id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) StartUserDeletionGrace(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, startUserDeletionGrace, id)
+type StartUserDeletionGraceParams struct {
+	AskedAt time.Time `json:"asked_at"`
+	ID      uuid.UUID `json:"id"`
+}
+
+func (q *Queries) StartUserDeletionGrace(ctx context.Context, arg StartUserDeletionGraceParams) error {
+	_, err := q.db.Exec(ctx, startUserDeletionGrace, arg.AskedAt, arg.ID)
 	return err
 }
 

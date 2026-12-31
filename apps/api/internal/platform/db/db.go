@@ -13,7 +13,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/fx"
 
@@ -31,6 +34,8 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config, log *slog.Logger) (*pgxpool.Po
 	// Compiling a query costs PostgreSQL up to two seconds, and pays off only for reports that
 	// run much longer than anything here. Version 19 has it off by default.
 	poolCfg.ConnConfig.RuntimeParams["jit"] = "off"
+
+	poolCfg.AfterConnect = inUTC
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
 	if err != nil {
@@ -51,4 +56,11 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config, log *slog.Logger) (*pgxpool.Po
 		},
 	})
 	return pool, nil
+}
+
+// inUTC makes every time that is read one in UTC, and so every answer and every copy of somebody's
+// data. pgx takes the zone of the machine.
+func inUTC(_ context.Context, conn *pgx.Conn) error {
+	conn.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+	return nil
 }
