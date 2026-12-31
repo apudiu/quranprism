@@ -79,3 +79,9 @@ rule), high (data or addresses).
 | S68 | A permission that replaces an earlier one | Ends the earlier one on its first day, for good. Withdrawing the newer one does not bring the old one back | Else a withdrawal would quietly give rights back | low |
 | S69 | A listener whose country is unknown | Gets only what is allowed worldwide and blocked nowhere | The careful side (`SRC-8`) | low |
 | S70 | Going on where somebody stopped, when joined Ayahs changed since | The passage starts again from its first Ayah. An Ayah nobody has heard is never left out; hearing something twice is the lesser harm | The position remembers its passage, so this happens only when the passage really changed | low |
+| S71 | The same person does something several times (`NOT-4`) | They move to the front and count once while they are among the five that are kept; the notification is unread again | Only five people are stored for each | low |
+| S72 | How long notifications are kept | 90 days once read, a year unread. The link that stops an email works for 400 days | The PRD names no time; people open old mails | low |
+| S73 | A server that dies while it sends an email | The email counts as sent | Rather one mail too few than two; the inbox has it | low |
+| S74 | Limits of bookmarks | 10,000 for a person, 200 categories, 50 categories on one bookmark. The Ayah of a bookmark cannot be changed, a category can be renamed | Nobody honest reaches them | low |
+| S75 | Why a public link was disabled | Stands on the page, not in the email | Words of staff do not belong in a mailbox | low |
+| S76 | What stays of an erased account | Nothing in `users`; the audit log keeps its entries without the person, and is not part of the export | `PRV-5` allows it, and an empty row helps nobody | middle: a lawyer should look at the audit log and the export |
