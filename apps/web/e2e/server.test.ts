@@ -246,7 +246,7 @@ test("knows a page of an account however it is written", async () => {
       `/en${path.toUpperCase()}`,
       `/EN${path}`,
       path.replace(/^\/./, (first) => first.toUpperCase()),
-      `/en${path.replace("e", "%65")}`,
+      `/en${path.replace(/[ei]/, (letter) => `%${letter.charCodeAt(0).toString(16)}`)}`,
       `/en/${path}/`,
     ]) {
       const answer = await ask(one);
