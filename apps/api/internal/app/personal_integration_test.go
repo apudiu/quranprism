@@ -396,6 +396,7 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at) VALUES ($1, 'playlist_shared_to_you', 1, NOW())`, id)
 	a.Exec(`INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ('hash of ' || $2::TEXT, $1, 'playlist_shared_to_you')`, id, name)
 	a.Exec(`INSERT INTO data_exports (user_id, state, requested_at) VALUES ($1, 'failed', NOW())`, id)
+	a.Exec(`INSERT INTO login_attempts (email, succeeded, user_id) VALUES ('before-' || $2::TEXT, FALSE, $1)`, id, name)
 	return b, id
 }
 
