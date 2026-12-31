@@ -35,7 +35,11 @@ const (
 // eraseDue erases everybody whose 30 days are over, each in a transaction of their own. Who
 // cannot be erased holds nobody else up, and is tried again.
 func (s *Service) eraseDue(ctx context.Context) error {
-	cutoff := s.now().Add(-personal.Grace)
+	now, err := s.databaseNow(ctx)
+	if err != nil {
+		return err
+	}
+	cutoff := now.Add(-personal.Grace)
 	p := sqlcdb.ListPeopleToEraseParams{AskedBy: cutoff, AtMost: erasePage}
 	erased, failed := 0, 0
 	for {
@@ -86,6 +90,10 @@ type erasing struct {
 
 // erase does the first half. Whoever signs in meanwhile waits, and finds no account.
 func (s *Service) erase(ctx context.Context, id uuid.UUID, e erasing) (done bool, err error) {
+	now, err := s.databaseNow(ctx)
+	if err != nil {
+		return false, err
+	}
 	err = db.Again(ctx, func() error {
 		done = false
 		return db.InTx(ctx, s.pool, func(tx db.Tx) error {
@@ -127,7 +135,7 @@ func (s *Service) erase(ctx context.Context, id uuid.UUID, e erasing) (done bool
 				return err
 			}
 			erasure, err := tx.CreateErasure(ctx, sqlcdb.CreateErasureParams{
-				UserID: id, Email: account.Email, UiLanguage: account.UiLanguage, ExportIds: ids, ErasedAt: s.now(),
+				UserID: id, Email: account.Email, UiLanguage: account.UiLanguage, ExportIds: ids, ErasedAt: now,
 			})
 			if err != nil {
 				return fmt.Errorf("privacy: note erasure: %w", err)
@@ -183,7 +191,7 @@ func (s *Service) finishErasure(ctx context.Context, self int64, id uuid.UUID) e
 	}
 	s.probe("limits forgotten")
 	if err := s.sayGoodbye(ctx, e); err != nil {
-		if s.now().Sub(e.ErasedAt) < lastMailFor {
+		if now, noTime := s.databaseNow(ctx); noTime != nil || now.Sub(e.ErasedAt) < lastMailFor {
 			return err
 		}
 		s.log.WarnContext(ctx, "the last mail to somebody who was erased could not be sent", "erasure_id", id, "err", err)
@@ -202,9 +210,13 @@ func (s *Service) restartErasures(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("privacy: unfinished erasures: %w", err)
 	}
+	now, err := s.databaseNow(ctx)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	for _, e := range left {
-		if s.now().Sub(e.ErasedAt) > overdue {
+		if now.Sub(e.ErasedAt) > overdue {
 			s.log.ErrorContext(ctx, "an erasure is still not finished", "erasure_id", e.ID, "since", e.ErasedAt)
 		}
 		errs = append(errs, db.InTx(ctx, s.pool, func(tx db.Tx) error {

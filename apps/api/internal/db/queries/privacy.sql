@@ -1,5 +1,7 @@
--- Times come from the caller, whose clock a test can set. All of them are compared with times
--- that came from there as well.
+-- Times come from the caller, for whom a test can set the clock (privacy.Clock).
+
+-- name: DatabaseTime :one
+SELECT clock_timestamp()::TIMESTAMPTZ AS now;
 
 -- name: CreateDataExport :one
 INSERT INTO data_exports (user_id, requested_at) VALUES (@user_id, @requested_at) RETURNING *;

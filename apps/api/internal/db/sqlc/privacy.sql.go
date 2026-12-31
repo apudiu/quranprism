@@ -13,7 +13,6 @@ import (
 )
 
 const createDataExport = `-- name: CreateDataExport :one
-
 INSERT INTO data_exports (user_id, requested_at) VALUES ($1, $2) RETURNING id, user_id, state, requested_at, ready_at, expires_at, bytes, object_key
 `
 
@@ -22,8 +21,6 @@ type CreateDataExportParams struct {
 	RequestedAt time.Time `json:"requested_at"`
 }
 
-// Times come from the caller, whose clock a test can set. All of them are compared with times
-// that came from there as well.
 func (q *Queries) CreateDataExport(ctx context.Context, arg CreateDataExportParams) (DataExport, error) {
 	row := q.db.QueryRow(ctx, createDataExport, arg.UserID, arg.RequestedAt)
 	var i DataExport
@@ -75,6 +72,19 @@ UPDATE data_exports SET state = 'expired', object_key = NULL WHERE id = $1 AND s
 func (q *Queries) DataExportIsGone(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, dataExportIsGone, id)
 	return err
+}
+
+const databaseTime = `-- name: DatabaseTime :one
+
+SELECT clock_timestamp()::TIMESTAMPTZ AS now
+`
+
+// Times come from the caller, for whom a test can set the clock (privacy.Clock).
+func (q *Queries) DatabaseTime(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, databaseTime)
+	var now time.Time
+	err := row.Scan(&now)
+	return now, err
 }
 
 const deleteDataExportsOfUser = `-- name: DeleteDataExportsOfUser :exec

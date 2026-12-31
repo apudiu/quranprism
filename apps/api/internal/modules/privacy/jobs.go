@@ -110,9 +110,13 @@ const stepOfCleaning = 1000
 // deleteOld deletes what every module has kept long enough, in steps: no transaction is long,
 // and none holds many rows. The terms and their reasons are in personal/terms.go.
 func (s *Service) deleteOld(ctx context.Context) error {
+	now, err := s.databaseNow(ctx)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	for _, o := range s.old {
-		before, total := s.now().Add(-o.Term), int64(0)
+		before, total := now.Add(-o.Term), int64(0)
 		for {
 			var n int64
 			err := db.Again(ctx, func() (err error) {

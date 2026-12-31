@@ -5,6 +5,8 @@
 package privacy
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -23,7 +25,10 @@ import (
 )
 
 // Clock says what time it is. Tests set it: nobody waits for 30 days.
-type Clock func() time.Time
+type Clock struct {
+	Machine func() time.Time     // of this process
+	Ahead   func() time.Duration // how far every clock is ahead of the real time
+}
 
 // Probe hears of each step that a job has done. Only tests have one, to kill the job there.
 type Probe func(step string)
@@ -79,4 +84,16 @@ func NewService(in serviceIn) *Service {
 }
 
 // now is as exact as the database keeps it, so that what was written compares as equal.
-func (s *Service) now() time.Time { return s.clock().UTC().Truncate(time.Microsecond) }
+func (s *Service) now() time.Time {
+	return s.clock.Machine().Add(s.clock.Ahead()).UTC().Truncate(time.Microsecond)
+}
+
+// databaseNow is for whatever deletes for good. All processes share that clock: one machine whose
+// clock is wrong would otherwise erase everybody who is leaving, long before their 30 days.
+func (s *Service) databaseNow(ctx context.Context) (time.Time, error) {
+	now, err := s.q.DatabaseTime(ctx)
+	if err != nil {
+		return now, fmt.Errorf("privacy: ask the database for the time: %w", err)
+	}
+	return now.Add(s.clock.Ahead()).UTC(), nil
+}

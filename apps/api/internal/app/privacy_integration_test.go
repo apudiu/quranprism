@@ -48,7 +48,8 @@ type home struct {
 	t     *testing.T
 	rdb   *goredis.Client
 	svc   *notify.Service
-	ahead atomic.Int64                 // how far the clock of the privacy module is
+	ahead atomic.Int64                 // how far the clocks of the privacy module are
+	wrong atomic.Int64                 // how wrong the one of this machine is beside that of the database
 	step  atomic.Pointer[func(string)] // what happens at each step
 }
 
@@ -69,7 +70,10 @@ func startAt(t *testing.T, store string, options ...fx.Option) *home {
 	p.at(func(string) {})
 	p.App = startWithText(t, append(options, fx.Populate(&p.rdb, &p.svc),
 		fx.Decorate(func(privacy.Clock) privacy.Clock {
-			return func() time.Time { return time.Now().Add(time.Duration(p.ahead.Load())) }
+			return privacy.Clock{
+				Machine: func() time.Time { return time.Now().Add(time.Duration(p.wrong.Load())) },
+				Ahead:   func() time.Duration { return time.Duration(p.ahead.Load()) },
+			}
 		}),
 		fx.Provide(func() privacy.Probe { return func(step string) { (*p.step.Load())(step) } }))...)
 	return p
@@ -907,6 +911,40 @@ func TestAnErasureDoesNotWaitForItself(t *testing.T) {
 	})
 	p.do("privacy.erase")
 	p.erasuresDone()
+}
+
+// The clock of one machine is wrong. The 30 days are those of the database, whoever starts them
+// and whoever ends them.
+func TestAWrongClockErasesNobody(t *testing.T) {
+	p := startPlace(t)
+	leaves := func(address string) {
+		from := p.SignUp(address, password).Send(202, "POST", deletion, fields{"current_password": password})["deleted_from"].(string)
+		if at, err := time.Parse(time.RFC3339, from); err != nil || time.Until(at)-30*aDay > time.Minute || time.Until(at)-30*aDay < -time.Minute {
+			t.Errorf("%s is deleted from %s", address, from)
+		}
+	}
+	there := func() string { return fmt.Sprint(p.Rows(`SELECT email::TEXT FROM users ORDER BY 1`)) }
+	leaves("amina@b.test")
+	p.Exec(`INSERT INTO login_attempts (email, succeeded) VALUES ('nobody@b.test', FALSE)`)
+	p.wrong.Store(int64(40 * aDay))
+	p.do("privacy.erase")
+	p.do("privacy.clean")
+	if there() != "[[amina@b.test]]" || p.Count(`SELECT COUNT(*) FROM login_attempts WHERE email = 'nobody@b.test'`) != 1 {
+		t.Errorf("a clock 40 days ahead: %s", there())
+	}
+	leaves("yusuf@b.test")
+	p.wrong.Store(int64(-40 * aDay))
+	leaves("maryam@b.test")
+	p.do("privacy.erase")
+	if there() != "[[amina@b.test] [maryam@b.test] [yusuf@b.test]]" {
+		t.Errorf("a clock 40 days behind: %s", there())
+	}
+	p.later(31 * aDay)
+	p.do("privacy.erase")
+	p.erasuresDone()
+	if there() != "[]" {
+		t.Errorf("after the 30 days: %s", there())
+	}
 }
 
 // The mailbox is gone. The address is not kept for ever because of that.

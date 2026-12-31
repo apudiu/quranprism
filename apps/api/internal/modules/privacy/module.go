@@ -16,7 +16,7 @@ var Module = fx.Module("privacy",
 		NewService,
 		NewHandler,
 		newPost,
-		func() Clock { return time.Now },
+		func() Clock { return Clock{Machine: time.Now, Ahead: func() time.Duration { return 0 }} },
 		func(p post) auth.Returns { return p },
 		fx.Annotate(
 			func(h *Handler) router.Registrar { return h },

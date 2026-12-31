@@ -21,7 +21,10 @@ func (s *Service) RequestDeletion(ctx context.Context, id uuid.UUID, password st
 	if err != nil {
 		return time.Time{}, err
 	}
-	now := s.now()
+	now, err := s.databaseNow(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
 	err = db.InTx(ctx, s.pool, func(tx db.Tx) error {
 		// Before the lock on the user, as everywhere.
 		if err := s.acl.GuardLastAdmin(ctx, tx.Queries, id); err != nil {

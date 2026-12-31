@@ -58,8 +58,6 @@ type Querier interface {
 	// No row comes back when the name is taken.
 	CreateBookmarkCategory(ctx context.Context, arg CreateBookmarkCategoryParams) (CreateBookmarkCategoryRow, error)
 	CreateCountryBlock(ctx context.Context, arg CreateCountryBlockParams) (CountryBlock, error)
-	// Times come from the caller, whose clock a test can set. All of them are compared with times
-	// that came from there as well.
 	CreateDataExport(ctx context.Context, arg CreateDataExportParams) (DataExport, error)
 	CreateEdition(ctx context.Context, arg CreateEditionParams) (Edition, error)
 	// Using a token is one statement, so that it works once even when it is sent twice at once.
@@ -92,6 +90,8 @@ type Querier interface {
 	CreateVoiceConfirmation(ctx context.Context, arg CreateVoiceConfirmationParams) (VoiceConfirmation, error)
 	// Only after its file is gone from the store.
 	DataExportIsGone(ctx context.Context, id uuid.UUID) error
+	// Times come from the caller, for whom a test can set the clock (privacy.Clock).
+	DatabaseTime(ctx context.Context) (time.Time, error)
 	DecideSource(ctx context.Context, arg DecideSourceParams) (Source, error)
 	DecideTextVersion(ctx context.Context, arg DecideTextVersionParams) (TextVersion, error)
 	DeleteAudioFilesOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
