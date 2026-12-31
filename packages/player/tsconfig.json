@@ -4,5 +4,6 @@
     "noEmit": true,
     "lib": ["ESNext"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/browser"]
 }
