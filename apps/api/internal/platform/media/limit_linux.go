@@ -26,3 +26,11 @@ func limitProcess(pid int, limit time.Duration) error {
 	}
 	return nil
 }
+
+// hideFromChildren keeps ffmpeg, which runs as the same user, from reading our environment,
+// memory and open files under /proc: all the keys of the worker are there. The system gives
+// them to root then. Set for the whole process, for good; a program that it starts is not
+// hidden itself.
+func hideFromChildren() error {
+	return unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0)
+}

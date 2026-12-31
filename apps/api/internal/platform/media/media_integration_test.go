@@ -409,6 +409,27 @@ func TestAnFFmpegThatMisbehaves(t *testing.T) {
 	}
 }
 
+func TestFFmpegCannotReadOurSecrets(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	m := &Meter{limit: time.Minute}
+	look := func() (string, error) {
+		var out tail
+		_, err := m.run(t.Context(), "sh", &out, "-c", "cat /proc/$PPID/environ && ls -l /proc/$PPID/fd")
+		return string(out.b), err
+	}
+	if said, err := look(); err != nil || !strings.Contains(said, "PATH=") {
+		t.Fatalf("this test sees nothing: %q, %v", said, err)
+	}
+	if err := hideFromChildren(); err != nil {
+		t.Fatal(err)
+	}
+	if said, err := look(); err == nil || said != "" {
+		t.Errorf("it reads %q, %v", said, err)
+	}
+}
+
 func TestMemoryHasALimit(t *testing.T) {
 	m := &Meter{limit: 20 * time.Second}
 	for mb, want := range map[string]bool{"300": true, "700": false} { // at once, and after the limit is set

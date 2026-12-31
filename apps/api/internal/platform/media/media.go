@@ -114,6 +114,9 @@ var Module = fx.Module("media", fx.Provide(New))
 // CheckOnStart keeps a worker from starting that could not measure anything.
 func CheckOnStart(lc fx.Lifecycle, m *Meter, log *slog.Logger) {
 	lc.Append(fx.Hook{OnStart: func(ctx context.Context) error {
+		if err := hideFromChildren(); err != nil {
+			return fmt.Errorf("media: %w", err)
+		}
 		version, err := m.Check(ctx)
 		if err != nil {
 			return err
@@ -126,7 +129,7 @@ func CheckOnStart(lc fx.Lifecycle, m *Meter, log *slog.Logger) {
 // Check measures a file of silence, which needs all that any other file needs, and
 // returns the version of ffmpeg.
 func (m *Meter) Check(ctx context.Context) (string, error) {
-	tmp, err := os.CreateTemp("", "qp-check-*")
+	tmp, err := os.CreateTemp("", "qp-file-*") // the name that storage clears away after a kill
 	if err != nil {
 		return "", fmt.Errorf("media: check: %w", err)
 	}
