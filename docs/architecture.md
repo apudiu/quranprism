@@ -42,7 +42,9 @@ Modules (`internal/modules`) on top of the platform (`internal/platform`), put t
 
 ## The Arabic text
 
-The files of Tanzil are part of the program. `qp content:ingest` copies them into the database after the migrations, and refuses if an Ayah is there that differs. The API checks the tables when it starts, before it listens, and a job checks them daily: the lines are put together again and have to give the pinned checksum (ADR 0002). If not, nothing of the text is served, an error is logged and the audit log gets a row. The next check that passes opens it again.
+The files of Tanzil are part of the program. `qp content:ingest` copies them into the database after the migrations, and refuses if an Ayah is there that differs. The API checks the tables when it starts, before it listens, and a job checks them daily: the lines are put together again and have to give the pinned checksum (ADR 0002), and every row of the module has to be as the files say, with none too many. Between the checks, each answer is compared with the pinned text before it goes out.
+
+If anything is wrong, or a check cannot run, nothing of the text is served, an error is logged and the audit log gets a row. The rest of the API works. The next check that passes opens the text again. When none has passed for 36 hours, the API says so in the log and in the audit log.
 
 ## Signing in
 

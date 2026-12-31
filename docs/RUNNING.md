@@ -72,8 +72,9 @@ What has to be right in front of them:
 - `CLIENT_IP_HEADER` is the header with the caller's address (`CF-Connecting-IP`). **The origin then has to refuse everybody but Cloudflare**, or a caller writes that header himself and gets past the limits.
 - `JWT_SECRETS` is a list. To change the secret, put the new one first and take the old one out after 15 minutes.
 
-**When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) name the Ayahs. A missing one is put back by `qp content:ingest`. One that differs is never overwritten by a program: find out who
-changed it, restore the tables from a backup, then run `qp content:ingest`, which also opens the text again. Caches may hold a wrong answer for a day: empty the CDN for `/v1/surahs*` and `/v1/juz`.
+**When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) say why. "The check could not run" is about the database; the API tries again every ten seconds and opens the text by itself. Otherwise
+Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts right names, meanings and sajdah notes. An Ayah or a Surah that differs is never overwritten by a program: find out who changed it, restore the tables from a backup, then run
+`qp content:ingest`, which also opens the text again. `content.check_overdue` means that no check has passed for 36 hours: `serve:worker` or `serve:cron` does not run. Caches may hold an answer for an hour: empty the CDN for `/v1/surahs*` and `/v1/juz`.
 
 The manifests for Kubernetes are not written yet (`infra/k8s`).
 
