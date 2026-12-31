@@ -26,7 +26,7 @@ PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the table
 |---|---|---|
 | `permissions` | `resource:action` | written by `make seed` from `acl/catalog.go`. An entry taken out there stays here until a migration deletes it |
 | `groups`, `group_permission`, `group_user` | who may do what | somebody's permissions are those of all their groups. No group is special |
-| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that erasing somebody empties `actor_user_id`, and in an entry about them `subject_id` and all of `changes` but the group (`S76`). The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line, and for somebody who was erased |
+| `audit_log` | what staff changed | only added to; triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` (`ADM-12`), except that erasing somebody empties `actor_user_id`, and in an entry about them `subject_id` and all of `changes` but the group (`S76`); in other entries `changes` names them by the id of zeros, for which the transaction says whom it erases (`qp.erased_person`). The names of people are looked up when it is read and never written into `changes`, or a deleted account would leave one behind (`PRV-8`). `actor_user_id` is empty for the command line, and for somebody who was erased |
 
 ## What people keep and get
 
@@ -41,7 +41,15 @@ Private to one person each. Every query has the owner in its `WHERE`.
 | `notification_emails` | whose turn it is to send the one email of an hour (`NOT-13`) | one row for each person and type, held by a job. `sent_at` is set before the mail goes out and emptied when the server refuses it |
 | `notification_unsubscribes` | the links in emails that stop them | a hash, one person and one type. Kept 400 days |
 
-A daily job deletes notifications 90 days after they were read, and unread ones a year after their last change.
+## Copies of data, and leaving
+
+| Table | What it holds | Worth knowing |
+|---|---|---|
+| `data_exports` | each time somebody asked for a copy of their data (`PRV-1`) | `ready` and `object_key` go together; the row says `expired` only when the file is gone. One is prepared at a time |
+| `erasures` | somebody whose rows are gone, until the rest is gone as well | empty but for minutes. The last thing that knows the address, so no key leads to `users` |
+| `present_people` (view) | whom others may see, look up and write to | leaves out who is disabled or has asked for deletion (`S89`). **A query that shows somebody to others joins this and not `users`**; a test lists those that read `users` |
+
+A job of each day deletes what was kept long enough: attempts to sign in, sessions, tokens, notifications, requests for a copy. How long, and why, stands in `internal/personal/terms.go`.
 
 ## The Arabic text
 
@@ -66,6 +74,3 @@ Written by the import alone ([how](IMPORT-TEXTS.md)). Only a purge of their Sour
 | `segments` | what the translator wrote for one Ayah, or for several joined ones | only added, and only while the version is `building`. `runs` in a row are `raw`; the database refuses anything else, and two texts for one Ayah |
 | `surah_comparisons` | what a person said of each Surah beside the publisher's own page, and at which Ayahs (S81) | the Ayahs are drawn while the version is `building` and stay. `published` needs all 114 as `same`; `same_as` names the version in which the same words were compared |
 
-## Not done yet
-
-Nothing deletes old rows of `login_attempts`, `refresh_sessions` and the tokens. It belongs to the first recurring jobs.

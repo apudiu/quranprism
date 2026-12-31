@@ -4,7 +4,7 @@ Module `github.com/apudiu/quranprism/api`, one binary `qp` (Cobra). ADR 0001 (fx
 
 ## Layout
 
-- `cmd/qp` · one command each, listed in `commands.go`: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `source:purge`, `admin:grant`, `openapi`.
+- `cmd/qp` · one command each, listed in `commands.go`: `serve:api|worker|cron`, `migrate:*`, `seed:run`, `content:ingest`, `storage:setup`, `source:purge`, `admin:grant`, `user:export|erase`, `openapi`.
 - `internal/platform/*` · config, logger, db, cache (Redis), jwt, secret (tokens), mailer, queue (River), pubsub (NATS), storage (S3), media (ffmpeg).
 - `internal/transport/http/*` · `middleware` (Guard, limits, CORS), `httperr`, `pagination`, `public`, `router`.
 - `internal/modules/<name>/` · `module.go` (fx), `handler.go` (operations), `dto.go` (bodies), `service.go` (rules), `errors.go`.
@@ -44,7 +44,7 @@ Every error body is a problem with a stable `code`. Return `httperr.New`, `Inval
 
 ## Personal data
 
-Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-16`). Tokens are kept as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. A module that keeps something about people is a `personal.Keeper` (`internal/personal`): it names its columns, exports and erases them (`PRV-2`, `PRV-5`); a test finds what nobody claims or explains. A foreign key to `users` is `CASCADE`, or `SET NULL` where the row stays. A constraint that fails logs the values: ask first, or `ON CONFLICT DO NOTHING`.
+Read `memory/personal-data.md` before you keep anything about people or show them. Store as little as `PRV-15` allows, never an IP address beside a user (`PRV-16`), tokens only as hashes. The logger removes secrets by the name of the attribute (`PRV-10`): log `"token", x`, never a text that contains it. Whoever keeps something is a `personal.Keeper`. Others see people through `present_people`, never `users`. A foreign key to `users` is `CASCADE`, or `SET NULL` where the row stays. A constraint that fails logs the values: ask first, or `ON CONFLICT DO NOTHING`.
 
 ## Jobs and messages
 

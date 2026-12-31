@@ -19,6 +19,7 @@ Add a fact when it is not obvious, lasts, and is worth knowing on another machin
 - [jobs-and-messages](memory/jobs-and-messages.md): a job, a timer, or something sent through NATS
 - [catalog-rules](memory/catalog-rules.md): showing, storing or playing something that has a Source
 - [sending-mail](memory/sending-mail.md): a new email, or a change to how they are sent
+- [personal-data](memory/personal-data.md): keeping anything about people, showing people to others, or erasing
 - [files-and-audio](memory/files-and-audio.md): taking, measuring, showing or playing a file
 - [bcrypt-under-the-race-detector](memory/bcrypt-under-the-race-detector.md): Go tests that are very slow
 
