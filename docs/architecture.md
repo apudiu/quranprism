@@ -20,7 +20,7 @@ How the parts fit together. Why they were chosen: [decisions](decisions/0001-di-
 | `apps/web` | Pages for listeners. Public ones are drawn on the server without knowing who asks, so one copy serves everybody. What belongs to a person comes in the browser | more instances, and the cache in front |
 | `apps/admin` | The app for staff. Files, with all data in the browser | not needed |
 | `qp serve:api` | The only way to the data. Keeps no state of its own | more instances |
-| `qp serve:worker` | Jobs from the queue. So far one: the daily check of the Arabic text | more instances |
+| `qp serve:worker` | Jobs from the queue. **Has to run**: links for a new password, and the confirmation when it is asked for again, are sent by it; so is the daily check of the Arabic text | more instances |
 | `qp serve:cron` | Puts recurring jobs into the queue, also while no worker is up. Workers can do it too: River elects one process | one instance |
 | PostgreSQL | The truth. Jobs are rows in it, written with the change that causes them | |
 | Redis | Limits on requests. Its loss costs counters, nothing else | |
@@ -55,6 +55,9 @@ The files of Tanzil are part of the program. `qp content:ingest` copies them int
 ## Trust
 
 - The API checks every permission itself. What the admin app hides is only a convenience.
-- No answer tells whether an address has an account, except signing up. Mails go out after the answer for that reason.
+- Asking for a new password, or for the confirmation again, never tells whether an address has an account, neither by the answer nor by its time: the request only queues a job, and the worker looks. That job is deleted when it is done, because it holds the address. Signing in tells nothing either. Signing up and changing the address do say that an address is taken (S29).
+- A mailbox gets at most five links an hour of each kind. That is counted for unknown addresses too.
+- Whoever is disabled can change nothing from the next request on. Reading works until the access token ends.
 - No IP address is stored with a user (`PRV-16`). Limits per address live in Redis and are gone after their time.
-- Logs hold no passwords, tokens or cookies (`PRV-10`).
+- Logs hold no passwords, tokens or cookies, and of email addresses only the domain (`PRV-10`).
+- The database itself refuses to change or delete a line of the audit log (`ADM-12`).

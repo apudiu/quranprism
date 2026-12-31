@@ -3,9 +3,13 @@
 package app_test
 
 import (
+	"encoding/json"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
+	program "github.com/apudiu/quranprism/api/internal/app"
 	"github.com/apudiu/quranprism/api/internal/apptest"
 )
 
@@ -102,6 +106,11 @@ func TestNamesInTheAuditLog(t *testing.T) {
 		t.Errorf("a group_name without a group_id: %v", c)
 	}
 
+	b.Send(204, "DELETE", "/v1/admin/users/"+other+"/groups/"+group, nil)
+	if c := check("group_membership.remove", "Zahra")["changes"].(fields); c["group_id"] != group {
+		t.Errorf("changes of the removal: %v", c)
+	}
+
 	b.Send(204, "DELETE", "/v1/admin/groups/"+group, nil)
 	app.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1`, other)
 	check("group.create", nil)
@@ -139,6 +148,8 @@ func TestDisabledAccount(t *testing.T) {
 	b.Refused(403, "account_disabled", "POST", "/v1/auth/login", login(password))
 	b.Refused(401, "invalid_credentials", "POST", "/v1/auth/login", login("wrong password")) // nobody else is told
 
+	everyWriteIsRefused(t, b)
+
 	boss.Send(204, "POST", "/v1/admin/users/"+id+"/enable", nil)
 	laptop.Send(401, "POST", "/v1/auth/refresh", nil) // the sessions of before stay ended
 	b.SignIn(email, password)
@@ -149,6 +160,96 @@ func TestDisabledAccount(t *testing.T) {
 	if n := app.Count(`SELECT COUNT(*) FROM audit_log WHERE action IN ('user.disable', 'user.enable') AND subject_id = $1`, id); n != 2 {
 		t.Errorf("%d rows in the audit log, want 2", n)
 	}
+}
+
+// Every operation that writes and is not public, so also those that are still to come.
+func everyWriteIsRefused(t *testing.T, disabled *apptest.Browser) {
+	t.Helper()
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Security []any `json:"security"`
+		} `json:"paths"`
+	}
+	raw, err := program.OpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for path, methods := range doc.Paths {
+		path = regexp.MustCompile(`\{\w+\}`).ReplaceAllString(path, "00000000-0000-0000-0000-000000000001")
+		for method, op := range methods {
+			if method == "get" || len(op.Security) == 0 {
+				continue
+			}
+			seen++
+			disabled.Refused(403, "account_disabled", strings.ToUpper(method), path, fields{})
+		}
+	}
+	if seen < 10 {
+		t.Errorf("only %d operations", seen)
+	}
+}
+
+// ADM-12: the database itself refuses, whoever asks. Only the reference to an account goes
+// when its row does.
+func TestTheAuditLogIsAppendOnly(t *testing.T) {
+	app := apptest.Start(t)
+	app.SignUp(email, password)
+	app.Exec(`INSERT INTO audit_log (actor_kind, action, subject_type, changes, actor_user_id)
+		SELECT 'user', 'group.create', 'group', '{"a": 1}', id FROM users`)
+	left := func(where string) int {
+		return app.Count(`SELECT COUNT(*) FROM audit_log WHERE action = 'group.create' AND ` + where)
+	}
+	for _, change := range []string{
+		`UPDATE audit_log SET action = 'x'`, `UPDATE audit_log SET actor_user_id = NULL, changes = NULL`,
+		`UPDATE audit_log SET actor_user_id = NULL, created_at = created_at - INTERVAL '1 microsecond'`,
+		`DELETE FROM audit_log`, `TRUNCATE audit_log`, `TRUNCATE users CASCADE`,
+	} {
+		if _, err := app.Pool.Exec(t.Context(), change); err == nil {
+			t.Errorf("%s went through", change)
+		}
+	}
+	if left(`actor_user_id IS NOT NULL AND changes = '{"a": 1}'`) != 1 {
+		t.Error("the row is not what it was")
+	}
+
+	app.Exec(`DELETE FROM users`)
+	if left(`actor_user_id IS NULL AND changes = '{"a": 1}'`) != 1 {
+		t.Error("deleting the account did not leave the row without its actor")
+	}
+	if _, err := app.Pool.Exec(t.Context(), `UPDATE audit_log SET actor_user_id = gen_random_uuid()`); err == nil || !strings.Contains(err.Error(), "append-only") {
+		t.Errorf("an actor was put in: %v", err)
+	}
+}
+
+// ACL-9: an administrator cannot take away what makes them one, by any way.
+func TestTheLastAdministratorStays(t *testing.T) {
+	app := apptest.Start(t)
+	boss := app.SignUp(admin, password)
+	app.SignUp(email, password)
+	app.Grant(admin, "Admin", "group:update", "group:view", "group:delete", "permission:view", "user:disable")
+	app.Grant(email, "Second", "group:update")
+	app.Exec(`UPDATE users SET email_verified_at = NULL WHERE email = $1`, email) // does not count
+	group := boss.Send(200, "GET", "/v1/admin/groups", nil)["items"].([]any)[0].(fields)["id"].(string)
+	var permission string
+	for _, p := range boss.Send(200, "GET", "/v1/admin/permissions", nil)["items"].([]any) {
+		if p.(fields)["name"] == "group:update" {
+			permission = p.(fields)["id"].(string)
+		}
+	}
+	me := idOf(t, boss)
+	ways := [][2]string{
+		{"DELETE", "/v1/admin/groups/" + group + "/permissions/" + permission}, {"DELETE", "/v1/admin/groups/" + group},
+		{"DELETE", "/v1/admin/users/" + me + "/groups/" + group}, {"POST", "/v1/admin/users/" + me + "/disable"},
+	}
+	for _, way := range ways {
+		boss.Refused(409, "last_admin_protected", way[0], way[1], nil)
+	}
+	app.Exec(`UPDATE users SET email_verified_at = NOW()`)
+	boss.Send(204, ways[0][0], ways[0][1], nil)
 }
 
 // ACL-9: a disabled administrator does not count as the one who remains.
@@ -171,6 +272,20 @@ func TestTwoAdministratorsCannotBothGo(t *testing.T) {
 	app.Grant(admin, "One", "group:update", "user:disable")
 	app.Grant(email, "Two", "group:update", "user:disable")
 	first, second := idOf(t, one), idOf(t, two)
+	groups := map[string]string{}
+	for _, g := range app.Rows(`SELECT name, id::TEXT FROM groups`) {
+		groups[g[0]] = g[1]
+	}
+	for range 20 {
+		var wg sync.WaitGroup
+		wg.Go(func() { one.Do("DELETE", "/v1/admin/users/"+first+"/groups/"+groups["One"], nil) })
+		wg.Go(func() { two.Do("DELETE", "/v1/admin/users/"+second+"/groups/"+groups["Two"], nil) })
+		wg.Wait()
+		if n := app.Count(`SELECT COUNT(*) FROM group_user`); n != 1 {
+			t.Fatalf("%d administrators are left after leaving their groups, want 1", n)
+		}
+		app.Exec(`INSERT INTO group_user (group_id, user_id) VALUES ($1, $2), ($3, $4) ON CONFLICT DO NOTHING`, groups["One"], first, groups["Two"], second)
+	}
 	for range 20 {
 		var wg sync.WaitGroup
 		wg.Go(func() { one.Do("POST", "/v1/admin/users/"+second+"/disable", nil) })

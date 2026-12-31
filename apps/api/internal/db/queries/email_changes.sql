@@ -1,7 +1,8 @@
 -- name: StartEmailChange :exec
--- A new wish replaces the one before, and its links stop working.
+-- A new wish replaces the one before, and its links stop working. Without a hash for the old
+-- address, that side counts as confirmed.
 INSERT INTO email_changes (user_id, new_email, old_token_hash, new_token_hash, expires_at)
-VALUES ($1, $2, sqlc.arg('old_token_hash')::TEXT, sqlc.arg('new_token_hash')::TEXT, $3)
+VALUES ($1, $2, sqlc.narg('old_token_hash')::TEXT, sqlc.arg('new_token_hash')::TEXT, $3)
 ON CONFLICT (user_id) DO UPDATE
 SET new_email      = EXCLUDED.new_email,
     old_token_hash = EXCLUDED.old_token_hash,

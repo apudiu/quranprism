@@ -47,7 +47,7 @@ func TestJobsBelongToTheTransaction(t *testing.T) {
 	ran := make(chan string, 10)
 	worker(a, func(_ context.Context, j *river.Job[testArgs]) error { ran <- j.Args.Name; return nil })
 	var client *queue.Client
-	a.Process(queue.Module, fx.Populate(&client))
+	a.Process(fx.Populate(&client))
 
 	put := func(name string, end error) {
 		err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
@@ -146,7 +146,7 @@ func TestStoppingLetsAJobEnd(t *testing.T) {
 		}
 	})
 	var client *queue.Client
-	a.Process(queue.Module, fx.Populate(&client))
+	a.Process(fx.Populate(&client))
 	if _, err := client.Insert(t.Context(), testArgs{"long"}, nil); err != nil {
 		t.Fatal(err)
 	}

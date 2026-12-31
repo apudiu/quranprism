@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -21,12 +22,15 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for goose
 	"github.com/pressly/goose/v3"
 	goredis "github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/modules/redis"
 	"go.uber.org/fx"
@@ -39,6 +43,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/logger"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
 )
 
 // Fields is a JSON object.
@@ -53,6 +58,9 @@ type App struct {
 	URL  string
 	Pool *pgxpool.Pool
 	Mail *Mailbox
+
+	jobs   []queue.Jobs
+	worker *queue.Client
 }
 
 // containers live as long as the test program; testcontainers removes them after it.
@@ -90,13 +98,68 @@ var containers = sync.OnceValues(func() (urls [2]string, err error) {
 		return urls, err
 	}
 	defer pool.Close()
-	jobs, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	m, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
 		return urls, err
 	}
-	_, err = jobs.Migrate(ctx, rivermigrate.DirectionUp, nil)
+	_, err = m.Migrate(ctx, rivermigrate.DirectionUp, nil)
 	return urls, err
 })
+
+type jobsIn struct {
+	fx.In
+	Jobs []queue.Jobs `group:"jobs"`
+}
+
+// empty also empties the audit log, which refuses that as long as its triggers are on.
+func (a *App) empty() {
+	a.t.Helper()
+	err := pgx.BeginFunc(a.t.Context(), a.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(a.t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(a.t.Context(), `TRUNCATE users, groups, login_attempts, audit_log, river_job CASCADE`)
+		return err
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// running is the App whose worker was started last. All of them share one database.
+var running *App
+
+// StartWorker does the jobs of all modules, as serve:worker does. Start calls it.
+func (a *App) StartWorker() {
+	a.t.Helper()
+	workers := river.NewWorkers()
+	for _, j := range a.jobs {
+		j.Register(workers)
+	}
+	var err error
+	a.worker, err = river.NewClient(riverpgxv5.New(a.Pool), &river.Config{
+		Queues: map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}, Workers: workers,
+		RetryPolicy: soon{}, TestOnly: true, Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if err := a.worker.Start(context.WithoutCancel(a.t.Context())); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// StopWorker leaves jobs lying until StartWorker.
+func (a *App) StopWorker() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = a.worker.StopAndCancel(ctx)
+}
+
+// soon tries a failed job again without a wait.
+type soon struct{}
+
+func (soon) NextRetry(*rivertype.JobRow) time.Time { return time.Now() }
 
 // Start runs the API until the test ends. Tests that call it cannot run in parallel.
 func Start(t *testing.T) *App {
@@ -114,9 +177,9 @@ func Start(t *testing.T) *App {
 	a := &App{t: t, Mail: &Mailbox{}}
 	var handler *chi.Mux
 	var rdb *goredis.Client
-	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module,
+	program := fx.New(fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
 		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains, fx.Provide(app.NewRouter),
-		fx.Populate(&handler, &a.Pool, &rdb))
+		fx.Populate(&handler, &a.Pool, &rdb), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
 	if err := program.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +187,13 @@ func Start(t *testing.T) *App {
 	if err := rdb.FlushAll(t.Context()).Err(); err != nil {
 		t.Fatal(err)
 	}
-	a.Exec(`TRUNCATE users, groups, login_attempts, audit_log, river_job CASCADE`)
+	a.empty()
+	if running != nil {
+		running.StopWorker() // of an App earlier in the same test: it would take the jobs of this one
+	}
+	running = a
+	a.StartWorker()
+	t.Cleanup(a.StopWorker)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	a.URL = srv.URL
@@ -132,10 +201,11 @@ func Start(t *testing.T) *App {
 }
 
 // Process starts another program on the same database, such as a worker, until the test
-// ends or stop is called.
+// ends or stop is called. The worker of Start stops first, or it would take the jobs of this one.
 func (a *App) Process(options ...fx.Option) (stop func()) {
 	a.t.Helper()
-	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module,
+	a.StopWorker()
+	program := fx.New(append(options, fx.NopLogger, config.Module, logger.Module, db.Module, cache.Module, jwt.Module, queue.Module,
 		fx.Provide(func() mailer.Mailer { return a.Mail }), app.Domains)...)
 	if err := program.Start(a.t.Context()); err != nil {
 		a.t.Fatal(err)
@@ -165,6 +235,27 @@ func (a *App) Count(query string, args ...any) int {
 		a.t.Fatal(err)
 	}
 	return n
+}
+
+// Rows is what a query answers with, all of it text.
+func (a *App) Rows(query string) [][]string {
+	a.t.Helper()
+	rows, err := a.Pool.Query(a.t.Context(), query)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([]string, error) {
+		line := make([]string, len(row.FieldDescriptions()))
+		to := make([]any, len(line))
+		for i := range line {
+			to[i] = &line[i]
+		}
+		return line, row.Scan(to...)
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return out
 }
 
 // SignUp makes an account whose address is confirmed, and signs in with it.
@@ -299,6 +390,9 @@ func (b *Browser) Clone() *Browser {
 	jar.SetCookies(b.authURL(), cookies)
 	return &Browser{t: b.t, base: b.base, http: &http.Client{Jar: jar}}
 }
+
+// ActAs takes the access token of another browser and keeps the cookies.
+func (b *Browser) ActAs(other *Browser) { b.token = other.token }
 
 // Mailbox takes every mail instead of a server. Mails go out after the answer, so
 // reading waits for them.
