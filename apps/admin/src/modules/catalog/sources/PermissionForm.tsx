@@ -392,7 +392,7 @@ function Older(props: {
       <p class="font-semibold">{w("following")}</p>
       <p>
         {w("followingText", {
-          days: daysText(props.older.valid_from, lastDayOf(props.older, props.records)),
+          days: daysText(props.older.valid_from, lastDayOf(props.older, props.records), true),
         })}{" "}
         {w("followingLoses")}
       </p>
@@ -446,7 +446,7 @@ function Review(props: {
         {(older) => (
           <Note tone="attn" class="mb-4">
             {w("olderEnds", {
-              days: daysText(older().valid_from, lastDayOf(older(), props.records)),
+              days: daysText(older().valid_from, lastDayOf(older(), props.records), true),
               day: olderEnds(older()),
             })}
             <Show when={lost()}> {w("olderLoses", { uses: lost() })}</Show>

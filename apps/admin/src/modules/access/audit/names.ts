@@ -11,6 +11,7 @@ import { createTranslator } from "@qp/ui";
 import { createMemo } from "solid-js";
 
 import { useMay } from "~/lib/account";
+import { lastDayOf } from "~/lib/catalog/allowed";
 import { daysText } from "~/lib/catalog/text";
 import { LARGEST_PAGE, allOf } from "~/lib/pages";
 
@@ -84,15 +85,17 @@ export function useNames(entries: () => readonly AuditEntry[], filtered: () => K
   }));
   const permissions = useApiQuery<(Named & { source: string })[]>(() => ({
     queryKey: ["permission-records", "names"],
-    queryFn: async ({ signal }) =>
-      (
-        await allOf((offset) => listPermissionRecords({ limit: LARGEST_PAGE, offset }, { signal }))
-      ).map((one) => ({
+    queryFn: async ({ signal }) => {
+      const all = await allOf((offset) =>
+        listPermissionRecords({ limit: LARGEST_PAGE, offset }, { signal }),
+      );
+      return all.map((one) => ({
         id: one.id,
-        name: daysText(one.valid_from, one.valid_until),
+        name: daysText(one.valid_from, lastDayOf(one, all), true),
         source: one.source_id,
         href: `/sources/${one.source_id}/permissions/${one.id}`,
-      })),
+      }));
+    },
     enabled: isWanted("permission_record"),
   }));
   const languages = useApiQuery<Named[]>(() => ({

@@ -31,10 +31,10 @@ export function whereText(where: Where, isShort = false): string {
 export const untilText = (until: string | null): string =>
   until === null ? c("noEnd") : c("until", { day: day(until) });
 
-/** "5 Dec 2025 to 4 Dec 2026", or "from 5 Dec 2025, without an end". */
-export const daysText = (from: string, until: string | null): string =>
+/** "5 Dec 2025 to 4 Dec 2026", or "From 5 Dec 2025, without an end"; small where it stands inside a sentence. */
+export const daysText = (from: string, until: string | null, isInText = false): string =>
   until === null
-    ? `${c("from", { day: day(from) })}, ${c("noEnd")}`
+    ? c(isInText ? "openDaysInText" : "openDays", { day: day(from) })
     : c("fromUntil", { from: day(from), until: day(until) });
 
 /** What of the Source it is for, without names. */

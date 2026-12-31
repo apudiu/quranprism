@@ -193,7 +193,7 @@ describe("one Source", () => {
     openApp(HOME);
     await shows("Follows the one of 1 Jan 2026 to 31 May 2026");
     const all = [...main().querySelectorAll("ol > li")].map((one) => one.textContent);
-    expect(all[0]).toContain("from 1 Jun 2026, without an end");
+    expect(all[0]).toContain("From 1 Jun 2026, without an end");
     expect(all[0]).toContain("In force");
     expect(all[1]).toContain("Replaced");
   });
@@ -548,7 +548,7 @@ describe("a new permission", () => {
       "Show the text",
       "Everything of this Source",
       "Everywhere",
-      "from 1 Mar 2026, without an end",
+      "From 1 Mar 2026, without an end",
       "© Noor House",
       "It cannot be changed after you save it",
     ]) {

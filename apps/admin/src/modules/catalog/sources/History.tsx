@@ -58,7 +58,7 @@ export function History(props: {
                 {(before) => (
                   <p class="text-small text-ink-2">
                     {w("follows", {
-                      days: daysText(before().valid_from, lastDayOf(before(), props.records)),
+                      days: daysText(before().valid_from, lastDayOf(before(), props.records), true),
                     })}
                   </p>
                 )}
