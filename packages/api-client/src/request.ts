@@ -121,7 +121,10 @@ async function refresh(end: AbortController): Promise<boolean> {
   const timer = setTimeout(() => end.abort(), LONGEST_REFRESH_MS);
   let renewed: string | undefined;
   try {
-    renewed = await orEnd(settings.share(() => askForToken(end.signal)), end.signal);
+    renewed = await orEnd(
+      settings.share(() => askForToken(end.signal)),
+      end.signal,
+    );
   } catch (cause) {
     // Somebody signed in or out here meanwhile: that counts, not this answer.
     if (refreshing?.end !== end) return tokenNow() !== undefined;

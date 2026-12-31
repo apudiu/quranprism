@@ -29,9 +29,7 @@ const CHOOSER = "/";
 const offline = ({ pathname, search }: URL): string => {
   const language = languageOf(pathname);
   // Without a connection, too, the token of a link leaves the address first.
-  return language && !(isMailLink(pathname) && search)
-    ? inLanguage(language, "/offline")
-    : CHOOSER;
+  return language && !(isMailLink(pathname) && search) ? inLanguage(language, "/offline") : CHOOSER;
 };
 
 async function prepare(): Promise<void> {

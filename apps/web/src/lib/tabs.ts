@@ -19,10 +19,10 @@ export function shareRefresh(): (
   // A page over plain http, or a test.
   if (typeof BroadcastChannel !== "function" || !navigator.locks) return (ask) => ask();
   const tabs = new BroadcastChannel(NAME);
-  let hear = (_: string): void => undefined;
+  let hear: ((token: string) => void) | undefined;
   tabs.addEventListener("message", ({ data }: MessageEvent<string>) => {
     takeAccessToken(data);
-    hear(data);
+    hear?.(data);
   });
   return async (ask) => {
     let asking: Promise<string | undefined> | undefined;

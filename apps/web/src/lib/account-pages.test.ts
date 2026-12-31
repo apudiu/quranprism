@@ -10,14 +10,17 @@ const to = (address: string) => returnTo(`?${new URLSearchParams({ to: address }
 
 it.each(["/verify-email", "/fr/verify-email", "/fa/reset-password", "/confirm-email-change"])(
   "%s is a link of a mail",
-  (path) => expect([isMailLink(path), isEntry(path), isAccountPage(path)]).toEqual([true, true, true]),
+  (path) =>
+    expect([isMailLink(path), isEntry(path), isAccountPage(path)]).toEqual([true, true, true]),
 );
 
 it("knows the other pages of an account, and no others", () => {
-  expect(["/en/sign-in", "/sign-up", "/bn/forgot-password", "/en/settings"].map(isAccountPage)).toEqual(
-    [true, true, true, true],
+  expect(
+    ["/en/sign-in", "/sign-up", "/bn/forgot-password", "/en/settings"].map(isAccountPage),
+  ).toEqual([true, true, true, true]);
+  expect(["/", "/en", "/en/surah/2", "/en/sign-in/x", "/verify-emails"].some(isAccountPage)).toBe(
+    false,
   );
-  expect(["/", "/en", "/en/surah/2", "/en/sign-in/x", "/verify-emails"].some(isAccountPage)).toBe(false);
   expect(isMailLink("/en/sign-in")).toBe(false);
   // One is led back to the settings.
   expect(isEntry("/en/settings")).toBe(false);

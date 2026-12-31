@@ -200,11 +200,7 @@ const forEverybody: StartMiddleware = async (event, next) => {
   const isKept = response.status < 500 && event.locals.isPrivate !== true;
   return sent(request, html, response.status, {
     ...HTML,
-    ...(isKept
-      ? KEPT_BY_THE_CDN
-      : event.locals.isPrivate
-        ? FOR_ONE
-        : KEPT_BY_NOBODY),
+    ...(isKept ? KEPT_BY_THE_CDN : event.locals.isPrivate ? FOR_ONE : KEPT_BY_NOBODY),
     ...(import.meta.env.PROD && {
       "Content-Security-Policy": policy(page.scripts, page.styles, from),
     }),

@@ -19,9 +19,11 @@ export function PasswordInput(
       <input
         autocapitalize="none"
         spellcheck="false"
+        // Dots and Latin letters keep their order in a Persian page, and stand where its text begins.
+        dir="ltr"
         {...rest}
         type={isShown() ? "text" : "password"}
-        class={BARE}
+        class={[BARE, "from-page-edge"]}
       />
       <button
         type="button"

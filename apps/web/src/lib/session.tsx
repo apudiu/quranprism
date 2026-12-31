@@ -81,6 +81,19 @@ function readMark(): string | null {
   }
 }
 
+const TOLD = "qp.web.told";
+/** True once for each sign-in on this device: for what somebody is told a single time. */
+export function isFirstTelling(): boolean {
+  const marked = readMark();
+  try {
+    if (marked === null || localStorage.getItem(TOLD) === marked) return false;
+    localStorage.setItem(TOLD, marked);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function mark(isIn: boolean): void {
   try {
     if (isIn) localStorage.setItem(MARK, Math.random().toString(36).slice(2));

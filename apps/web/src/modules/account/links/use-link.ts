@@ -1,0 +1,91 @@
+import { ApiError } from "@qp/api-client";
+import { useApiMutation, type ApiMutation } from "@qp/app/api-mutation";
+import { useLocation } from "@solidjs/router";
+import { createSignal, onSettled, untrack, type Accessor } from "solid-js";
+
+import { useHeadingAt } from "~/components/account/use-heading";
+import { ME, useMe } from "~/lib/account";
+import { dropToken, readToken } from "~/lib/mail-token";
+import { withoutLanguage } from "~/lib/paths";
+import { useSession } from "~/lib/session";
+
+/**
+ * wait: the browser has not looked yet. none: no link led here. dead: it was used, is too old, or never
+ * was one; the API does not say which.
+ */
+export type LinkStep = "wait" | "none" | "ask" | "done" | "dead";
+
+/** What the API says of a token that is good for nothing. */
+const isDead = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === "invalid_token";
+
+export interface Link<V, T> {
+  step: Accessor<LinkStep>;
+  save: ApiMutation<V>;
+  answer: Accessor<T | undefined>;
+  /** Whether the link was for another account than the one that is open here. */
+  isOther: Accessor<boolean>;
+}
+
+/**
+ * A page that a link in a mail leads to. Opening it changes nothing, because programs that look at
+ * mails open links too. The token goes when it was used, when it is refused, and when the page is left,
+ * but not when only the language changes.
+ */
+export function useLink<V, T>(options: {
+  mutationFn: (token: string, value: V) => Promise<T>;
+  /** Whether the open account shows that it was meant, by what the API says of it before and after. */
+  isMine: (before: Person, after: Person, answer: T) => boolean;
+}): Link<V, T> {
+  const location = useLocation();
+  const { state } = useSession();
+  const me = useMe();
+  const [token, setToken] = createSignal<string | null>();
+  const [result, setResult] = createSignal<{ answer: T } | "dead">();
+  const [isOther, setOther] = createSignal(false);
+  onSettled(() => {
+    setToken(readToken(withoutLanguage(untrack(() => location.pathname))) ?? null);
+    return dropToken;
+  });
+  const person = (): Person | undefined =>
+    untrack(() => (state() === "signed-in" ? me.data : undefined));
+  let before: Person | undefined;
+  const save = useApiMutation<V, T>({
+    isForGuests: true,
+    invalidates: () => [ME],
+    mutationFn: async (value) => {
+      before = person();
+      try {
+        return await options.mutationFn(untrack(token)!, value);
+      } catch (error) {
+        if (isDead(error)) {
+          dropToken();
+          setResult("dead");
+        }
+        throw error;
+      }
+    },
+    onSuccess: (answer) => {
+      dropToken();
+      setResult({ answer });
+      void save.settled().then(() => {
+        const after = person();
+        if (before && after) setOther(!options.isMine(before, after, answer));
+      });
+    },
+  });
+  const step = (): LinkStep => {
+    const now = result();
+    if (now) return now === "dead" ? "dead" : "done";
+    const link = token();
+    return link === undefined ? "wait" : link ? "ask" : "none";
+  };
+  useHeadingAt(() => (step() === "wait" ? undefined : step()));
+  const answer = (): T | undefined => {
+    const now = result();
+    return now === "dead" ? undefined : now?.answer;
+  };
+  return { step, save, answer, isOther };
+}
+
+type Person = NonNullable<ReturnType<typeof useMe>["data"]>;
