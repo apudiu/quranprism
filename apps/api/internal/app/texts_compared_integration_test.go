@@ -226,7 +226,7 @@ func TestAWrongNumberIsAnsweredByItself(t *testing.T) {
 func TestTextsOfOtherRules(t *testing.T) {
 	a, b, _, e := withEdition(t)
 	newer := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1)))
-	published(b, newer)
+	published(a, b, newer)
 	broken := drafted(b, e, textstest.CSV("invented", "1.0.1", "2026-02-10", textstest.Whole(2)))
 	if n := a.Count(`SELECT COUNT(*) FROM text_versions WHERE rules = 1`); n != 2 {
 		t.Errorf("%d of 2 know their rules", n)

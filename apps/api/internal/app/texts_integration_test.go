@@ -120,21 +120,18 @@ func change(b *apptest.Browser, want int, id, what string, body any) fields {
 	return b.Send(want, "POST", "/v1/admin/text-versions/"+id+"/"+what, body)
 }
 
-// compared says of every Surah that nobody has compared yet that it is the same.
-func compared(b *apptest.Browser, id string) {
-	for _, s := range listOf(b, "/v1/admin/text-versions/"+id+"/surahs") {
-		if s["verdict"] == nil {
-			compare(b, 200, id, s["surah"], "same")
-		}
-	}
+// compared says of every Surah that nobody has compared yet that it is the same, in one step:
+// one by one it takes seconds. TestAPersonComparesEachSurah does it as a person does.
+func compared(a *apptest.App, id string) {
+	a.Exec(`UPDATE surah_comparisons SET verdict = 'same', compared_with = 'The book.', compared_at = NOW() WHERE text_version_id = $1 AND verdict IS NULL`, id)
 }
 
 func compare(b *apptest.Browser, want int, id string, surah any, verdict string) fields {
 	return b.Send(want, "POST", fmt.Sprintf("/v1/admin/text-versions/%s/surahs/%v/comparison", id, surah), fields{"verdict": verdict, "compared_with": "The printed book, 2nd edition."})
 }
 
-func published(b *apptest.Browser, id string) fields {
-	compared(b, id)
+func published(a *apptest.App, b *apptest.Browser, id string) fields {
+	compared(a, id)
 	return change(b, 200, id, "publish", nil)
 }
 
@@ -324,7 +321,8 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 		t.Errorf("%d bytes, and %d were received", len(raw), len(file))
 	}
 
-	if v := published(b, id); v["state"] != "published" || v["decided_by_name"] == nil || v["decided_at"] == nil {
+	compare(b, 200, id, 1, "same")
+	if v := published(a, b, id); v["state"] != "published" || v["decided_by_name"] == nil || v["decided_at"] == nil {
 		t.Errorf("%v", v)
 	}
 	b.Refused(409, "wrong_state", "POST", "/v1/admin/text-versions/"+id+"/publish", nil)
@@ -531,7 +529,7 @@ func TestAnotherWayOfCounting(t *testing.T) {
 func TestNobodyChangesAText(t *testing.T) {
 	a, b, _, e := withEdition(t)
 	id := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1)))
-	published(b, id)
+	published(a, b, id)
 	rows := textstest.Whole(2)
 	open := imported(b, e, textstest.CSV("another", "1.0.1", "2026-02-10", rows))
 	waitFor(b, open, "checking")
@@ -783,7 +781,7 @@ func TestATextThatChangedOnTheDisk(t *testing.T) {
 	rows := textstest.Whole(1)
 	textstest.Set(rows, 3, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo[1] [kemi] doru vani tesi moka.", "[1] Lomi dera." })
 	id := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", rows))
-	published(b, id)
+	published(a, b, id)
 	var svc *catalog.Service
 	a.Process(fx.Populate(&svc))
 	check := func() string {
@@ -866,7 +864,7 @@ func TestPublishingAText(t *testing.T) {
 		}
 	}
 	missing("permission.text_display", "source.approval", "text.comparison", "translator.enabled")
-	compared(b, id)
+	compared(a, id)
 	b.Send(200, "POST", "/v1/admin/sources/"+s+"/approve", fields{"criteria": met, "reason": "r"})
 	missing("permission.text_display", "translator.enabled")
 	b.Send(200, "POST", "/v1/admin/translators/"+tr+"/enable", nil)
@@ -887,7 +885,7 @@ func TestPublishingAText(t *testing.T) {
 	textstest.Set(rows, 100, 1, func(r *textstest.Ayah) { r.Text += " Kemi." })
 	newer := drafted(b, e, textstest.CSV("invented", "1.0.1", "2026-02-10", rows))
 	missing("permission.text_display")
-	published(b, newer)
+	published(a, b, newer)
 	b.Send(200, "POST", "/v1/admin/permission-records/"+latest+"/withdraw", fields{"reason": "r"})
 	permit(b, s, nil)
 	change(b, 200, id, "publish", nil) // two versions, side by side
@@ -914,7 +912,7 @@ func TestPublishingAText(t *testing.T) {
 	other := approvedSource(b, "other-press")
 	shown := newEdition(b, other, "only-shown")
 	id = drafted(b, shown, textstest.CSV("shown", "1.0.0", "2026-01-10", textstest.Whole(2)))
-	compared(b, id)
+	compared(a, id)
 	missing("permission.text_display")
 	b.Send(200, "POST", "/v1/admin/editions/"+shown+"/demo", nil)
 	change(b, 200, id, "publish", nil)
@@ -1045,7 +1043,7 @@ func TestPurgingTakesTheTexts(t *testing.T) {
 		t.Fatalf("this proves nothing: %v", left)
 	}
 	kept := drafted(b, other, textstest.CSV("another", "1.0.0", "2026-01-10", textstest.Whole(2)))
-	published(b, id)
+	published(a, b, id)
 	at := "/v1/admin/sources/" + s
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
 	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[:4]) !=
@@ -1132,7 +1130,7 @@ func TestEveryDecisionAboutATextIsToldAndLogged(t *testing.T) {
 		UNION ALL SELECT x::TEXT FROM audit_log x UNION ALL SELECT id::TEXT FROM river_job WHERE kind = 'text_import' ORDER BY 1) y`
 	for _, step := range steps {
 		if step.operation == "publish-text-version" {
-			compared(b, id)
+			compared(a, id)
 		}
 		a.StopWorker()
 		before := a.Rows(everything)[0][0]

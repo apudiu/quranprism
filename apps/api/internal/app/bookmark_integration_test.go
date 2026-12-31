@@ -380,8 +380,10 @@ func TestLimitsHoldUnderManyAtOnce(t *testing.T) {
 		var made atomic.Int32
 		var all sync.WaitGroup
 		for i := range 50 {
+			one := b.Clone() // a Browser is for one at a time
+			one.ActAs(b)
 			all.Go(func() {
-				status, out := b.Do("POST", path, body(i))
+				status, out := one.Do("POST", path, body(i))
 				if status == 201 {
 					made.Add(1)
 				} else if status != 409 || out["code"] != code {
