@@ -1,0 +1,175 @@
+package notify
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/platform/config"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/mailer"
+	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/secret"
+)
+
+const (
+	// Tried for about forty minutes. The inbox has it anyway.
+	emailAttempts = 7
+	// Shorter than queue.SoftStop, so that a worker which is told to stop never cuts a mail off
+	// in the middle: then nobody could tell whether it went out.
+	sendTimeout = 15 * time.Second
+	noteTimeout = 10 * time.Second
+)
+
+type emailArgs struct {
+	NotificationID uuid.UUID `json:"notification_id"`
+}
+
+func (emailArgs) Kind() string { return "notify.email" }
+
+func (emailArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: emailAttempts} }
+
+type emailWorker struct {
+	river.WorkerDefaults[emailArgs]
+	q       *sqlcdb.Queries
+	pool    *pgxpool.Pool
+	mail    mailer.Mailer
+	baseURL string
+	log     *slog.Logger
+}
+
+// Work satisfies river.Worker. Whether to send is decided by the state of now: somebody may
+// have read it, switched it off or closed the account since it was queued.
+func (w *emailWorker) Work(ctx context.Context, job *river.Job[emailArgs]) error {
+	n, err := w.q.GetNotificationForEmail(ctx, job.Args.NotificationID)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("notify: read notification: %w", err)
+	}
+	t, known := typeNamed(n.Type)
+	if !known || !n.Welcome || n.IsRead || t.fromPerson && n.ActorName == "" {
+		return nil // from somebody who is gone or disabled: there is nothing left to open
+	}
+	token, hash := secret.New()
+	mail, err := write(t, n, w.baseURL, token)
+	if err != nil {
+		return err
+	}
+	mail.ID = "notification-" + strconv.FormatInt(job.ID, 10)
+
+	turn := false
+	err = db.InTx(ctx, w.pool, func(q *sqlcdb.Queries) error {
+		rows, err := q.ClaimNotificationEmail(ctx, sqlcdb.ClaimNotificationEmailParams{UserID: n.RecipientUserID, Type: n.Type, JobID: job.ID})
+		if err != nil || rows == 0 {
+			return err
+		}
+		turn = true
+		return q.CreateUnsubscribe(ctx, sqlcdb.CreateUnsubscribeParams{TokenHash: hash, UserID: n.RecipientUserID, Type: n.Type})
+	})
+	if err != nil {
+		return fmt.Errorf("notify: claim the hour: %w", err)
+	}
+	if !turn {
+		return nil // NOT-13: in the inbox only
+	}
+
+	sending, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
+	defer cancel()
+	sent := w.mail.Send(sending, mail)
+
+	noting, cancel := context.WithTimeout(context.WithoutCancel(ctx), noteTimeout)
+	defer cancel()
+	p := sqlcdb.NotificationEmailSentParams{UserID: n.RecipientUserID, Type: n.Type, JobID: job.ID}
+	if sent == nil {
+		if err := w.q.NotificationEmailSent(noting, p); err != nil {
+			// It is out, and the row says so since the claim, only a moment too early.
+			w.log.WarnContext(ctx, "the time of an email was not noted", "job_id", job.ID, "err", err)
+		}
+		return nil
+	}
+	if job.Attempt >= job.MaxAttempts {
+		err = w.q.GiveUpNotificationEmail(noting, sqlcdb.GiveUpNotificationEmailParams(p))
+	} else {
+		err = w.q.NotificationEmailFailed(noting, sqlcdb.NotificationEmailFailedParams(p))
+	}
+	if err != nil {
+		w.log.WarnContext(ctx, "a failed email counts as sent", "job_id", job.ID, "err", err)
+	}
+	return fmt.Errorf("notify: email: %w", sent)
+}
+
+// write puts the words of the type into the language of the account.
+func write(t Type, n sqlcdb.GetNotificationForEmailRow, baseURL, token string) (mailer.Mail, error) {
+	language := n.UiLanguage
+	w, ok := t.mail[language]
+	if !ok {
+		language = "en"
+		w = t.mail[language]
+	}
+	common := commonWords[language]
+	name := mailer.Name(n.ActorName)
+	if name == "" {
+		name = common.somebody
+	}
+	fill := func(s string) string { return strings.ReplaceAll(s, "{name}", name) }
+	stop := baseURL + UnsubscribePath + "?" + url.Values{"token": {token}}.Encode()
+	m, err := mailer.Letter{
+		Language: language, Subject: fill(w.subject), Before: []string{fill(w.text)},
+		Button: mailer.Link{Words: w.button, URL: baseURL + "/" + language + strings.ReplaceAll(t.page, "{id}", n.EntityID.String())},
+		Foot: []mailer.Link{
+			{Words: common.stop, URL: stop},
+			{Words: common.settings, URL: baseURL + "/" + language + "/settings"},
+		},
+	}.Mail(n.Email)
+	m.Unsubscribe = stop
+	if err != nil {
+		return m, fmt.Errorf("notify: write email: %w", err)
+	}
+	return m, nil
+}
+
+// cleanArgs is the job that deletes what nobody needs any more.
+type cleanArgs struct{}
+
+func (cleanArgs) Kind() string { return "notify.clean" }
+
+type cleanWorker struct {
+	river.WorkerDefaults[cleanArgs]
+	q   *sqlcdb.Queries
+	log *slog.Logger
+}
+
+func (w *cleanWorker) Work(ctx context.Context, _ *river.Job[cleanArgs]) error {
+	for what, clean := range map[string]func(context.Context) (int64, error){
+		"notifications": w.q.DeleteOldNotifications, "emails": w.q.DeleteOldNotificationEmails, "unsubscribes": w.q.DeleteOldUnsubscribes,
+	} {
+		n, err := clean(ctx)
+		if err != nil {
+			return fmt.Errorf("notify: clean %s: %w", what, err)
+		}
+		w.log.InfoContext(ctx, "old rows deleted", "of", what, "rows", n)
+	}
+	return nil
+}
+
+func newJobs(q *sqlcdb.Queries, pool *pgxpool.Pool, mail mailer.Mailer, cfg *config.Config, log *slog.Logger) queue.Jobs {
+	log = log.With("module", "notify")
+	return queue.Jobs{
+		Register: func(workers *river.Workers) {
+			river.AddWorker(workers, &emailWorker{q: q, pool: pool, mail: mail, baseURL: cfg.App.BaseURL, log: log})
+			river.AddWorker(workers, &cleanWorker{q: q, log: log})
+		},
+		Periodic: []*river.PeriodicJob{queue.Daily(4, cleanArgs{})},
+	}
+}

@@ -39,6 +39,7 @@ func TestOnlyTheseOperationsArePublic(t *testing.T) {
 		"sign-up", "verify-email", "resend-verification", "log-in", "refresh-session", "log-out",
 		"forgot-password", "reset-password", "confirm-email-change",
 		"list-surahs", "get-surah", "list-ayahs", "get-ayah", "list-juz",
+		"show-unsubscribe", "unsubscribe",
 	}
 	seen := 0
 	for path, methods := range operations(t) {

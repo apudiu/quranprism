@@ -125,6 +125,44 @@ type LoginAttempt struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Notification struct {
+	ID              uuid.UUID          `json:"id"`
+	RecipientUserID uuid.UUID          `json:"recipient_user_id"`
+	Type            string             `json:"type"`
+	EntityType      string             `json:"entity_type"`
+	EntityID        uuid.UUID          `json:"entity_id"`
+	ActorUserID     pgtype.UUID        `json:"actor_user_id"`
+	ActorCount      int32              `json:"actor_count"`
+	Actors          []uuid.UUID        `json:"actors"`
+	Data            []byte             `json:"data"`
+	SeenAt          pgtype.Timestamptz `json:"seen_at"`
+	ReadAt          pgtype.Timestamptz `json:"read_at"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+type NotificationEmail struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	Type      string             `json:"type"`
+	JobID     int64              `json:"job_id"`
+	ClaimedAt time.Time          `json:"claimed_at"`
+	SentAt    pgtype.Timestamptz `json:"sent_at"`
+}
+
+type NotificationPreference struct {
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
+	Email     bool      `json:"email"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type NotificationUnsubscribe struct {
+	TokenHash string    `json:"token_hash"`
+	UserID    uuid.UUID `json:"user_id"`
+	Type      string    `json:"type"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type PasswordResetToken struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`

@@ -5,16 +5,15 @@
 // SMTP (TLS + STARTTLS auth on port 587). All toggles are env-driven via
 // platform/config — no separate build tag, no separate impl.
 //
-// The Mailer interface deliberately accepts only the small payload the
-// app actually needs (to, subject, html, text). Templating lives in the
-// domain modules that own the message — auth owns the verify-email body,
-// not this package.
+// The words of a mail belong to the module that sends it. Letter gives all of them one form.
 package mailer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	gomail "github.com/wneessen/go-mail"
 
@@ -25,8 +24,15 @@ import (
 type Mail struct {
 	To      string
 	Subject string
-	HTML    string // optional — at least one of HTML or Text must be set
-	Text    string // optional — falls back to a stripped version of HTML if blank
+	HTML    string // at least one of HTML and Text
+	Text    string
+
+	// ID is the same for every try of one mail, so that a mailbox that got it twice shows it
+	// once. Empty: a random one.
+	ID string
+	// Unsubscribe is the address of RFC 8058, for mails that people can switch off. A mail
+	// program posts to it without asking, or shows it.
+	Unsubscribe string
 }
 
 // Mailer is the abstraction every module talks to.
@@ -69,36 +75,66 @@ func NewSMTP(cfg *config.Config, log *slog.Logger) (Mailer, error) {
 }
 
 func (m *smtpMailer) Send(ctx context.Context, mail Mail) error {
-	if mail.HTML == "" && mail.Text == "" {
-		return fmt.Errorf("mailer: empty body")
+	msg, err := m.message(mail)
+	if err != nil {
+		return err
 	}
-
-	msg := gomail.NewMsg()
-	if err := msg.From(m.from); err != nil {
-		return fmt.Errorf("mailer: from: %w", err)
-	}
-	if err := msg.To(mail.To); err != nil {
-		return fmt.Errorf("mailer: to: %w", err)
-	}
-	msg.Subject(mail.Subject)
-
-	if mail.HTML != "" {
-		msg.SetBodyString(gomail.TypeTextHTML, mail.HTML)
-	}
-	if mail.Text != "" {
-		if mail.HTML != "" {
-			msg.AddAlternativeString(gomail.TypeTextPlain, mail.Text)
-		} else {
-			msg.SetBodyString(gomail.TypeTextPlain, mail.Text)
-		}
-	}
-
 	if err := m.client.DialAndSendWithContext(ctx, msg); err != nil {
-		return fmt.Errorf("mailer: send: %w", err)
+		if !msg.IsDelivered() {
+			return fmt.Errorf("mailer: send: %w", withoutAddress{err, mail.To})
+		}
+		// The server has taken it, and only saying goodbye failed. Sent again, it would arrive twice.
+		m.log.Warn("the connection to the mail server did not close well", "err", withoutAddress{err, mail.To})
 	}
-	m.log.Debug("mail sent", "to", mail.To, "subject", mail.Subject)
+	m.log.Debug("mail sent") // neither to whom nor what about: that is between us and them
 	return nil
 }
+
+func (m *smtpMailer) message(mail Mail) (*gomail.Msg, error) {
+	if mail.HTML == "" && mail.Text == "" {
+		return nil, errors.New("mailer: empty body")
+	}
+	msg := gomail.NewMsg()
+	if err := msg.From(m.from); err != nil {
+		return nil, fmt.Errorf("mailer: from: %w", err)
+	}
+	if err := msg.To(mail.To); err != nil {
+		return nil, fmt.Errorf("mailer: to: %w", withoutAddress{err, mail.To})
+	}
+	msg.Subject(mail.Subject)
+	if mail.ID != "" {
+		_, domain, _ := strings.Cut(msg.GetFrom()[0].Address, "@")
+		msg.SetMessageIDWithValue(mail.ID + "@" + domain)
+	}
+	if mail.Unsubscribe != "" {
+		msg.SetGenHeader(gomail.HeaderListUnsubscribe, "<"+mail.Unsubscribe+">")
+		msg.SetGenHeader(gomail.HeaderListUnsubscribePost, "List-Unsubscribe=One-Click")
+	}
+	// The best form comes last (RFC 2046, 5.1.4): programs show the last one that they can.
+	switch {
+	case mail.HTML == "":
+		msg.SetBodyString(gomail.TypeTextPlain, mail.Text)
+	case mail.Text == "":
+		msg.SetBodyString(gomail.TypeTextHTML, mail.HTML)
+	default:
+		msg.SetBodyString(gomail.TypeTextPlain, mail.Text)
+		msg.AddAlternativeString(gomail.TypeTextHTML, mail.HTML)
+	}
+	return msg, nil
+}
+
+// withoutAddress hides who a mail was for. What a mail server answers often repeats it, and
+// the error of a job is kept in the database.
+type withoutAddress struct {
+	error
+	address string
+}
+
+func (e withoutAddress) Error() string {
+	return strings.ReplaceAll(e.error.Error(), e.address, "***")
+}
+
+func (e withoutAddress) Unwrap() error { return e.error }
 
 func tlsPolicy(s string) gomail.TLSPolicy {
 	switch s {

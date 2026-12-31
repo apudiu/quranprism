@@ -10,6 +10,7 @@ import (
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/secret"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -35,8 +36,8 @@ func (s *Service) ChangeEmail(ctx context.Context, id uuid.UUID, password, newEm
 	if !db.IsNoRows(err) {
 		return fmt.Errorf("auth: find address: %w", err)
 	}
-	oldToken, oldHash := newToken()
-	freshToken, freshHash := newToken()
+	oldToken, oldHash := secret.New()
+	freshToken, freshHash := secret.New()
 	var now sqlcdb.User
 	err = db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
 		if now, err = lockWithPassword(ctx, q, account); err != nil {
@@ -56,17 +57,19 @@ func (s *Service) ChangeEmail(ctx context.Context, id uuid.UUID, password, newEm
 	if err != nil {
 		return err
 	}
+	language := user.UILanguage(now.UiLanguage)
 	if now.EmailVerifiedAt.Valid {
-		s.mail.Send(ctx, s.oldAddressMail(now.Email, newEmail, oldToken))
+		if err := s.post(ctx, oldAddressMail, language, now.Email, oldToken, newEmail); err != nil {
+			return err
+		}
 	}
-	s.mail.Send(ctx, s.newAddressMail(newEmail, freshToken))
-	return nil
+	return s.post(ctx, newAddressMail, language, newEmail, freshToken, "")
 }
 
 // ConfirmEmailChange uses one of the two links and says whether the address has changed,
 // which the second one does.
 func (s *Service) ConfirmEmailChange(ctx context.Context, token string) (bool, error) {
-	hash := hashToken(token)
+	hash := secret.Hash(token)
 	id, err := s.q.GetUserOfEmailChange(ctx, hash)
 	if db.IsNoRows(err) {
 		return false, ErrInvalidToken

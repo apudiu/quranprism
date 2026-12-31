@@ -21,6 +21,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/jwt"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/secret"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 )
 
@@ -94,14 +95,22 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest) (*user.User, er
 	if err != nil {
 		return nil, err
 	}
-	s.mail.Send(ctx, s.verificationMail(created.Email, token))
-	return created, nil
+	return created, s.post(ctx, verificationMail, created.UILanguage, created.Email, token, "")
+}
+
+func (s *Service) post(ctx context.Context, kind mailKind, language user.UILanguage, to, token, newEmail string) error {
+	m, err := s.letter(kind, string(language), to, token, newEmail)
+	if err != nil {
+		return err
+	}
+	s.mail.Send(ctx, m)
+	return nil
 }
 
 // VerifyEmail uses the link of a verification mail.
 func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 	return db.InTx(ctx, s.pool, func(q *sqlcdb.Queries) error {
-		id, err := q.ConsumeEmailVerificationToken(ctx, hashToken(token))
+		id, err := q.ConsumeEmailVerificationToken(ctx, secret.Hash(token))
 		if db.IsNoRows(err) {
 			return ErrInvalidToken
 		}
@@ -116,7 +125,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 }
 
 func newVerification(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, error) {
-	token, hash := newToken()
+	token, hash := secret.New()
 	if err := q.CreateEmailVerificationToken(ctx, sqlcdb.CreateEmailVerificationTokenParams{
 		UserID: id, TokenHash: hash, ExpiresAt: time.Now().Add(verificationTTL),
 	}); err != nil {
@@ -131,7 +140,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 	if err := checkNewPassword("new_password", password); err != nil {
 		return err
 	}
-	tokenHash := hashToken(token)
+	tokenHash := secret.Hash(token)
 	id, err := s.q.GetUserOfPasswordResetToken(ctx, tokenHash)
 	if db.IsNoRows(err) {
 		return ErrInvalidToken

@@ -100,6 +100,15 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 	b.Send(201, "POST", "/v1/admin/groups", fields{"name": "made by " + name})
 	mark(b, 2, 255, fields{"note_md": "a note of " + name, "category_ids": []string{category(b, "sorted by "+name)}})
 	id := uuid.MustParse(b.Send(200, "GET", "/v1/me", nil)["id"].(string))
+	b.Send(204, "PUT", sharedEmails, fields{"email": false})
+	// Somebody else has received something from this person, and this person something as well.
+	a.Exec(`INSERT INTO users (email, name, password_hash) VALUES ('friend-of-' || $1, 'Friend', 'x')`, name)
+	a.Exec(`INSERT INTO notifications (recipient_user_id, type, entity_type, entity_id, actor_user_id, actors)
+		SELECT CASE WHEN mine THEN $1 ELSE f.id END, 'playlist_shared_to_you', 'playlist', gen_random_uuid(),
+		       CASE WHEN mine THEN f.id ELSE $1 END, ARRAY[CASE WHEN mine THEN f.id ELSE $1 END]
+		FROM users f, unnest(ARRAY[TRUE, FALSE]) mine WHERE f.email = 'friend-of-' || $2::TEXT`, id, name)
+	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at) VALUES ($1, 'playlist_shared_to_you', 1, NOW())`, id)
+	a.Exec(`INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ('hash of ' || $2::TEXT, $1, 'playlist_shared_to_you')`, id, name)
 	return b, id
 }
 
@@ -134,6 +143,9 @@ func TestErasingAPerson(t *testing.T) {
 	}
 	if after := traces(a, other.String()); fmt.Sprint(after) != fmt.Sprint(yusufBefore) {
 		t.Errorf("of somebody else there was %v and is %v", yusufBefore, after)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM notifications WHERE actor_user_id IS NULL AND actors = ARRAY['00000000-0000-0000-0000-000000000000'::UUID]`); n != 1 {
+		t.Errorf("%d notifications from nobody at the friend, want 1", n)
 	}
 	if n := a.Count(`SELECT COUNT(*) FROM audit_log`); n != log {
 		t.Errorf("the audit log had %d rows and has %d", log, n)
@@ -184,18 +196,18 @@ func TestExportingAPerson(t *testing.T) {
 		parts = append(parts, name)
 	}
 	slices.Sort(parts)
-	if want := []string{"account", "bookmarks", "groups", "sign_in"}; !slices.Equal(parts, want) {
+	if want := []string{"account", "bookmarks", "groups", "notifications", "sign_in"}; !slices.Equal(parts, want) {
 		t.Errorf("parts %v, want %v", parts, want)
 	}
 	for _, needed := range []string{`"email":"amina@b.test"`, `"name":"Amina"`, "privacy", "staff of amina", "new-amina@b.test", "signed_in_at", "succeeded",
-		"a note of amina", "sorted by amina", `"ayah":255`} {
+		"a note of amina", "sorted by amina", `"ayah":255`, `"actors":[{"name":"Friend"}]`, `"email":false`} {
 		if !strings.Contains(string(raw), needed) {
 			t.Errorf("no %s in %s", needed, raw)
 		}
 	}
 	secrets := a.Rows(`SELECT password_hash FROM users UNION ALL SELECT token_hash FROM refresh_sessions
 		UNION ALL SELECT token_hash FROM password_reset_tokens UNION ALL SELECT token_hash FROM email_verification_tokens
-		UNION ALL SELECT new_token_hash FROM email_changes`)
+		UNION ALL SELECT new_token_hash FROM email_changes UNION ALL SELECT token_hash FROM notification_unsubscribes`)
 	for _, never := range append([]string{"yusuf", "hash"}, slices.Concat(secrets...)...) {
 		if strings.Contains(string(raw), never) {
 			t.Errorf("%q in %s", never, raw)

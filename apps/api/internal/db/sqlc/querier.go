@@ -15,6 +15,10 @@ type Querier interface {
 	CancelUserDeletionGrace(ctx context.Context, id uuid.UUID) error
 	// The new address was confirmed on the way here (ACC-10).
 	ChangeUserEmail(ctx context.Context, arg ChangeUserEmailParams) error
+	// One row means: this job may send now, and only now. It may not when a mail of this type went
+	// out within the hour, when another job is still trying, or when nobody knows whether this
+	// very job has sent it already. A job that never came back loses its turn after three hours.
+	ClaimNotificationEmail(ctx context.Context, arg ClaimNotificationEmailParams) (int64, error)
 	// Takes the link of one side. complete: the other side had confirmed before.
 	ConfirmEmailChange(ctx context.Context, tokenHash string) (ConfirmEmailChangeRow, error)
 	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
@@ -23,6 +27,7 @@ type Querier interface {
 	// that has; there is no way to ask without. Whoever writes holds LockUser, so that limits and
 	// names are counted by one at a time.
 	CountBookmarks(ctx context.Context, userID uuid.UUID) (int64, error)
+	CountUnreadNotifications(ctx context.Context, recipientUserID uuid.UUID) (int64, error)
 	// Distinct users holding the perm via any group OTHER than the named
 	// one. Used by DeleteGroup / RemoveGroupPermission self-protect: if 0
 	// after the mutation, the system would orphan the perm.
@@ -50,6 +55,7 @@ type Querier interface {
 	// Otherwise a refresh that runs beside "end all sessions" adds one that survives it.
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) error
 	CreateSurahs(ctx context.Context, arg []CreateSurahsParams) (int64, error)
+	CreateUnsubscribe(ctx context.Context, arg CreateUnsubscribeParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteBookmark(ctx context.Context, arg DeleteBookmarkParams) (int64, error)
 	DeleteBookmarkCategoriesOfUser(ctx context.Context, userID uuid.UUID) error
@@ -66,22 +72,37 @@ type Querier interface {
 	DeleteGroup(ctx context.Context, id uuid.UUID) error
 	// They are kept by address, so this works only as long as the row of the user is there.
 	DeleteLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) error
+	DeleteNotificationEmailsOfUser(ctx context.Context, userID uuid.UUID) error
+	DeleteNotificationPreferencesOfUser(ctx context.Context, userID uuid.UUID) error
+	DeleteNotificationsOfUser(ctx context.Context, recipientUserID uuid.UUID) error
 	// Keeps the table from growing without end. Safe to run at any time.
 	DeleteOldLoginAttempts(ctx context.Context) error
+	DeleteOldNotificationEmails(ctx context.Context) (int64, error)
+	// Read ones 90 days after they were read, others a year after their last change.
+	DeleteOldNotifications(ctx context.Context) (int64, error)
+	// People open old mails too.
+	DeleteOldUnsubscribes(ctx context.Context) (int64, error)
 	DeletePasswordResetTokens(ctx context.Context, userID uuid.UUID) error
 	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
 	DeleteSessionsOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
+	DeleteUnsubscribesOfUser(ctx context.Context, userID uuid.UUID) error
 	// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
 	EraseUser(ctx context.Context, id uuid.UUID) error
 	ExportBookmarks(ctx context.Context, userID uuid.UUID) ([]ExportBookmarksRow, error)
+	ExportNotifications(ctx context.Context, recipientUserID uuid.UUID) ([]ExportNotificationsRow, error)
 	// PRV-8: the row stays and names nobody. The one change that the trigger lets through.
 	ForgetAuditActor(ctx context.Context, userID uuid.UUID) error
+	// In what others have received the person becomes nobody, and stays counted.
+	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
 	GetGroupByName(ctx context.Context, name string) (Group, error)
+	// With the state of now, not of the moment when the job was queued. welcome: this account
+	// gets emails at all, and still wants those of this type.
+	GetNotificationForEmail(ctx context.Context, id uuid.UUID) (GetNotificationForEmailRow, error)
 	GetPendingEmailChange(ctx context.Context, userID uuid.UUID) (string, error)
 	GetPermissionByID(ctx context.Context, id uuid.UUID) (Permission, error)
 	GetPermissionByName(ctx context.Context, name string) (Permission, error)
@@ -89,10 +110,12 @@ type Querier interface {
 	// that time a second use is a repeated request, or two tabs that asked at once.
 	GetRefreshSession(ctx context.Context, tokenHash string) (GetRefreshSessionRow, error)
 	GetSurah(ctx context.Context, arg GetSurahParams) (GetSurahRow, error)
+	GetUnsubscribe(ctx context.Context, tokenHash string) (GetUnsubscribeRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserOfEmailChange(ctx context.Context, tokenHash string) (uuid.UUID, error)
 	GetUserOfPasswordResetToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
+	GiveUpNotificationEmail(ctx context.Context, arg GiveUpNotificationEmailParams) error
 	// Cheap (boolean) test used by the self-protect guards before paying
 	// for the count query.
 	GroupHasPermission(ctx context.Context, arg GroupHasPermissionParams) (bool, error)
@@ -107,6 +130,8 @@ type Querier interface {
 	// Takes only categories of the same owner. Fewer rows than ids: one of them is not.
 	LinkBookmarkCategories(ctx context.Context, arg LinkBookmarkCategoriesParams) (int64, error)
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
+	// Whoever is gone or disabled has no name here.
+	ListActorNames(ctx context.Context, ids []uuid.UUID) ([]ListActorNamesRow, error)
 	// Newest first. An empty filter lets everything through. Names are looked up here and never
 	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
 	// then its names, or every row of the log would be joined to count them.
@@ -124,6 +149,9 @@ type Querier interface {
 	// Returns the soft-delete-filtered users who belong to a group, ordered
 	// by email. Used by GET /v1/admin/groups/:id detail.
 	ListMembersOfGroup(ctx context.Context, groupID uuid.UUID) ([]ListMembersOfGroupRow, error)
+	ListNotificationPreferences(ctx context.Context, userID uuid.UUID) ([]ListNotificationPreferencesRow, error)
+	// The latest change first (NOT-6), from the one behind the cursor on.
+	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
 	ListPermissions(ctx context.Context, arg ListPermissionsParams) ([]ListPermissionsRow, error)
 	ListPermissionsForGroup(ctx context.Context, groupID uuid.UUID) ([]Permission, error)
 	// A disabled account has none, from the next request on (ACC-7).
@@ -151,7 +179,16 @@ type Querier interface {
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
 	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
+	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
+	// Only those that had come when the page was read: a later one was never shown.
+	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) error
+	MarkNotificationsSeen(ctx context.Context, arg MarkNotificationsSeenParams) error
 	MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
+	// The job keeps its turn and tries again.
+	NotificationEmailFailed(ctx context.Context, arg NotificationEmailFailedParams) error
+	// The hour counts from when it was really out.
+	NotificationEmailSent(ctx context.Context, arg NotificationEmailSentParams) error
+	NotificationsChangedSince(ctx context.Context, arg NotificationsChangedSinceParams) (bool, error)
 	PassArabic(ctx context.Context) error
 	PutSajdahNote(ctx context.Context, arg PutSajdahNoteParams) (int64, error)
 	PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams) (int64, error)
@@ -167,7 +204,15 @@ type Querier interface {
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
+	// NOT-4 in one statement, so that it holds however many write at once: the unique key lets one
+	// of them insert, and the others change its row one after the other.
+	// Somebody who acts again moves to the front and is not counted again, as long as they are among
+	// the five that are kept. The clock of the statement and not of the transaction, and always
+	// later than before: a row that changed has to move to the top.
+	// No row comes back when the recipient is gone.
+	SendNotification(ctx context.Context, arg SendNotificationParams) (uuid.UUID, error)
 	SetArabicWords(ctx context.Context, wordsSha256 string) error
+	SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	// A new wish replaces the one before, and its links stop working. Without a hash for the old
 	// address, that side counts as confirmed.

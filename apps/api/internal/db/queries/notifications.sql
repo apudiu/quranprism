@@ -1,0 +1,158 @@
+-- name: SendNotification :one
+-- NOT-4 in one statement, so that it holds however many write at once: the unique key lets one
+-- of them insert, and the others change its row one after the other.
+-- Somebody who acts again moves to the front and is not counted again, as long as they are among
+-- the five that are kept. The clock of the statement and not of the transaction, and always
+-- later than before: a row that changed has to move to the top.
+-- No row comes back when the recipient is gone.
+INSERT INTO notifications AS n (recipient_user_id, type, entity_type, entity_id, actor_user_id, actors, data, created_at, updated_at)
+SELECT u.id, sqlc.arg('type'), sqlc.arg('entity_type'), sqlc.arg('entity_id'), sqlc.narg('actor')::UUID,
+       array_remove(ARRAY[sqlc.narg('actor')::UUID], NULL), sqlc.arg('data'), clock_timestamp(), clock_timestamp()
+FROM users u
+WHERE u.id = sqlc.arg('recipient') AND u.deleted_at IS NULL
+ON CONFLICT ON CONSTRAINT notifications_key DO UPDATE
+SET actor_user_id = EXCLUDED.actor_user_id,
+    actor_count   = n.actor_count + CASE WHEN EXCLUDED.actors <@ n.actors THEN 0 ELSE 1 END,
+    actors        = (EXCLUDED.actors || CASE WHEN EXCLUDED.actor_user_id IS NULL THEN n.actors
+                                             ELSE array_remove(n.actors, EXCLUDED.actor_user_id) END)[1:5],
+    data          = EXCLUDED.data,
+    seen_at       = NULL,
+    read_at       = NULL,
+    updated_at    = GREATEST(clock_timestamp(), n.updated_at + INTERVAL '1 microsecond')
+RETURNING id;
+
+-- name: ListNotifications :many
+-- The latest change first (NOT-6), from the one behind the cursor on.
+SELECT id, type, entity_type, entity_id, actor_count, actors, data, seen_at, read_at, created_at, updated_at
+FROM notifications
+WHERE recipient_user_id = sqlc.arg('recipient')
+  AND (NOT sqlc.arg('only_unread')::BOOLEAN OR read_at IS NULL)
+  AND (sqlc.narg('before')::TIMESTAMPTZ IS NULL
+       OR (updated_at, id) < (sqlc.narg('before')::TIMESTAMPTZ, sqlc.narg('before_id')::UUID))
+ORDER BY updated_at DESC, id DESC
+LIMIT sqlc.arg('max_rows');
+
+-- name: NotificationsChangedSince :one
+SELECT EXISTS (
+    SELECT 1 FROM notifications WHERE recipient_user_id = sqlc.arg('recipient') AND updated_at > sqlc.arg('since')
+)::BOOLEAN AS changed;
+
+-- name: ListActorNames :many
+-- Whoever is gone or disabled has no name here.
+SELECT id, name FROM users
+WHERE id = ANY (sqlc.arg('ids')::UUID[]) AND NOT is_disabled AND deleted_at IS NULL;
+
+-- name: CountUnreadNotifications :one
+SELECT COUNT(*) FROM notifications WHERE recipient_user_id = $1 AND read_at IS NULL;
+
+-- name: MarkNotificationRead :execrows
+UPDATE notifications
+SET read_at = COALESCE(read_at, NOW()), seen_at = COALESCE(seen_at, NOW())
+WHERE id = sqlc.arg('id') AND recipient_user_id = sqlc.arg('recipient');
+
+-- name: MarkNotificationsRead :exec
+-- Only those that had come when the page was read: a later one was never shown.
+UPDATE notifications
+SET read_at = NOW(), seen_at = COALESCE(seen_at, NOW())
+WHERE recipient_user_id = sqlc.arg('recipient') AND read_at IS NULL AND updated_at <= sqlc.arg('up_to');
+
+-- name: MarkNotificationsSeen :exec
+UPDATE notifications
+SET seen_at = NOW()
+WHERE recipient_user_id = sqlc.arg('recipient') AND seen_at IS NULL AND updated_at <= sqlc.arg('up_to');
+
+-- name: ListNotificationPreferences :many
+SELECT type, email FROM notification_preferences WHERE user_id = $1;
+
+-- name: SetNotificationPreference :exec
+INSERT INTO notification_preferences (user_id, type, email)
+SELECT u.id, sqlc.arg('type'), sqlc.arg('email') FROM users u WHERE u.id = sqlc.arg('user_id')
+ON CONFLICT (user_id, type) DO UPDATE SET email = EXCLUDED.email, updated_at = NOW();
+
+-- name: GetNotificationForEmail :one
+-- With the state of now, not of the moment when the job was queued. welcome: this account
+-- gets emails at all, and still wants those of this type.
+SELECT n.type, n.entity_id, n.recipient_user_id, (n.read_at IS NOT NULL)::BOOLEAN AS is_read,
+       u.email, u.ui_language,
+       (u.email_verified_at IS NOT NULL AND NOT u.is_disabled AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM notification_preferences p
+                        WHERE p.user_id = u.id AND p.type = n.type AND NOT p.email))::BOOLEAN AS welcome,
+       COALESCE(a.name, '')::TEXT AS actor_name
+FROM notifications n
+JOIN users u ON u.id = n.recipient_user_id
+LEFT JOIN users a ON a.id = n.actor_user_id AND NOT a.is_disabled AND a.deleted_at IS NULL
+WHERE n.id = $1;
+
+-- name: ClaimNotificationEmail :execrows
+-- One row means: this job may send now, and only now. It may not when a mail of this type went
+-- out within the hour, when another job is still trying, or when nobody knows whether this
+-- very job has sent it already. A job that never came back loses its turn after three hours.
+INSERT INTO notification_emails AS e (user_id, type, job_id, claimed_at, sent_at)
+VALUES (sqlc.arg('user_id'), sqlc.arg('type'), sqlc.arg('job_id'), clock_timestamp(), clock_timestamp())
+ON CONFLICT (user_id, type) DO UPDATE
+SET job_id     = EXCLUDED.job_id,
+    claimed_at = CASE WHEN e.job_id = EXCLUDED.job_id THEN e.claimed_at ELSE clock_timestamp() END,
+    sent_at    = clock_timestamp()
+WHERE CASE WHEN e.sent_at IS NULL
+           THEN e.job_id = EXCLUDED.job_id OR e.claimed_at < clock_timestamp() - INTERVAL '3 hours'
+           ELSE e.job_id <> EXCLUDED.job_id AND e.sent_at < clock_timestamp() - INTERVAL '1 hour' END;
+
+-- name: NotificationEmailSent :exec
+-- The hour counts from when it was really out.
+UPDATE notification_emails SET sent_at = clock_timestamp()
+WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sqlc.arg('job_id');
+
+-- name: NotificationEmailFailed :exec
+-- The job keeps its turn and tries again.
+UPDATE notification_emails SET sent_at = NULL
+WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sqlc.arg('job_id');
+
+-- name: GiveUpNotificationEmail :exec
+DELETE FROM notification_emails
+WHERE user_id = sqlc.arg('user_id') AND type = sqlc.arg('type') AND job_id = sqlc.arg('job_id');
+
+-- name: CreateUnsubscribe :exec
+INSERT INTO notification_unsubscribes (token_hash, user_id, type) VALUES ($1, $2, $3);
+
+-- name: GetUnsubscribe :one
+SELECT s.user_id, s.type, u.ui_language
+FROM notification_unsubscribes s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = $1;
+
+-- name: DeleteOldNotifications :execrows
+-- Read ones 90 days after they were read, others a year after their last change.
+DELETE FROM notifications
+WHERE read_at < NOW() - INTERVAL '90 days' OR updated_at < NOW() - INTERVAL '1 year';
+
+-- name: DeleteOldNotificationEmails :execrows
+DELETE FROM notification_emails WHERE claimed_at < NOW() - INTERVAL '7 days' AND COALESCE(sent_at, claimed_at) < NOW() - INTERVAL '7 days';
+
+-- name: DeleteOldUnsubscribes :execrows
+-- People open old mails too.
+DELETE FROM notification_unsubscribes WHERE created_at < NOW() - INTERVAL '400 days';
+
+-- name: DeleteNotificationsOfUser :exec
+DELETE FROM notifications WHERE recipient_user_id = $1;
+
+-- name: ForgetNotificationActor :exec
+-- In what others have received the person becomes nobody, and stays counted.
+UPDATE notifications
+SET actor_user_id = NULLIF(actor_user_id, sqlc.arg('user_id')::UUID),
+    actors        = array_replace(actors, sqlc.arg('user_id')::UUID, '00000000-0000-0000-0000-000000000000')
+WHERE sqlc.arg('user_id')::UUID = ANY (actors) OR actor_user_id = sqlc.arg('user_id')::UUID;
+
+-- name: DeleteNotificationPreferencesOfUser :exec
+DELETE FROM notification_preferences WHERE user_id = $1;
+
+-- name: DeleteNotificationEmailsOfUser :exec
+DELETE FROM notification_emails WHERE user_id = $1;
+
+-- name: DeleteUnsubscribesOfUser :exec
+DELETE FROM notification_unsubscribes WHERE user_id = $1;
+
+-- name: ExportNotifications :many
+SELECT id, type, entity_type, entity_id, actor_count, actors, data, seen_at, read_at, created_at, updated_at
+FROM notifications
+WHERE recipient_user_id = $1
+ORDER BY created_at, id;
