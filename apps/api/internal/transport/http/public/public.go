@@ -12,12 +12,34 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // Query is embedded in the input of a public read.
 type Query struct {
 	IfNoneMatch string `header:"If-None-Match" hidden:"true"`
 }
+
+// Resolve satisfies huma.Resolver. One thing has one address, or a cache keeps several copies
+// of it and somebody who empties it forgets one: a number in the path is written as we write
+// it, not as 01 or +1, and nothing is escaped that needs no escaping.
+func (q *Query) Resolve(ctx huma.Context) []error {
+	u := ctx.URL()
+	for _, p := range ctx.Operation().Parameters {
+		if p.In != "path" || p.Schema.Type != huma.TypeInteger {
+			continue
+		}
+		raw := ctx.Param(p.Name)
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err == nil && (strconv.FormatInt(n, 10) != raw || u.RawPath != "") {
+			return []error{&huma.ErrorDetail{Location: "path." + p.Name, Message: "expected a number without sign, leading zeros or escapes"}}
+		}
+	}
+	return nil
+}
+
+var _ huma.Resolver = (*Query)(nil)
 
 // Answer is the output of a public read.
 type Answer[T any] struct {

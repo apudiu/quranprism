@@ -45,12 +45,17 @@ var Domains = fx.Options(
 	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )
 
-// HTTPApp is the full fx graph behind `qp serve:api`.
-var HTTPApp = fx.Options(
-	Platform,
+// API is what serve:api runs on the platform, but for the listener. The tests run the same.
+var API = fx.Options(
 	Domains,
 	fx.Provide(NewRouter),
-	fx.Invoke(contentmod.CheckOnStart), // before the listener
+	fx.Invoke(contentmod.KeepWatch),
+)
+
+// HTTPApp is the full fx graph behind `qp serve:api`. The listener comes last.
+var HTTPApp = fx.Options(
+	Platform,
+	API,
 	fx.Invoke(NewHTTPServer),
 )
 

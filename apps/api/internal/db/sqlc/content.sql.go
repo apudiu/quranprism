@@ -7,11 +7,12 @@ package sqlc
 
 import (
 	"context"
+	"time"
 )
 
 const createArabicSource = `-- name: CreateArabicSource :exec
-INSERT INTO arabic_sources (version, name, url, license, notice, lines_sha256, data_file_sha256)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO arabic_sources (version, name, url, license, notice, lines_sha256, data_file_sha256, words_sha256)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateArabicSourceParams struct {
@@ -22,6 +23,7 @@ type CreateArabicSourceParams struct {
 	Notice         string `json:"notice"`
 	LinesSha256    string `json:"lines_sha256"`
 	DataFileSha256 string `json:"data_file_sha256"`
+	WordsSha256    string `json:"words_sha256"`
 }
 
 func (q *Queries) CreateArabicSource(ctx context.Context, arg CreateArabicSourceParams) error {
@@ -33,6 +35,7 @@ func (q *Queries) CreateArabicSource(ctx context.Context, arg CreateArabicSource
 		arg.Notice,
 		arg.LinesSha256,
 		arg.DataFileSha256,
+		arg.WordsSha256,
 	)
 	return err
 }
@@ -56,6 +59,58 @@ type CreateSurahsParams struct {
 	RevelationOrder int16   `json:"revelation_order"`
 	AyahCount       int16   `json:"ayah_count"`
 	Bismillah       *string `json:"bismillah"`
+}
+
+const deleteSajdahNote = `-- name: DeleteSajdahNote :execrows
+DELETE FROM sajdah_notes WHERE surah_id = $1 AND ayah_number = $2
+`
+
+type DeleteSajdahNoteParams struct {
+	SurahID    int16 `json:"surah_id"`
+	AyahNumber int16 `json:"ayah_number"`
+}
+
+func (q *Queries) DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSajdahNote, arg.SurahID, arg.AyahNumber)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteSurahMeaning = `-- name: DeleteSurahMeaning :execrows
+DELETE FROM surah_meanings WHERE surah_id = $1 AND language = $2
+`
+
+type DeleteSurahMeaningParams struct {
+	SurahID  int16  `json:"surah_id"`
+	Language string `json:"language"`
+}
+
+func (q *Queries) DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSurahMeaning, arg.SurahID, arg.Language)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getArabicCheckAge = `-- name: GetArabicCheckAge :one
+SELECT COALESCE(checked_at, ingested_at)::TIMESTAMPTZ AS last,
+    (COALESCE(checked_at, ingested_at) < NOW() - INTERVAL '36 hours')::BOOLEAN AS overdue
+FROM arabic_sources
+`
+
+type GetArabicCheckAgeRow struct {
+	Last    time.Time `json:"last"`
+	Overdue bool      `json:"overdue"`
+}
+
+func (q *Queries) GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error) {
+	row := q.db.QueryRow(ctx, getArabicCheckAge)
+	var i GetArabicCheckAgeRow
+	err := row.Scan(&i.Last, &i.Overdue)
+	return i, err
 }
 
 const getSurah = `-- name: GetSurah :one
@@ -101,7 +156,7 @@ func (q *Queries) GetSurah(ctx context.Context, arg GetSurahParams) (GetSurahRow
 
 const isArabicServed = `-- name: IsArabicServed :one
 
-SELECT (refused_since IS NULL)::BOOLEAN AS served FROM arabic_sources
+SELECT (refused_since IS NULL AND checked_at IS NOT NULL)::BOOLEAN AS served FROM arabic_sources
 `
 
 // Reading for the public.
@@ -110,6 +165,15 @@ func (q *Queries) IsArabicServed(ctx context.Context) (bool, error) {
 	var served bool
 	err := row.Scan(&served)
 	return served, err
+}
+
+const limitLockWait = `-- name: LimitLockWait :exec
+SELECT set_config('lock_timeout', $1::TEXT, TRUE)
+`
+
+func (q *Queries) LimitLockWait(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, limitLockWait, wait)
+	return err
 }
 
 const listAyahsOfSurah = `-- name: ListAyahsOfSurah :many
@@ -252,6 +316,64 @@ func (q *Queries) ListStoredAyahs(ctx context.Context) ([]Ayah, error) {
 	return items, nil
 }
 
+const listStoredMeanings = `-- name: ListStoredMeanings :many
+SELECT surah_id, language, meaning, reviewed FROM surah_meanings ORDER BY surah_id, language
+`
+
+func (q *Queries) ListStoredMeanings(ctx context.Context) ([]SurahMeaning, error) {
+	rows, err := q.db.Query(ctx, listStoredMeanings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SurahMeaning{}
+	for rows.Next() {
+		var i SurahMeaning
+		if err := rows.Scan(
+			&i.SurahID,
+			&i.Language,
+			&i.Meaning,
+			&i.Reviewed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStoredSajdahNotes = `-- name: ListStoredSajdahNotes :many
+SELECT surah_id, ayah_number, not_counted_by, reviewed FROM sajdah_notes ORDER BY surah_id, ayah_number
+`
+
+func (q *Queries) ListStoredSajdahNotes(ctx context.Context) ([]SajdahNote, error) {
+	rows, err := q.db.Query(ctx, listStoredSajdahNotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SajdahNote{}
+	for rows.Next() {
+		var i SajdahNote
+		if err := rows.Scan(
+			&i.SurahID,
+			&i.AyahNumber,
+			&i.NotCountedBy,
+			&i.Reviewed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStoredSurahs = `-- name: ListStoredSurahs :many
 SELECT id, name_arabic, name, revelation_place, revelation_order, ayah_count, bismillah FROM surahs ORDER BY id
 `
@@ -334,7 +456,7 @@ func (q *Queries) ListSurahs(ctx context.Context, language string) ([]ListSurahs
 }
 
 const lockArabicSource = `-- name: LockArabicSource :one
-SELECT version, name, url, license, notice, lines_sha256, data_file_sha256, ingested_at, refused_since, findings FROM arabic_sources FOR UPDATE
+SELECT version, name, url, license, notice, lines_sha256, data_file_sha256, ingested_at, refused_since, findings, words_sha256, checked_at, overdue_since FROM arabic_sources FOR UPDATE
 `
 
 func (q *Queries) LockArabicSource(ctx context.Context) (ArabicSource, error) {
@@ -351,6 +473,9 @@ func (q *Queries) LockArabicSource(ctx context.Context) (ArabicSource, error) {
 		&i.IngestedAt,
 		&i.RefusedSince,
 		&i.Findings,
+		&i.WordsSha256,
+		&i.CheckedAt,
+		&i.OverdueSince,
 	)
 	return i, err
 }
@@ -363,6 +488,28 @@ SELECT pg_advisory_xact_lock(hashtext('content:ingest'))
 // Ingest and the check.
 func (q *Queries) LockIngest(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockIngest)
+	return err
+}
+
+const markArabicOverdue = `-- name: MarkArabicOverdue :execrows
+UPDATE arabic_sources SET overdue_since = NOW()
+WHERE overdue_since IS NULL AND COALESCE(checked_at, ingested_at) < NOW() - INTERVAL '36 hours'
+`
+
+func (q *Queries) MarkArabicOverdue(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, markArabicOverdue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const passArabic = `-- name: PassArabic :exec
+UPDATE arabic_sources SET checked_at = NOW(), refused_since = NULL, findings = '{}', overdue_since = NULL
+`
+
+func (q *Queries) PassArabic(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, passArabic)
 	return err
 }
 
@@ -420,6 +567,15 @@ func (q *Queries) PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams
 	return result.RowsAffected(), nil
 }
 
+const refuseArabic = `-- name: RefuseArabic :exec
+UPDATE arabic_sources SET refused_since = COALESCE(refused_since, NOW()), findings = $1
+`
+
+func (q *Queries) RefuseArabic(ctx context.Context, findings []string) error {
+	_, err := q.db.Exec(ctx, refuseArabic, findings)
+	return err
+}
+
 const renameSurah = `-- name: RenameSurah :execrows
 UPDATE surahs SET name = $1 WHERE id = $2 AND name <> $1
 `
@@ -437,17 +593,11 @@ func (q *Queries) RenameSurah(ctx context.Context, arg RenameSurahParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const setArabicFindings = `-- name: SetArabicFindings :exec
-UPDATE arabic_sources
-SET findings = $1, refused_since = CASE WHEN $2::BOOLEAN THEN COALESCE(refused_since, NOW()) END
+const setArabicWords = `-- name: SetArabicWords :exec
+UPDATE arabic_sources SET words_sha256 = $1 WHERE words_sha256 <> $1
 `
 
-type SetArabicFindingsParams struct {
-	Findings []string `json:"findings"`
-	Refused  bool     `json:"refused"`
-}
-
-func (q *Queries) SetArabicFindings(ctx context.Context, arg SetArabicFindingsParams) error {
-	_, err := q.db.Exec(ctx, setArabicFindings, arg.Findings, arg.Refused)
+func (q *Queries) SetArabicWords(ctx context.Context, wordsSha256 string) error {
+	_, err := q.db.Exec(ctx, setArabicWords, wordsSha256)
 	return err
 }

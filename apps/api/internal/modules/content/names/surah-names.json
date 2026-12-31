@@ -1,4 +1,12 @@
 {
+  "origin": {
+    "name": "the customary spelling in Latin letters, without marks",
+    "en": "mostly the customary English names of the Surahs, as other Quran apps have them; the rest worded for this file",
+    "fr": "mostly the customary French names of the Surahs, as other Quran apps have them; the rest worded for this file",
+    "zh-Hans": "the customary Chinese names of the Surahs, as Quran.com has them; only 41, 51, 77 and 111 are worded for this file",
+    "fa": "worded for this file",
+    "bn": "worded for this file; about a third are the same as the customary names"
+  },
   "reviewed": {"en": false, "fr": false, "zh-Hans": false, "fa": false, "bn": false},
   "surahs": [
     {"id": 1, "name": "Al-Fatihah", "meanings": {"en": "The Opening", "fr": "L'Ouverture", "zh-Hans": "开端", "fa": "گشاینده", "bn": "সূচনা"}},

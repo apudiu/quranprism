@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -35,17 +34,14 @@ func newContentIngestCmd() *cobra.Command {
 				return fmt.Errorf("pool: %w", err)
 			}
 			defer pool.Close()
-			done, err := content.Ingest(ctx, pool)
-			// Also when that refused: then the API has to stop serving the text now, and not
-			// after the check of the next day. And when it repaired something, to serve it again.
 			q := sqlcdb.New(pool)
 			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			checked := content.NewService(q, pool, audit.NewService(q), log).Check(ctx)
-			if err := errors.Join(err, checked); err != nil {
+			done, err := content.NewService(q, pool, audit.NewService(q), log).Ingest(ctx)
+			if err != nil {
 				return err
 			}
-			fmt.Printf("content: added %d Surahs, %d Ayahs; wrote %d names and meanings, %d sajdah notes\n",
-				done.Surahs, done.Ayahs, done.Names, done.SajdahNotes)
+			fmt.Printf("content: added %d Surahs, %d Ayahs; wrote or took away %d names and meanings, %d sajdah notes\n",
+				done.Surahs, done.Ayahs, done.Words, done.SajdahNotes)
 			return nil
 		},
 	}

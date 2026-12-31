@@ -28,11 +28,21 @@ type Jobs struct {
 }
 
 // A process that is told to stop takes no new job and lets the running ones end for SoftStop.
-// Then they are cancelled, which counts as a failure: River tries them again elsewhere.
+// Then their context ends, and River puts them back for another worker. That is no failure and
+// uses up no attempt, so a job that never ends in time is tried for ever.
 // Together these have to stay below the grace period of Kubernetes, which is 30 seconds.
 const (
 	SoftStop   = 20 * time.Second
 	StopMargin = 5 * time.Second
+)
+
+// A worker that is killed leaves its jobs marked as running. After RescueAfter somebody else
+// takes them, so no job may run that long: at LongestJob its context ends. A job that needs
+// more says so with Timeout() on its worker, and is then rescued only after that time. Never
+// answer -1 there: such a job is lost with its worker.
+const (
+	LongestJob  = 9 * time.Minute
+	RescueAfter = 10 * time.Minute
 )
 
 // NewInsertOnly is the client that puts jobs in and does none.
@@ -54,12 +64,14 @@ func newRunning(pool *pgxpool.Pool, log *slog.Logger, jobs []Jobs, queues map[st
 		periodic = append(periodic, j.Periodic...)
 	}
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger:          log.With("subsystem", "river"),
-		Queues:          queues,
-		Workers:         workers,
-		PeriodicJobs:    periodic,
-		SoftStopTimeout: SoftStop,
-		ErrorHandler:    failures{log},
+		Logger:               log.With("subsystem", "river"),
+		Queues:               queues,
+		Workers:              workers,
+		PeriodicJobs:         periodic,
+		SoftStopTimeout:      SoftStop,
+		JobTimeout:           LongestJob,
+		RescueStuckJobsAfter: RescueAfter,
+		ErrorHandler:         failures{log},
 	})
 	if err != nil {
 		return runningClient{}, fmt.Errorf("queue: new running client: %w", err)

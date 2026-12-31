@@ -7,14 +7,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/transport/http/public"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
-// The text does not change, but a cache that keeps it longer would also keep a mistake longer.
-const maxAge = 24 * time.Hour
+// The text does not change, but a cache would keep a mistake for as long.
+const maxAge = time.Hour
 
 // Handler lets everybody read the text (CON-8). There is no operation that writes: it
 // comes from the pinned files, and `qp content:ingest` alone puts it into the database.
@@ -43,15 +42,8 @@ type listSurahsInput struct {
 }
 
 func (h *Handler) listSurahs(ctx context.Context, in *listSurahsInput) (*public.Answer[SurahList], error) {
-	rows, err := h.svc.surahs(ctx, string(in.Lang))
-	if err != nil {
-		return nil, err
-	}
-	out := SurahList{Items: make([]Surah, len(rows))}
-	for i, r := range rows {
-		out.Items[i] = surahOf(sqlcdb.GetSurahRow(r))
-	}
-	return public.Of(in.Query, maxAge, out)
+	items, err := h.svc.Surahs(ctx, string(in.Lang))
+	return answer(in.Query, SurahList{Items: items}, err)
 }
 
 type getSurahInput struct {
@@ -61,11 +53,8 @@ type getSurahInput struct {
 }
 
 func (h *Handler) getSurah(ctx context.Context, in *getSurahInput) (*public.Answer[Surah], error) {
-	row, err := h.svc.surah(ctx, in.Surah, string(in.Lang))
-	if err != nil {
-		return nil, err
-	}
-	return public.Of(in.Query, maxAge, surahOf(row))
+	surah, err := h.svc.Surah(ctx, in.Surah, string(in.Lang))
+	return answer(in.Query, surah, err)
 }
 
 type listAyahsInput struct {
@@ -74,19 +63,8 @@ type listAyahsInput struct {
 }
 
 func (h *Handler) listAyahs(ctx context.Context, in *listAyahsInput) (*public.Answer[AyahList], error) {
-	surah, err := h.svc.surah(ctx, in.Surah, string(user.DefaultUILanguage))
-	if err != nil {
-		return nil, err
-	}
-	rows, err := h.svc.ayahs(ctx, in.Surah, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := AyahList{Bismillah: surah.Bismillah, Items: make([]Ayah, len(rows)), Source: credit}
-	for i, r := range rows {
-		out.Items[i] = ayahOf(r)
-	}
-	return public.Of(in.Query, maxAge, out)
+	list, err := h.svc.Ayahs(ctx, in.Surah)
+	return answer(in.Query, list, err)
 }
 
 type getAyahInput struct {
@@ -96,26 +74,18 @@ type getAyahInput struct {
 }
 
 func (h *Handler) getAyah(ctx context.Context, in *getAyahInput) (*public.Answer[Ayah], error) {
-	rows, err := h.svc.ayahs(ctx, in.Surah, &in.Ayah)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, errAyahNotFound
-	}
-	return public.Of(in.Query, maxAge, ayahOf(rows[0]))
+	ayah, err := h.svc.Ayah(ctx, in.Surah, in.Ayah)
+	return answer(in.Query, ayah, err)
 }
 
 func (h *Handler) listJuz(ctx context.Context, in *struct{ public.Query }) (*public.Answer[JuzList], error) {
-	rows, err := h.svc.juz(ctx)
+	items, err := h.svc.Juz(ctx)
+	return answer(in.Query, JuzList{Items: items}, err)
+}
+
+func answer[T any](q public.Query, body T, err error) (*public.Answer[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	out := JuzList{Items: make([]Juz, len(rows))}
-	for i, r := range rows {
-		out.Items[i] = Juz{
-			Number: r.Juz, SurahFrom: r.SurahFrom, AyahFrom: r.AyahFrom, SurahTo: r.SurahTo, AyahTo: r.AyahTo, AyahCount: r.AyahCount,
-		}
-	}
-	return public.Of(in.Query, maxAge, out)
+	return public.Of(q, maxAge, body)
 }
