@@ -21,6 +21,10 @@ Head 648cdc9. In progress. **So far: do not merge before serious 1 is mended.** 
 - Fetching (3): guest 401; disabled 403; somebody else's id in query or body changes nothing; after its time 404 and the file goes; after an erasing the old link finds nothing; the link cannot be made longer or turned to another key; `private, no-store`.
 - Leaving (4): without the password 422; twice, and beside five refreshes at once: no session lives on; a new password by link does not stop it, signing in does, with a mail; the last administrator gets 409.
 
+- Signing in while the job runs (4): 600 people, six rounds, each at a random moment: 96 kept their account, 504 were gone, none in between. Two administrators at the same moment, 15 rounds: always one stays.
+- The copy (2): ten people, four requests each at once: ten copies, the others 409; each compared with the database, nothing of another, no hash; the README in five languages; a second one within a day 429. 28 MB packed, with somebody writing: 6.5 s, the worker used 72 MB of memory; the older file was removed.
+- Somebody who cannot be erased (6): 59 others are, the log has an error with the id, the job is tried again. Staff see it only in the log. Redis away: tried again, and done when it is back.
+
 ## Not checked yet, in this order
 
-Signing in while the job runs (running now), two administrators at once; the copy against the database, two and ten at once, 50 MB; SIGKILL at each step; somebody who cannot be erased; 10,000 people (running now); cleaning with a million rows; the two commands; mails with `#token=`; the test over the schema; faults put in.
+SIGKILL at each step (running now); 10,000 people (running now); cleaning with a million rows; the two commands; mails with `#token=`; the test over the schema; faults put in.
