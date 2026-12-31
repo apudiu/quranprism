@@ -2,7 +2,7 @@ import { Sheet } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { AccountEntries, SignedInAs } from "~/components/shell/AccountMenu";
+import { AccountEntries, SignedInAs } from "~/components/shell/AccountEntries";
 import { NavLink } from "~/components/shell/NavLink";
 import { t } from "~/lib/i18n/t";
 import { mainPlaces, useCurrent } from "~/lib/navigation";
@@ -59,7 +59,7 @@ export function MenuSheet(props: {
           }
         >
           <SignedInAs />
-          <AccountEntries />
+          <AccountEntries onSignedOut={() => props.onClose()} />
         </Show>
       </div>
     </Sheet>

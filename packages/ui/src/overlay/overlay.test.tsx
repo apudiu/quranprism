@@ -4,7 +4,17 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { Checkbox, Field, Form } from "../form";
 import { Button } from "../foundation/Button";
 import { describedBy, press, show, type, until } from "../testing/render";
-import { Confirm, Dialog, Menu, Popover, Sheet, Tabs, Toaster, showToast } from "./index";
+import {
+  Confirm,
+  Dialog,
+  Menu,
+  Popover,
+  Sheet,
+  Tabs,
+  Toaster,
+  clearToasts,
+  showToast,
+} from "./index";
 import { timeToRead } from "./live/toaster";
 import { whileOpen } from "./Dialog";
 import { onDemand } from "./on-demand";
@@ -469,6 +479,34 @@ it("says so when a part does not load, and tries again at the next press", async
   await until(() => expect($("button").textContent).toBe("the menu"));
   await until(() => expect(document.querySelector("[role=alert]")).toBeNull());
 });
+
+it.each(["pointerdown", "keydown", "focusin"])(
+  "where the app wants it so, a part comes with the first %s, and a message does not wait",
+  async (sign) => {
+    let tries = 0;
+    const Late = () => {
+      const [part] = onDemand(() => Promise.resolve({ text: `try ${++tries}` }));
+      return <p>{part()?.text ?? "nothing"}</p>;
+    };
+    const content = () => (
+      <>
+        <Late />
+        <Toaster />
+      </>
+    );
+    const { $ } = show(content, { loadsParts: "when used" });
+    await new Promise((done) => setTimeout(done, 300));
+    // Whatever is said by itself.
+    showToast(`before ${sign}`);
+    await until(() => expect(document.body.textContent).toContain(`before ${sign}`));
+    expect(tries).toBe(0);
+    $("p").dispatchEvent(new Event(sign, { bubbles: true }));
+    await until(() => expect($("p").textContent).toBe("try 1"));
+    $("p").dispatchEvent(new Event(sign, { bubbles: true }));
+    expect(tries).toBe(1);
+    await clearToasts();
+  },
+);
 
 it("a part that nobody asks for is tried again when the network is back, and then no more", async () => {
   let isThere = false;

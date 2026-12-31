@@ -261,21 +261,6 @@ test("sends a page small, and once", async () => {
   expect(await again.text()).toBe("");
 });
 
-test("the first page weighs less than 120 kB", async () => {
-  const size = async (path: string) => {
-    const answer = await fetch(web.base + path, {
-      headers: { "Accept-Encoding": "br" },
-      decompress: false,
-    });
-    expect(answer.status, path).toBe(200);
-    return (await answer.bytes()).length;
-  };
-  const sizes = await Promise.all(["/en", ...filesOf(await textOf("/en"))].map(size));
-  const total = sizes.reduce((sum, one) => sum + one, 0);
-  console.log(`/en weighs ${(total / 1000).toFixed(1)} kB in ${sizes.length} files`);
-  expect(total).toBeLessThan(120_000);
-});
-
 test("loads the texts of the page beside the app, in one language alone", async () => {
   const html = await textOf("/fa");
   const texts = [

@@ -31,6 +31,11 @@ export const texts: SameTexts<typeof en> = {
     noScript:
       "L’écoute nécessite JavaScript. Activez-le dans votre navigateur, puis rechargez la page.",
   },
+  session: {
+    leftOpen:
+      "Vous êtes déconnecté ici, mais le serveur n’a pas répondu : la déconnexion n’a pas pu être confirmée. Réessayez avant que quelqu’un d’autre n’utilise ce navigateur.",
+    signedOut: "Vous êtes déconnecté.",
+  },
   search: {
     label: "Rechercher",
     example: "Sourate ou verset, par exemple 2:255",

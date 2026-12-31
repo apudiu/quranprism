@@ -61,6 +61,42 @@ describe.each(BROWSERS)("$name", ({ open, is }) => {
     await close();
   }, 60_000);
 
+  test("the first page weighs less than 120 kB, and the menus come with the first touch", async () => {
+    const { page, close } = await visit(browser, is, { serviceWorkers: "allow" });
+    const asked = new Set<string>();
+    page.context().on("request", (one) => asked.add(new URL(one.url()).pathname));
+    await page.goto(`${web.base}/en`);
+    await isReady(page);
+    // What loads by itself does so once the browser is idle, and after 3 seconds in any case.
+    await page.waitForTimeout(4_000);
+    const parts = [...asked].filter((path) => !/^\/v1\/|\.woff2$/.test(path));
+    // As live, where every browser takes brotli: over http, as here, WebKit asks for something else.
+    const sizes = await Promise.all(
+      parts.map(async (path) => {
+        const init = { headers: { "Accept-Encoding": "br" }, decompress: false };
+        const answer = await fetch(web.base + path, init);
+        expect(answer.status, path).toBe(200);
+        return (await answer.bytes()).length;
+      }),
+    );
+    const total = sizes.reduce((sum, one) => sum + one, 0);
+    console.log(`/en weighs ${(total / 1000).toFixed(1)} kB in ${parts.length} files`);
+    expect(total).toBeLessThan(120_000);
+
+    const before = asked.size;
+    await page.mouse.move(5, 5);
+    await page.mouse.down();
+    await page.waitForTimeout(1_000);
+    expect([...asked].slice(before).join()).toMatch(/AccountBox|MenuSheet/);
+    await page.mouse.up();
+    // They are there when the button is pressed, also without a connection.
+    await page.context().setOffline(true);
+    const button = page.locator("[aria-haspopup=dialog]:visible").first();
+    await button.click();
+    await page.getByRole("dialog").waitFor();
+    await close();
+  }, 30_000);
+
   test("Back leads to where somebody was, without a step between", async () => {
     const { page, close } = await visit(browser, is);
     await page.goto(`${web.base}/en`);

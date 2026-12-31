@@ -28,6 +28,10 @@ export const texts: SameTexts<typeof en> = {
     promise: "免费，无广告。",
     noScript: "收听需要 JavaScript。请在浏览器中启用后重新加载页面。",
   },
+  session: {
+    leftOpen: "您已在此处退出登录，但服务器没有响应，因此无法确认。请在他人使用此浏览器之前重试。",
+    signedOut: "您已退出登录。",
+  },
   search: {
     label: "搜索",
     example: "章或节，例如 2:255",

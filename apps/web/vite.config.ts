@@ -57,6 +57,25 @@ export default defineConfig(({ command }) => ({
     // A file inside another one is no longer kept by the browser on its own.
     assetsInlineLimit: 0,
   },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                {
+                  // What every page needs of the kit: in one file it is smaller than in twenty.
+                  name: "kit",
+                  test: /\/packages\/ui\/src\/(?:direction|provider|text|verse-font|i18n\/|form\/(?:look|unsaved)|foundation\/(?:Button|Glyph|IconButton|PageHeader|Section|local|digits)|overlay\/(?:Dialog|Toaster|at-risk|on-demand|opener))|\/@lucide\/solid\/dist\/source\/(?:useLucideIcon|iconProps|context)|\/@kobalte\/core\/dist\/i18n-provider\//,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     askTheApi,
     solid({

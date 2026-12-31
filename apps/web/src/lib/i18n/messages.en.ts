@@ -29,6 +29,11 @@ export const texts = {
     promise: "Free, without ads.",
     noScript: "Listening needs JavaScript. Turn it on in your browser and reload the page.",
   },
+  session: {
+    leftOpen:
+      "You are signed out here, but the server did not answer, so this could not be confirmed. Try again before somebody else uses this browser.",
+    signedOut: "You are signed out.",
+  },
   search: {
     label: "Search",
     example: "Surah or Ayah, such as 2:255",

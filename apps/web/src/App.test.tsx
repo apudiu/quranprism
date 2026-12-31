@@ -198,6 +198,28 @@ it("has the menu of the account, with the theme and the languages", async () => 
   expect(main().querySelector("h1")?.textContent).toBe(SURAHS);
 });
 
+it("says when nobody confirmed a sign-out, on every page until somebody does", async () => {
+  signedInAs("ann");
+  api.routes["POST /v1/auth/logout"] = () => Promise.reject(new TypeError("Failed to fetch"));
+  await openApp("/en");
+  await until(() => expect(find("Account of Ann")).toBeDefined());
+  await press("Account of Ann");
+  await press("Sign out");
+  await shows("the server did not answer, so this could not be confirmed");
+  // The menu is out of the way.
+  await noDialog();
+  expect(find("Account", document.querySelector("header")!)).toBeDefined();
+  // Also the next time, for whoever comes then.
+  await openApp("/en/search");
+  await shows("Try again before somebody else uses this browser");
+  await press("Try again");
+  await shows("The server did not answer");
+  delete api.routes["POST /v1/auth/logout"];
+  await press("Try again");
+  await shows("You are signed out.");
+  expect(document.body.textContent).not.toContain("could not be confirmed");
+});
+
 it("says so when somebody could not be signed out, and they still are", async () => {
   signedInAs("ann");
   api.fail("POST /v1/auth/logout", 503);

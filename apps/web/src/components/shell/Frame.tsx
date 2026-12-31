@@ -5,10 +5,11 @@ import { For, Show, createSignal } from "solid-js";
 
 import { AccountMenu } from "~/components/shell/AccountMenu";
 import { LanguageLinks } from "~/components/shell/LanguageLinks";
-import { MenuSheet } from "~/components/shell/MenuSheet";
+import { EndedNotice } from "~/components/shell/EndedNotice";
 import { PageBoundary } from "~/components/shell/PageBoundary";
 import { SearchBox } from "~/components/shell/SearchBox";
 import { TabBar } from "~/components/shell/TabBar";
+import { useBox } from "~/lib/box";
 import { useChineseFont } from "~/lib/chinese";
 import { t } from "~/lib/i18n/t";
 import { useKeyboard } from "~/lib/keyboard";
@@ -28,6 +29,7 @@ export function Frame(props: { children: JSX.Element }): JSX.Element {
   const current = useCurrent();
   const isTyping = useKeyboard();
   const menu = useMenu();
+  const sheet = useBox(menu, () => import("~/components/shell/MenuSheet"));
   /** Which button opened it. */
   const [place, setPlace] = createSignal<"phone" | "tablet">("phone");
   const openMenu = (from: "phone" | "tablet"): void => {
@@ -92,6 +94,7 @@ export function Frame(props: { children: JSX.Element }): JSX.Element {
       </header>
 
       <div class={[COLUMN, "grow pt-6 md:pt-8"]}>
+        <EndedNotice />
         <PageBoundary>{props.children}</PageBoundary>
       </div>
 
@@ -115,7 +118,11 @@ export function Frame(props: { children: JSX.Element }): JSX.Element {
       <Show when={!isTyping()}>
         <TabBar isMoreOpen={menu.isOpen()} onMore={() => openMenu("phone")} />
       </Show>
-      <MenuSheet open={menu.isOpen()} on={place()} onClose={menu.close} onGo={menu.go} />
+      <Show when={sheet()} keyed>
+        {({ MenuSheet }) => (
+          <MenuSheet open={menu.isOpen()} on={place()} onClose={menu.close} onGo={menu.go} />
+        )}
+      </Show>
     </div>
   );
 }

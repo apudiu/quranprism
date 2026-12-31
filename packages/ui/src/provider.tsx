@@ -26,6 +26,11 @@ export interface UiSettings {
   errorText: (error: unknown, codes?: Record<string, string>) => string;
   /** Whether trying again can help. Without it, it always might. */
   canRetry?: (error: unknown) => boolean;
+  /**
+   * When the parts of menus, dialogs and messages are fetched, which no page needs at first: when the
+   * browser has nothing better to do, or when somebody first uses the page, where each kB counts.
+   */
+  loadsParts?: "when idle" | "when used";
   /** For the names of months, and how numbers are written. */
   locale?: string;
   /** The time zone of times on the page. Until it is known, a time is not shown. */

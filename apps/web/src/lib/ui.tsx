@@ -75,6 +75,8 @@ export function AppUi(props: { children: JSX.Element }): JSX.Element {
       canRetry={canRetry}
       guardLeave={guardLeave}
       onLayer={onLayer}
+      // Whoever only listens never opens a menu, and every page would carry them (LSN-15).
+      loadsParts="when used"
       zone={zone()}
       locale={regionOf(locale())}
     >

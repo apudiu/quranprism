@@ -13,6 +13,7 @@
     "./feedback": "./src/feedback/index.ts",
     "./overlay": "./src/overlay/index.ts",
     "./form": "./src/form.tsx",
+    "./form/look": "./src/form/look.ts",
     "./form/unsaved": "./src/form/unsaved.ts",
     "./form/inputs": "./src/form/inputs/index.ts",
     "./calendar": "./src/calendar/index.ts",

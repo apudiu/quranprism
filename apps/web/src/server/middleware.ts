@@ -66,8 +66,8 @@ async function sent(
   }
   const takes = request.headers.get("Accept-Encoding") ?? "";
   if (/\bbr\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/.test(takes)) {
-    // Made for each request, so not as small as it could be.
-    const params = { [constants.BROTLI_PARAM_QUALITY]: 5 };
+    // 4 ms for a page of 85 kB, and a sixth smaller than with half a millisecond: the CDN asks once a minute.
+    const params = { [constants.BROTLI_PARAM_QUALITY]: 10 };
     const small = await brotli(body, { params });
     return new Response(small, { status, headers: { ...all, "Content-Encoding": "br" } });
   }
