@@ -401,6 +401,12 @@ func TestTidyingUpAudio(t *testing.T) {
 	lost := s.Upload(202, at(1), tone(t, 2))["batch_id"].(string)
 	s.a.Exec(`DELETE FROM river_job WHERE kind = 'audio_measure'`)
 	queued := s.Upload(202, at(1), tone(t, 3))["batch_id"].(string)
+	for why, measures := range map[string]string{
+		"nothing": `'{}'`, "half of them": `(SELECT measures - 'loudness_lufs' || jsonb_build_object('sha256', w.sha256, 'bytes', w.bytes) FROM audio_uploads WHERE state = 'accepted' LIMIT 1)`,
+		"those of another file": `(SELECT measures FROM audio_uploads WHERE state = 'accepted' LIMIT 1)`, "no length": `(SELECT measures || jsonb_build_object('sha256', w.sha256, 'bytes', w.bytes, 'duration_ms', 0) FROM audio_uploads WHERE state = 'accepted' LIMIT 1)`,
+	} {
+		s.fails("measured by hand: "+why, `UPDATE audio_uploads w SET state = 'measured', measures = `+measures+` WHERE batch_id = $1`, queued)
+	}
 	// The API ended while it stored these: a row, and for one of them the file as well.
 	insert := func(file []byte) string {
 		id := uuid.NewString()

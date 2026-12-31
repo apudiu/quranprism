@@ -799,6 +799,7 @@ func TestWhichTextWasRead(t *testing.T) {
 	s := atStudio(t)
 	rows := recited()
 	textstest.Set(rows, 1, 1, func(r *textstest.Ayah) { r.Text, r.Notes = "Belo[1] doru vanika.", "[1] Kelu nori." })
+	textstest.Set(rows, 108, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "[Balo doru vani][1]", "[1] Teko lumi." })
 	v1 := s.text("1.0.0", "2020-01-10", rows)
 	textstest.Set(rows, 108, 1, func(r *textstest.Ayah) { r.Text = "Zanu korvi delta fomi." })
 	textstest.Set(rows, 110, 1, func(r *textstest.Ayah) { r.Text, r.Notes = "Zanu korvi delta[1].", "[1] Mora beno." })
@@ -1008,7 +1009,7 @@ func TestWhichTextWasRead(t *testing.T) {
 	// A version that somebody refused here was released all the same, and cannot be compared: it
 	// is named, whether the uploader knows of it or not. Once it was imported again it can be.
 	last := s.reciter("the-last", nil)
-	withoutTriggers(t, s.a, `UPDATE text_versions SET state = 'refused' WHERE id = $1`, v2)
+	withoutTriggers(t, s.a, `UPDATE text_versions SET state = 'refused', reason = 'r' WHERE id = $1`, v2)
 	for _, versions := range []string{"1.0.0 3.0.0", "1.0.0 2.0.0 3.0.0"} {
 		p := s.refuses(422, "text_version_missing", audioAt(last, 112, 1, 1, since("2023-01-01", versions)), file)
 		if !strings.Contains(p["detail"].(string), `"2.0.0", which was refused`) {
@@ -1017,7 +1018,7 @@ func TestWhichTextWasRead(t *testing.T) {
 	}
 	withoutTriggers(t, s.a, `UPDATE text_versions SET version = '2.0.0' WHERE id = $1`, v3)
 	s.takes(last, 112, 1, 1, since("2023-01-01", "1.0.0 2.0.0"), file)
-	withoutTriggers(t, s.a, `UPDATE text_versions SET version = CASE id WHEN $1 THEN '3.0.0' ELSE version END, state = CASE id WHEN $2 THEN 'draft' ELSE state END WHERE id IN ($1, $2)`, v3, v2)
+	withoutTriggers(t, s.a, `UPDATE text_versions SET version = CASE id WHEN $1 THEN '3.0.0' ELSE version END, state = CASE id WHEN $2 THEN 'draft' ELSE state END, reason = '' WHERE id IN ($1, $2)`, v3, v2)
 
 	// A text that was changed behind our back is not recorded.
 	withoutTriggers(t, s.a, `UPDATE segments SET spoken_without_added_sha256 = repeat('0', 64) WHERE text_version_id = $1 AND surah_id = 103 AND ayah_from = 1`, v1)
