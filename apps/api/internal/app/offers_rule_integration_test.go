@@ -397,6 +397,8 @@ func (w *world) everyUse(v *aVoice) map[string]uuid.UUID {
 // The view and blocked_in against the second version above, over random catalogs of both modes.
 func TestWhatIsOfferedAgainstTheContract(t *testing.T) {
 	a := apptest.Start(t)
+	// Also when it fails half way: a database in the wrong mode would fail every test after this one.
+	defer withoutTriggers(t, a, `UPDATE installation SET mode = 'public'`)
 	seed := uint64(time.Now().UnixNano())
 	t.Logf("seed %d", seed)
 	r := rand.New(rand.NewPCG(seed, 2))
@@ -543,6 +545,8 @@ func kinds(demo bool) (*world, map[string]*aVoice) {
 // Every point of the contract is broken alone, in each kind of voice, and mended again.
 func TestEachPointAloneEndsAnOffer(t *testing.T) {
 	a := apptest.Start(t)
+	// Also when it fails half way: a database in the wrong mode would fail every test after this one.
+	defer withoutTriggers(t, a, `UPDATE installation SET mode = 'public'`)
 	const (
 		all          = "arabic translation commissioned streamed demo"
 		permitted    = "arabic translation commissioned streamed"

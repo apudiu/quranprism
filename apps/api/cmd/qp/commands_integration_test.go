@@ -169,7 +169,7 @@ func TestCheckingWhatIsPublished(t *testing.T) {
 	for _, sql := range []string{
 		`SET LOCAL session_replication_role = replica`,
 		`INSERT INTO reciters (slug, name, language_id, source_id, kind, style, riwayah, read_by_a_man) SELECT 'v', 'V', l.id, s.id, 'hosted', 'murattal', 'hafs', TRUE FROM languages l, sources s WHERE l.tag = 'ar'`,
-		`INSERT INTO audio_checks (reciter_id, surah_id, files_sha256, bismillah) SELECT id, 112, repeat('a', 64), 'separate' FROM reciters`,
+		`INSERT INTO audio_checks (reciter_id, surah_id, files_sha256, listening_check_id, bismillah) SELECT id, 112, repeat('a', 64), gen_random_uuid(), 'separate' FROM reciters`,
 		`INSERT INTO reciter_surahs (reciter_id, surah_id, state, files_sha256, bismillah, audio_check_id) SELECT reciter_id, 112, 'published', files_sha256, bismillah, id FROM audio_checks`,
 	} {
 		if _, err := tx.Exec(t.Context(), sql); err != nil {
