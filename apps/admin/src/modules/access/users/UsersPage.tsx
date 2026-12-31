@@ -1,4 +1,5 @@
 import { listUsers, type UserView } from "@qp/api-client";
+import { useApiInfiniteQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { DataTable, FilterBar, type Column } from "@qp/ui/data";
 import { EmptyState } from "@qp/ui/feedback";
@@ -7,7 +8,6 @@ import { createSignal } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { Page } from "~/components/Page";
-import { useApiInfiniteQuery } from "~/lib/api-query";
 import { t } from "~/lib/i18n";
 
 import { State } from "./State";

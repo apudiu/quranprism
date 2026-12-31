@@ -1,7 +1,7 @@
 import { getMe, type Me as MeAnswer } from "@qp/api-client";
+import { useApiQuery, type ApiQuery } from "@qp/app/api-query";
 import { createContext, createEffect, useContext } from "solid-js";
 
-import { useApiQuery, type ApiQuery } from "~/lib/api-query";
 import type { Opens } from "~/lib/registry";
 import { useSession } from "~/lib/session";
 

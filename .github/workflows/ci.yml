@@ -70,6 +70,10 @@ jobs:
       - run: bun run generate
       - run: bun run lint
       - run: bun run typecheck
+      # The web app is tested in real ones too (apps/web/e2e/browsers.ts), which this then has to have.
+      - name: the browsers for the tests
+        run: bun --bun playwright-core install --with-deps chromium webkit
+        working-directory: apps/web
       - run: bun run test
       - run: bun run build
         env:

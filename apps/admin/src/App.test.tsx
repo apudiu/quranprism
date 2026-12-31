@@ -1,8 +1,8 @@
 // The frame of the whole app: what is in it, for whom, and that it stays when a page breaks.
+import { replacePage } from "@qp/app/page";
 import { focusManager } from "@tanstack/solid-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { replacePage } from "~/lib/page";
 import { fakeBrowser, id, listOf, signedInAs, until, type FakeAPI } from "~/lib/testing";
 import {
   at,
@@ -17,8 +17,8 @@ import {
   text,
 } from "~/lib/testing-app";
 
-vi.mock("~/lib/page", async (original) => ({
-  ...(await original<typeof import("~/lib/page")>()),
+vi.mock("@qp/app/page", async (original) => ({
+  ...(await original<typeof import("@qp/app/page")>()),
   replacePage: vi.fn(),
 }));
 

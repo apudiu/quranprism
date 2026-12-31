@@ -1,4 +1,5 @@
 import { listAuditLog, type AuditEntry } from "@qp/api-client";
+import { useApiInfiniteQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { DataTable, FilterBar, type Column, type Filter } from "@qp/ui/data";
 import { EmptyState } from "@qp/ui/feedback";
@@ -8,7 +9,6 @@ import { Show, createMemo, createSignal } from "solid-js";
 
 import { Lists } from "~/components/Lists";
 import { Page } from "~/components/Page";
-import { useApiInfiniteQuery } from "~/lib/api-query";
 import { t } from "~/lib/i18n";
 
 import { Entry } from "./Entry";
