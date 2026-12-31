@@ -761,16 +761,25 @@ describe("answering many together (S80)", () => {
     ]);
   });
 
-  it("does nothing when there are others by now", async () => {
-    open(alike(3), URL);
+  it("does nothing when there are others by now, and begins again with these", async () => {
+    const all = alike(3);
+    open(all, URL);
     await until(() => expect(raws()).toHaveLength(3));
+    // Somebody else has answered the first one meanwhile.
+    Object.assign(all[0]!, {
+      answered_at: "2026-12-01T00:00:00Z",
+      answer: { answer: "read", choices: ["note"] },
+    });
     api.routes[BULK] = () => refusal("findings_changed");
     await looks();
     await choose("What are all marked places?", "The sign of a note");
     await fill("Reason", "The preface.");
     await fill("How many questions do you answer with this?", "3");
     await press("Answer all of them");
+    await until(() => expect(raws()).toEqual(["Balo1 [1]", "Balo2 [1]"]));
     await shows("There are not as many open questions as before");
+    expect(text()).toContain("2 open questions are alike");
+    expect(main().querySelectorAll("input:checked")).toHaveLength(0);
   });
 
   it("is never offered for a printed number of another Ayah, also not by its address", async () => {

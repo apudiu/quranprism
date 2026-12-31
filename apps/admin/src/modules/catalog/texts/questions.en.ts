@@ -320,5 +320,6 @@ export const words = {
   groupDone: "All questions of this kind are answered",
   togetherDone: message<{ count: string }>("{{ count }} questions answered"),
   notTogether: "These questions are answered one by one, since each can be another case.",
-  changed: "There are not as many open questions as before. Look at the number again.",
+  changed:
+    "There are not as many open questions as before. Nothing was saved. These are the ones of now: look at them again.",
 };

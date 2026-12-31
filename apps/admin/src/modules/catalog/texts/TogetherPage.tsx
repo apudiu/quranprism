@@ -1,4 +1,5 @@
 import {
+  ApiError,
   answerAlikeTextFindings,
   getEdition,
   listTextFindings,
@@ -24,7 +25,7 @@ import { Button, latinDigits } from "@qp/ui/foundation";
 import { showToast } from "@qp/ui/overlay";
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { For, Show, createMemo, untrack } from "solid-js";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 
 import { Loaded } from "~/components/Loaded";
 import { Page } from "~/components/Page";
@@ -52,7 +53,7 @@ const CHOICES: readonly Choice[] = ["text", "added", "note", "label"];
 const TOGETHER: readonly string[] = ["reading", "markup", "characters"];
 
 const codes: FormCodes = {
-  findings_changed: { field: "count", text: q("changed") },
+  findings_changed: q("changed"),
   answer_alone: q("notTogether"),
   answer_does_not_fit: q("noCommon"),
   read_differently: q("readDifferently"),
@@ -148,6 +149,8 @@ export default function TogetherPage() {
     };
   });
   const list = (): string => `/texts/${params.id}/questions`;
+  /** The form begins again with the questions of now, and this says why. */
+  const [isOther, setOther] = createSignal(false);
   return (
     <Page title={q("together")} width="wide" back={{ href: list(), label: q("toList") }}>
       <Show when={group()} fallback={<Note tone="info">{q("notTogether")}</Note>}>
@@ -160,11 +163,20 @@ export default function TogetherPage() {
                     when={data().open > 0}
                     fallback={<Note tone="success">{q("groupDone")}</Note>}
                   >
+                    <Show when={isOther()}>
+                      <Note tone="attn" role="alert" class="mb-4">
+                        {q("changed")}
+                      </Note>
+                    </Show>
                     <Together
                       version={params.id}
                       alike={data()}
                       lang={edition.data?.language ?? "und"}
                       back={list()}
+                      onOld={() => {
+                        setOther(true);
+                        void alike.refetch();
+                      }}
                       onDone={(count) => {
                         showToast(q("togetherDone", { count: format.number(count) }));
                         navigate(list());
@@ -187,6 +199,7 @@ function Together(props: {
   lang: string;
   back: string;
   onDone: (count: number) => void;
+  onOld: () => void;
 }): JSX.Element {
   const isReading = (): boolean => props.alike.kind === "reading";
   const choices = createMemo(() => commonChoices(props.alike.examples));
@@ -229,20 +242,23 @@ function Together(props: {
             answer: fields.get("answer") === "wrong" ? q("noNotSaved") : undefined,
           }))
         }
-        onSubmit={(fields, { kind, pattern }) =>
-          TOGETHER.includes(kind)
-            ? save.mutate({
-                version: props.version,
-                body: {
-                  kind: kind as AnswerAlikeRequest["kind"],
-                  pattern,
-                  count: countIn(fields),
-                  choice: (fields.get("choice") as Choice | null) ?? undefined,
-                  reason: String(fields.get("reason") ?? ""),
-                },
-              })
-            : false
-        }
+        // oxlint-disable-next-line solid/reactivity -- runs for a press, and after the wait only says that the page is old
+        onSubmit={async (fields, { kind, pattern }) => {
+          if (!TOGETHER.includes(kind)) return false;
+          const isSaved = await save.mutate({
+            version: props.version,
+            body: {
+              kind: kind as AnswerAlikeRequest["kind"],
+              pattern,
+              count: countIn(fields),
+              choice: (fields.get("choice") as Choice | null) ?? undefined,
+              reason: String(fields.get("reason") ?? ""),
+            },
+          });
+          const error = untrack(() => save.error);
+          if (error instanceof ApiError && error.code === "findings_changed") props.onOld();
+          return isSaved;
+        }}
         class="mt-4 grid gap-6"
       >
         <FormErrors />
