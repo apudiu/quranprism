@@ -10,9 +10,9 @@
  * be gone (S35), and what a person listened to is nobody's to find on the device. So it lets
  * everything else through without looking at it.
  */
-import { isMailLink } from "~/lib/account-pages";
+import { addressOf } from "~/lib/addresses";
 import { LANGUAGES } from "~/lib/i18n/languages";
-import { inLanguage, languageOf } from "~/lib/paths";
+import { inLanguage } from "~/lib/paths";
 import { FETCH_AHEAD } from "~/lib/worker-message";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -27,9 +27,10 @@ const CACHE = MINE + __RELEASE__;
 const CHOOSER = "/";
 
 const offline = ({ pathname, search }: URL): string => {
-  const language = languageOf(pathname);
+  const { language, kind, isMangled } = addressOf(pathname);
   // Without a connection, too, the token of a link leaves the address first.
-  return language && !(isMailLink(pathname) && search) ? inLanguage(language, "/offline") : CHOOSER;
+  const hasToken = kind === "link" && (search !== "" || isMangled);
+  return language && !hasToken ? inLanguage(language, "/offline") : CHOOSER;
 };
 
 async function prepare(): Promise<void> {

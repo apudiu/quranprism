@@ -1,4 +1,4 @@
-import { isEntry } from "~/lib/account-pages";
+import { isEntry } from "~/lib/addresses";
 import { locale } from "~/lib/i18n";
 import { isPage } from "~/lib/pages";
 import { inLanguage, withoutLanguage } from "~/lib/paths";

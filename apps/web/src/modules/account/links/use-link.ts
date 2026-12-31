@@ -30,7 +30,7 @@ export interface Link<V, T> {
 /**
  * A page that a link in a mail leads to. Opening it changes nothing, because programs that look at
  * mails open links too. The token goes when it was used, when it is refused, and when the page is left,
- * but not when only the language changes.
+ * also by Back and Forward, but not when only the language changes.
  */
 export function useLink<V, T>(options: {
   mutationFn: (token: string, value: V) => Promise<T>;
@@ -48,8 +48,16 @@ export function useLink<V, T>(options: {
   /** The account was read again after it. */
   const [isRead, setRead] = createSignal(false);
   onSettled(() => {
-    setToken(readToken(withoutLanguage(untrack(() => location.pathname))) ?? null);
-    return dropToken;
+    const look = (): void =>
+      void setToken(readToken(withoutLanguage(untrack(() => location.pathname))) ?? null);
+    // The browser can bring back a page as it was left. Its token is gone by then (guardToken).
+    const onReturn = (e: PageTransitionEvent): void => void (e.persisted && look());
+    look();
+    window.addEventListener("pageshow", onReturn);
+    return () => {
+      window.removeEventListener("pageshow", onReturn);
+      dropToken();
+    };
   });
   const person = (): Person | undefined => (state() === "signed-in" ? me.data : undefined);
   let before: Person | undefined;

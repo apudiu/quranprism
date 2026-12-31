@@ -32,6 +32,7 @@ import {
 } from "solid-js";
 
 import { whenIdle } from "~/lib/idle";
+import { dropToken } from "~/lib/mail-token";
 import { shareRefresh } from "~/lib/tabs";
 
 interface SessionContextValue {
@@ -139,6 +140,8 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
 
   const leaveFor = (address: string): void => {
     isLeaving = true;
+    // Whoever is next here has nothing to do with a link that was opened before.
+    dropToken();
     hidePage();
     replacePage(address);
   };
@@ -270,6 +273,7 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
       writeLeftOpen(false);
       setLeftOpen(false);
       mark(true);
+      dropToken();
       if (hasServed && user.id !== served) {
         leaveFor(to);
         return "leaving";

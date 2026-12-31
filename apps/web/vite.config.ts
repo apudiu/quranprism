@@ -73,7 +73,7 @@ export default defineConfig(({ command }) => ({
                   // The frame, and who is signed in: the pages of an account use parts of it, which
                   // would otherwise come as a file each.
                   name: "frame",
-                  test: /\/apps\/web\/src\/(?:lib\/(?:account|account-pages|box|chinese|idle|language|navigation|pages|paths|session|tabs|surahs|i18n\/(?:index|languages|t))|components\/(?:Page|shell\/(?:LanguageLinks|Frame|ConfirmNotice|EndedNotice|PageBoundary|SearchBox|TabBar|AccountMenu)))\.tsx?$|\/packages\/app\/src\/(?:session-state|focus|keyboard|menu)\.tsx?$/,
+                  test: /\/apps\/web\/src\/(?:lib\/(?:account|addresses|box|chinese|idle|language|mail-token|navigation|pages|paths|session|tabs|surahs|i18n\/(?:index|languages|t))|components\/(?:Page|shell\/(?:LanguageLinks|Frame|ConfirmNotice|EndedNotice|PageBoundary|SearchBox|TabBar|AccountMenu)))\.tsx?$|\/packages\/app\/src\/(?:session-state|focus|keyboard|menu)\.tsx?$/,
                 },
               ],
             },

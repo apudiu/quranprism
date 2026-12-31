@@ -1,17 +1,25 @@
 // Inside the small page before the app: leads on to the page in a language.
-import { isMailLink } from "~/lib/account-pages";
+import { addressOf } from "~/lib/addresses";
 import { choose, chosenLanguage } from "~/lib/i18n/languages";
-import { keepToken, tokenIn } from "~/lib/mail-token";
-import { inLanguage, languageOf, withoutLanguage } from "~/lib/paths";
+import { dropToken, keepToken, tokenIn } from "~/lib/mail-token";
+import { inLanguage } from "~/lib/paths";
 
-const { pathname, search, hash } = location;
-const language = languageOf(pathname) ?? choose(chosenLanguage(), navigator.languages);
-const path = withoutLanguage(pathname);
-const isLink = isMailLink(path);
+const { language, path, kind } = addressOf(location.pathname);
+const isLink = kind === "link";
 if (isLink) {
-  const token = tokenIn(search, hash);
-  // Also when the page that comes next cannot be had: this one stands in the history then.
-  history.replaceState(null, "", pathname);
+  const token = tokenIn(location);
   if (token) keepToken(path, token);
+  // Not the one of the link before.
+  else dropToken();
 }
-location.replace(inLanguage(language, path) + (isLink ? "" : search + hash));
+const next =
+  inLanguage(language ?? choose(chosenLanguage(), navigator.languages), path) +
+  (isLink ? "" : location.search + location.hash);
+// Somebody pressed Stop: this page stays, and its address is to hold no token either.
+if (isLink) {
+  window.navigation?.addEventListener("navigateerror", () => history.replaceState(null, "", next));
+}
+// Nothing but this takes the token out of the address. history.replaceState before it would make this
+// address a visit of its own, and Chrome would show it in its history, token and all; so it is only a
+// step on the way. When the next page cannot be had, the browser says so at the next address.
+location.replace(next);

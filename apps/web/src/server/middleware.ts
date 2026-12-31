@@ -10,13 +10,12 @@ import { brotliCompress, constants, gzip } from "node:zlib";
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 import manifest from "virtual:solid-manifest";
 
-import { isAccountPage, isMailLink } from "~/lib/account-pages";
+import { addressOf, isAccountPage, straight } from "~/lib/addresses";
 import { loadEveryText, takenFiles } from "~/lib/i18n";
 import { LAST_RESORT, type Language } from "~/lib/i18n/languages";
 import { isPage } from "~/lib/pages";
-import { inLanguage, languageOf, withoutLanguage } from "~/lib/paths";
+import { inLanguage, languageOf } from "~/lib/paths";
 import { Router } from "~/router";
-import { straight } from "~/server/addresses";
 import { connect } from "~/server/api";
 import { pageFailed } from "~/server/log";
 import {
@@ -46,7 +45,7 @@ const ALWAYS = {
   "Strict-Transport-Security": "max-age=31536000",
 };
 const KEPT_BY_NOBODY = { "Cache-Control": "no-store" };
-/** A page of an account, though it says nothing about anybody. */
+/** A page of an account, though it says nothing about anybody, and whatever is not known to be public. */
 const FOR_ONE = { "Cache-Control": "private, no-store" };
 /**
  * A browser asks each time whether it changed. The CDN keeps it for a minute, as the API lets it
@@ -146,36 +145,37 @@ const forEverybody: StartMiddleware = async (event, next) => {
   if (path.startsWith("/assets/")) {
     return new Response(null, { status: 404, headers: { ...ALWAYS, ...KEPT_BY_NOBODY } });
   }
+  const address = addressOf(path);
+  const isPublic = address.kind === "public";
+  // First, however it is written: the app never sees an address with a token in it, and no other
+  // address of ours carries it on. This page takes it out.
+  if (address.kind === "link" && (!address.language || address.isMangled || url.search)) {
+    const page = mailLinkPage(address.language ?? LAST_RESORT, address.path);
+    return plain(request, page, 200, FOR_ONE);
+  }
   const right = straight(path);
   if (right !== undefined) {
-    return new Response(null, {
-      status: 308,
-      headers: {
-        ...ALWAYS,
-        // It may hold the token of a link.
-        ...(isAccountPage(right) ? FOR_ONE : KEPT_BY_THE_CDN),
-        Location: right + url.search,
-      },
-    });
-  }
-  // The app never sees an address with a token in it: this page takes it out first.
-  if (isMailLink(path) && (!language || url.search)) {
-    const page = mailLinkPage(language ?? LAST_RESORT, withoutLanguage(path));
-    return plain(request, page, 200, FOR_ONE);
+    const headers = {
+      ...ALWAYS,
+      ...(isPublic ? KEPT_BY_THE_CDN : FOR_ONE),
+      Location: right + url.search,
+    };
+    return new Response(null, { status: 308, headers });
   }
   if (!language && isAccountPage(path)) {
     return plain(request, accountChooser(path, url.search), 200, FOR_ONE);
   }
   if (!language) {
+    const page = chooserPage(settings.webOrigin, path, url.search);
     const isThere = isPage(inLanguage("en", path));
-    return plain(request, chooserPage(settings.webOrigin, path, url.search), isThere ? 200 : 404);
+    return plain(request, page, isThere ? 200 : 404, isPublic ? KEPT_BY_THE_CDN : FOR_ONE);
   }
 
   const nonce = randomUUID();
   // In development vite puts scripts of its own into the page.
   if (import.meta.env.PROD) event.nonce = nonce;
   event.locals.webOrigin = settings.webOrigin;
-  if (isAccountPage(path)) event.locals.isPrivate = true;
+  if (!isPublic) event.locals.isPrivate = true;
   const failed = (status: number, error: unknown): void => {
     const route = Router.match(path).at(-1)?.pattern ?? "";
     console.error(pageFailed({ route, status, search: url.searchParams }, error));

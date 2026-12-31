@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Show, createEffect, createSignal, untrack } from "solid-js";
 
 import { useMe } from "~/lib/account";
-import { isAccountPage } from "~/lib/account-pages";
+import { isAccountPage } from "~/lib/addresses";
 import { withoutLanguage } from "~/lib/paths";
 import { isFirstTelling } from "~/lib/session";
 
