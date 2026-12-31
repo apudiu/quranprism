@@ -37,3 +37,23 @@
 - "Previous" counts only the file that plays, not the passage; the volume is not kept within 0 to 100; the sleep timer is a second late; after the sleep timer "play" begins with a pause.
 
 **Not checked:** a real output, sound, phone or WebKit; the images; the use in `apps/web`; whether the tests themselves are well written, beyond the faults above.
+
+## Second look (at `add730c`; not finished, broken off because the computer was needed)
+
+**So far: serious 1 to 4 are gone, and so are the nine small ones. Two relatives of them are left, 14 and 15; both should be mended before the merge.** Lines are those of `machine.ts`.
+
+The rows of serious 1 to 4 and of the small ones 5 to 10 and 13 were run again, and all are right now. 11 and 12 were only read (`player.ts`, README).
+
+**Found**
+14. **An item is left out when no language is left for a moment, in an Ayah or a Bismillah that only the extension brought in** (`:571`; a relative of 2 and 4). Items 108:3–3 and 108:1–2, Arabic and a translation that joined 1–3; play; during the Bismillah or Arabic 1 change to a Reciter who was withdrawn (nothing to play), then to Arabic alone. The place is Ayah 1, which the first item no longer has, so the player goes to the second item; 108:3 is never heard. Moving to another item is right for a position from outside (`open`), not for a place kept in the same item.
+15. **Coming back inside a passage leaves out what lies before the place** (`:584`: `at > 0` begins at the file of the place; a relative of 1). Items 112:2–4, Arabic at 2, not played yet; change to a withdrawn Reciter, then to Arabic with a translation that joined 1–2. Heard: Arabic 2, translation 1–2; Arabic 1 never. By reading, the same after `open` with a saved position if a joining translation was switched on since; not run. S65 says for this case that the passage starts anew. If the place lies in a passage that did not change, going on inside it is right.
+
+**Small**
+16. S65 in a range: the passage starts anew with the Bismillah, and that turns the range off (`:630`, `:707`). 112:1–4, `go` to 3, range 3–4 three times, switch on a translation that joined 1–3: the range is "off".
+17. S65 after the sleep timer has run out: `go` to 3, the time runs out during 3, the same translation is switched on: the Bismillah is read, then it stops. Neither 3 nor the new passage is heard to its end.
+
+**Is `testing-model.ts` independent?** Only partly. The passages, the order and what an Ayah's files are it works out by itself, but for changes and for coming back it takes the same decisions in the same words: `at > 0 || (at === 0 && place.at_ms > 0)` (`:318`) and the move to another item (`:308`) are those of `arrive`, so it can notice neither 14 nor 15.
+
+**Random rows of my own** (setups that change many times while something plays, waits, is paused or has ended; repeats, sleep timer, "previous"): 30,000 rows with the last form of my check, no stand-still, "play" always works, no voice that is off is heard. 37 rows are still marked "left out" or "twice" and were not traced; in the forms before, such marks were slips of my check except for 15.
+
+**Still to be tried:** those 37 rows (one: items 1:1–7 and 1:3–5, play, English 2, one file, then Arabic 2 and English 1); 15 through `open`; S65 with "previous" and with the end of the Surah as timer looked at one by one; ten new faults put into the changed places.
