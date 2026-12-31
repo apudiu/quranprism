@@ -136,7 +136,12 @@ func (s *Service) WithdrawListeningCheck(ctx context.Context, who audit.Actor, i
 		if after, err = staff.Held(after, err, errWithdrawn); err != nil {
 			return nil, err
 		}
-		return staff.Changed("listening_check.withdraw", "listening_check", id, before, after)
+		c, err := staff.Changed("listening_check.withdraw", "listening_check", id, before, after)
+		if err != nil {
+			return nil, err
+		}
+		c.Changes["surahs_withdrawn"], err = withdrawFallen(ctx, tx, before.ReciterID, &before.SurahID, "its listening check was withdrawn")
+		return c, err
 	})
 	if err != nil {
 		return ListeningCheckView{}, err

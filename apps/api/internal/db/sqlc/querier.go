@@ -14,6 +14,8 @@ import (
 type Querier interface {
 	AcceptBatch(ctx context.Context, batchID uuid.UUID) (int64, error)
 	AddEditionsToScope(ctx context.Context, arg AddEditionsToScopeParams) error
+	// One that is new hears of what ends from now on.
+	AddOfferListener(ctx context.Context, name string) error
 	AddRecitersToScope(ctx context.Context, arg AddRecitersToScopeParams) error
 	AllowTextPurge(ctx context.Context, sourceID uuid.UUID) error
 	AnswerImportChecks(ctx context.Context, arg AnswerImportChecksParams) (int64, error)
@@ -26,6 +28,7 @@ type Querier interface {
 	// out within the hour, when another job is still trying, or when nobody knows whether this
 	// very job has sent it already. A job that never came back loses its turn after three hours.
 	ClaimNotificationEmail(ctx context.Context, arg ClaimNotificationEmailParams) (int64, error)
+	ClearAudioFinding(ctx context.Context, arg ClearAudioFindingParams) (AudioClearing, error)
 	// Takes the link of one side. complete: the other side had confirmed before.
 	ConfirmEmailChange(ctx context.Context, tokenHash string) (ConfirmEmailChangeRow, error)
 	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
@@ -49,6 +52,7 @@ type Querier interface {
 	// What is still being stored is no file yet: whoever sends it is told that it was overtaken.
 	CountWhatWasRead(ctx context.Context, reciterID uuid.UUID) (int64, error)
 	CreateArabicSource(ctx context.Context, arg CreateArabicSourceParams) error
+	CreateAudioCheck(ctx context.Context, arg CreateAudioCheckParams) (AudioCheck, error)
 	// Uploads.
 	CreateAudioUploads(ctx context.Context, arg CreateAudioUploadsParams) ([]AudioUpload, error)
 	CreateAyahs(ctx context.Context, arg []CreateAyahsParams) (int64, error)
@@ -94,7 +98,10 @@ type Querier interface {
 	DatabaseTime(ctx context.Context) (time.Time, error)
 	DecideSource(ctx context.Context, arg DecideSourceParams) (Source, error)
 	DecideTextVersion(ctx context.Context, arg DecideTextVersionParams) (TextVersion, error)
+	DeleteAudioChecksOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
+	DeleteAudioClearingsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteAudioFilesOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
+	DeleteAudioOpeningsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteAudioUploadsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteBookmark(ctx context.Context, arg DeleteBookmarkParams) (int64, error)
 	DeleteBookmarkCategoriesOfUser(ctx context.Context, userID uuid.UUID) error
@@ -130,6 +137,8 @@ type Querier interface {
 	DeleteOldUnsubscribes(ctx context.Context, arg DeleteOldUnsubscribesParams) (int64, error)
 	DeletePasswordResetTokens(ctx context.Context, userID uuid.UUID) error
 	DeleteReadNotifications(ctx context.Context, arg DeleteReadNotificationsParams) (int64, error)
+	// What a purge of a Source takes, before the listening checks and the files.
+	DeleteReciterSurahsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteRevokedRefreshSessions(ctx context.Context, arg DeleteRevokedRefreshSessionsParams) (int64, error)
 	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
 	DeleteSegmentsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
@@ -147,6 +156,9 @@ type Querier interface {
 	DiscardUploads(ctx context.Context, reciterID uuid.UUID) error
 	// Those that are about other files than there are now. A NULL Surah is all of them.
 	EndListeningChecks(ctx context.Context, arg EndListeningChecksParams) (int64, error)
+	EndOffers(ctx context.Context) (int64, error)
+	// Those that are offered elsewhere. What a Reciter was blocked in when it was seen first is no end.
+	EndOffersInCountries(ctx context.Context) (int64, error)
 	// Only the newest copy is kept.
 	EndOtherDataExports(ctx context.Context, arg EndOtherDataExportsParams) ([]uuid.UUID, error)
 	EndTheseListeningChecks(ctx context.Context, ids []uuid.UUID) error
@@ -159,6 +171,8 @@ type Querier interface {
 	// No row: somebody else was first, or it was given up.
 	FinishDataExport(ctx context.Context, arg FinishDataExportParams) (int64, error)
 	FinishSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
+	// With the first Surah that is published: from then on, what is read cannot change (REC-14).
+	FixReading(ctx context.Context, id uuid.UUID) error
 	ForgetBlockCreator(ctx context.Context, dollar_1 uuid.UUID) error
 	ForgetConfirmationStaff(ctx context.Context, userID uuid.UUID) error
 	// PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on, nor who
@@ -171,15 +185,22 @@ type Querier interface {
 	ForgetNameInVoiceConfirmations(ctx context.Context, ids []uuid.UUID) error
 	// In what others have received the person becomes nobody, and stays counted.
 	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
+	ForgetOldOpenings(ctx context.Context) error
 	ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error
 	ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error
 	// Personal data.
 	ForgetTextStaff(ctx context.Context, userID uuid.UUID) error
 	ForgetUploader(ctx context.Context, userID uuid.UUID) error
 	ForgetWhoAnswered(ctx context.Context, userID uuid.UUID) error
+	ForgetWhoChecked(ctx context.Context, userID uuid.UUID) error
+	ForgetWhoCleared(ctx context.Context, userID uuid.UUID) error
 	ForgetWhoCompared(ctx context.Context, userID uuid.UUID) error
+	ForgetWhoOpened(ctx context.Context, userID uuid.UUID) error
+	// Personal data.
+	ForgetWhoPublished(ctx context.Context, userID uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
+	GetAudioFile(ctx context.Context, id uuid.UUID) (AudioFile, error)
 	GetAudioUpload(ctx context.Context, id uuid.UUID) (AudioUpload, error)
 	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
 	GetDataExport(ctx context.Context, id uuid.UUID) (DataExport, error)
@@ -203,6 +224,7 @@ type Querier interface {
 	GetPermissionByName(ctx context.Context, name string) (Permission, error)
 	GetPermissionRecord(ctx context.Context, id uuid.UUID) (PermissionRecord, error)
 	GetReciter(ctx context.Context, id uuid.UUID) (Reciter, error)
+	GetReciterSurah(ctx context.Context, arg GetReciterSurahParams) (ReciterSurah, error)
 	// reused: the token was exchanged longer ago than an answer can be lost on its way. Within
 	// that time a second use is a repeated request, or two tabs that asked at once.
 	GetRefreshSession(ctx context.Context, tokenHash string) (GetRefreshSessionRow, error)
@@ -226,6 +248,7 @@ type Querier interface {
 	GroupPermissionLinkExists(ctx context.Context, arg GroupPermissionLinkExistsParams) (bool, error)
 	// A database without any table has none, and neither has one of before.
 	HasInstallation(ctx context.Context) (bool, error)
+	HasOpenedAudio(ctx context.Context, arg HasOpenedAudioParams) (bool, error)
 	// Reading for the public.
 	IsArabicServed(ctx context.Context) (bool, error)
 	IsFileOfDataExport(ctx context.Context, objectKey string) (bool, error)
@@ -247,12 +270,15 @@ type Querier interface {
 	ListAddressesOfUser(ctx context.Context, userID uuid.UUID) ([]string, error)
 	ListAllImportChecks(ctx context.Context, textVersionID uuid.UUID) ([]ImportCheck, error)
 	ListAudioFiles(ctx context.Context, arg ListAudioFilesParams) ([]ListAudioFilesRow, error)
+	// The audio check (ADM-20).
+	ListAudioFindings(ctx context.Context, arg ListAudioFindingsParams) ([]ListAudioFindingsRow, error)
 	ListAudioUploads(ctx context.Context, arg ListAudioUploadsParams) ([]ListAudioUploadsRow, error)
 	// Newest first. An empty filter lets everything through. Names are looked up here and never
 	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
 	// then its names, or every row of the log would be joined to count them.
 	ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error)
 	ListAyahsOfSurah(ctx context.Context, arg ListAyahsOfSurahParams) ([]ListAyahsOfSurahRow, error)
+	ListBlockedCountries(ctx context.Context, reciterID uuid.UUID) ([]string, error)
 	ListBookmarkCategories(ctx context.Context, userID uuid.UUID) ([]ListBookmarkCategoriesRow, error)
 	ListBookmarkedAyahs(ctx context.Context, arg ListBookmarkedAyahsParams) ([]ListBookmarkedAyahsRow, error)
 	// Newest first (BM-12), from the one behind the cursor on. An empty filter lets all through.
@@ -279,6 +305,7 @@ type Querier interface {
 	ListLanguages(ctx context.Context, arg ListLanguagesParams) ([]ListLanguagesRow, error)
 	// Listening checks.
 	ListListeningChecks(ctx context.Context, arg ListListeningChecksParams) ([]ListListeningChecksRow, error)
+	ListListeningChecksThatHold(ctx context.Context, arg ListListeningChecksThatHoldParams) ([]ListeningCheck, error)
 	// Also those under an address that they had before, and from before they had the one of now.
 	ListLoginAttemptsOfUser(ctx context.Context, id uuid.UUID) ([]ListLoginAttemptsOfUserRow, error)
 	// Those whose job may have got lost. One that waits in the queue is found by the queue itself.
@@ -293,6 +320,13 @@ type Querier interface {
 	ListNotificationPreferences(ctx context.Context, userID uuid.UUID) ([]ListNotificationPreferencesRow, error)
 	// The latest change first (NOT-6), from the one behind the cursor on.
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
+	ListOfferEndings(ctx context.Context, arg ListOfferEndingsParams) ([]OfferEnding, error)
+	// What will stop being offered (ADM-16), if nobody does anything.
+	// Asks the rule for the day after each day on which some permission ends, and says what is
+	// gone then that is offered today. The first such day of each Reciter counts. The rule knows a
+	// day only by the permissions, so between two turns of its own ones, all days have the same
+	// answer for a Reciter, and only the first of them is asked for.
+	ListOffersEndingSoon(ctx context.Context, withinDays int32) ([]ListOffersEndingSoonRow, error)
 	ListOpenListeningChecks(ctx context.Context, reciterID uuid.UUID) ([]ListOpenListeningChecksRow, error)
 	// As WasStaff, but for whoever is still there beside this one.
 	ListOtherStaff(ctx context.Context, userID uuid.UUID) ([]ListOtherStaffRow, error)
@@ -300,6 +334,8 @@ type Querier interface {
 	ListOtherTextVersions(ctx context.Context, arg ListOtherTextVersionsParams) ([]ListOtherTextVersionsRow, error)
 	// What was read.
 	ListPassages(ctx context.Context, arg ListPassagesParams) ([]ListPassagesRow, error)
+	// The holes of one Surah. Where is_read is false, only words that the translator added stand there (S88).
+	ListPassagesWithoutFile(ctx context.Context, arg ListPassagesWithoutFileParams) ([]ListPassagesWithoutFileRow, error)
 	// Whoever asked first comes first. The last one that was seen is given, so that somebody who
 	// cannot be erased holds nobody up.
 	ListPeopleToErase(ctx context.Context, arg ListPeopleToEraseParams) ([]ListPeopleToEraseRow, error)
@@ -313,6 +349,7 @@ type Querier interface {
 	ListReciters(ctx context.Context, arg ListRecitersParams) ([]ListRecitersRow, error)
 	// What a purge of a Source takes: of its own Reciters, and of those who read its Editions.
 	ListRecitersOfSource(ctx context.Context, sourceID uuid.UUID) ([]uuid.UUID, error)
+	ListRecitersThatFell(ctx context.Context) ([]uuid.UUID, error)
 	ListRecitersToTidy(ctx context.Context) ([]uuid.UUID, error)
 	// What staff see.
 	// Each passage of a text in one Surah or in all, with its current file and the last upload for it.
@@ -331,6 +368,10 @@ type Querier interface {
 	ListStoredSurahs(ctx context.Context) ([]Surah, error)
 	ListStuckDataExports(ctx context.Context, before time.Time) ([]uuid.UUID, error)
 	ListSurahComparisons(ctx context.Context, textVersionID uuid.UUID) ([]ListSurahComparisonsRow, error)
+	// What may be heard: publishing, the audio check, and what stopped being offered. The module
+	// recitation owns these tables. The rule itself is in the migration.
+	// All 114, or one. Without a text: for what is served, else for the newest.
+	ListSurahStandings(ctx context.Context, arg ListSurahStandingsParams) ([]ListSurahStandingsRow, error)
 	ListSurahs(ctx context.Context, language string) ([]ListSurahsRow, error)
 	// What a person compares with the publisher's own page (S81).
 	// Surahs whose words, as they are read, somebody has compared in another version of the same
@@ -373,6 +414,9 @@ type Querier interface {
 	// One attempt per address at a time is counted, so that guesses sent together do not all
 	// see the count from before them.
 	LockLoginAttempts(ctx context.Context, email string) error
+	LockOfferListener(ctx context.Context, name string) (int64, error)
+	// What stopped being offered. One at a time looks, so that the numbers go up in the order in which they can be read.
+	LockOffers(ctx context.Context) error
 	// For who writes rows that refer to them: nobody of these is erased before the transaction ends.
 	// Somebody who is gone does not come back, and one who is just being erased is waited for.
 	LockPeople(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
@@ -398,13 +442,17 @@ type Querier interface {
 	MarkNotificationsSeen(ctx context.Context, arg MarkNotificationsSeenParams) error
 	MarkTextChecked(ctx context.Context, id uuid.UUID) error
 	MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
+	// What a Reciter lacks before it can be published, and whether a published Surah of it lacks nothing.
+	MissingForReciter(ctx context.Context, reciterID uuid.UUID) (MissingForReciterRow, error)
 	NewestTextOf(ctx context.Context, editionID uuid.UUID) ([]TextVersion, error)
 	// The job keeps its turn and tries again.
 	NotificationEmailFailed(ctx context.Context, arg NotificationEmailFailedParams) error
 	// The hour counts from when it was really out.
 	NotificationEmailSent(ctx context.Context, arg NotificationEmailSentParams) error
 	NotificationsChangedSince(ctx context.Context, arg NotificationsChangedSinceParams) (bool, error)
+	OpenAudio(ctx context.Context, arg OpenAudioParams) error
 	PassArabic(ctx context.Context) error
+	PublishReciterSurah(ctx context.Context, arg PublishReciterSurahParams) (ReciterSurah, error)
 	PutSajdahNote(ctx context.Context, arg PutSajdahNoteParams) (int64, error)
 	PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams) (int64, error)
 	RecordAuditLog(ctx context.Context, arg RecordAuditLogParams) (AuditLog, error)
@@ -444,6 +492,7 @@ type Querier interface {
 	SetMeasured(ctx context.Context, arg SetMeasuredParams) error
 	// No row: this person is gone. The lock waits for whoever is just erasing them.
 	SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) (int64, error)
+	SetOfferListener(ctx context.Context, arg SetOfferListenerParams) error
 	SetTextBuilding(ctx context.Context, id uuid.UUID) (TextVersion, error)
 	SetTextBuilt(ctx context.Context, arg SetTextBuiltParams) (TextVersion, error)
 	SetTextRead(ctx context.Context, arg SetTextReadParams) (TextVersion, error)
@@ -478,8 +527,11 @@ type Querier interface {
 	WithdrawConfirmationsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	WithdrawListeningCheck(ctx context.Context, arg WithdrawListeningCheckParams) (ListeningCheck, error)
 	WithdrawPermissionRecord(ctx context.Context, arg WithdrawPermissionRecordParams) (PermissionRecord, error)
+	WithdrawReciterSurah(ctx context.Context, arg WithdrawReciterSurahParams) (ReciterSurah, error)
 	WithdrawRecordsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	WithdrawVoiceConfirmation(ctx context.Context, arg WithdrawVoiceConfirmationParams) (VoiceConfirmation, error)
+	// What does not stand any more: without all of its files, or with others than were checked. A NULL Surah is all of them.
+	WithdrawWhatFell(ctx context.Context, arg WithdrawWhatFellParams) ([]int16, error)
 }
 
 var _ Querier = (*Queries)(nil)

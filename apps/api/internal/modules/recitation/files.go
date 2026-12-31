@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/audit"
 	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/media"
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
@@ -107,14 +108,18 @@ func (s *Service) audioFile(ctx context.Context, id uuid.UUID) (sqlcdb.AudioFile
 	return row.AudioFile, err
 }
 
-// ListenTo is an address at which staff can listen to a file, which ends soon.
-func (s *Service) ListenTo(ctx context.Context, id uuid.UUID) (staff.DocumentAddress, error) {
+// ListenTo is an address at which staff can listen to a file, which ends soon, or that at the
+// Source. Whoever asked for it may clear what was found in the file.
+func (s *Service) ListenTo(ctx context.Context, who audit.Actor, id uuid.UUID) (staff.DocumentAddress, error) {
 	f, err := s.audioFile(ctx, id)
 	if err != nil {
 		return staff.DocumentAddress{}, err
 	}
+	if err := s.opened(ctx, who, id, "sound"); err != nil {
+		return staff.DocumentAddress{}, err
+	}
 	if f.ObjectKey == nil {
-		return staff.DocumentAddress{}, errStreamed
+		return staff.DocumentAddress{URL: *f.Url, ExpiresAt: time.Now().Add(listenFor)}, nil
 	}
 	return staff.AddressOf(ctx, s.files, *f.ObjectKey, listenFor, "")
 }
@@ -126,7 +131,7 @@ type AudioCover struct {
 }
 
 // CoverOf shows the picture in a file, which is served to everybody together with it (S54).
-func (s *Service) CoverOf(ctx context.Context, id uuid.UUID) (AudioCover, error) {
+func (s *Service) CoverOf(ctx context.Context, who audit.Actor, id uuid.UUID) (AudioCover, error) {
 	row, err := s.audioFile(ctx, id)
 	if err != nil {
 		return AudioCover{}, err
@@ -146,7 +151,7 @@ func (s *Service) CoverOf(ctx context.Context, id uuid.UUID) (AudioCover, error)
 	if picture == nil {
 		return AudioCover{}, errNoCover
 	}
-	return AudioCover{ContentType: picture.Type, Data: picture.Data}, nil
+	return AudioCover{ContentType: picture.Type, Data: picture.Data}, s.opened(ctx, who, id, cover)
 }
 
 // AyahRange are Ayahs that follow each other.

@@ -52,21 +52,28 @@ func signs(r sqlcdb.Reciter, name string) bool {
 }
 
 // endOwnChecks ends the listening checks of whoever turned out to be the narrator, after the
-// Reciter got another name or somebody signed.
-func endOwnChecks(ctx context.Context, tx db.Tx, r sqlcdb.Reciter) (int, error) {
+// Reciter got another name or somebody signed, and withdraws the Surahs that rested on them.
+func endOwnChecks(ctx context.Context, tx db.Tx, r sqlcdb.Reciter) (ended int, fell []int16, err error) {
 	checks, err := tx.ListOpenListeningChecks(ctx, r.ID)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	var own []uuid.UUID
 	for _, c := range checks {
 		if is, err := narrates(ctx, tx, r, c.ListenedBy); err != nil {
-			return 0, err
+			return 0, nil, err
 		} else if is {
 			own = append(own, c.ID)
 		}
 	}
-	return len(own), tx.EndTheseListeningChecks(ctx, own)
+	if len(own) == 0 {
+		return 0, nil, nil
+	}
+	if err := tx.EndTheseListeningChecks(ctx, own); err != nil {
+		return 0, nil, err
+	}
+	fell, err = withdrawFallen(ctx, tx, r.ID, nil, "whoever listened to it turned out to be the narrator, by name")
+	return len(own), fell, err
 }
 
 // renamed does what follows from another name. What was recorded for us was signed by the
@@ -85,7 +92,7 @@ func renamed(ctx context.Context, tx db.Tx, who audit.Actor, before, after sqlcd
 		}
 		more["voice_confirmations_withdrawn"] = n
 	}
-	n, err := endOwnChecks(ctx, tx, after)
-	more["listening_checks_ended"] = n
+	n, fell, err := endOwnChecks(ctx, tx, after)
+	more["listening_checks_ended"], more["surahs_withdrawn"] = n, fell
 	return more, err
 }

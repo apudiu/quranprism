@@ -136,7 +136,7 @@ func (a *App) empty() {
 			return err
 		}
 		for _, sql := range []string{
-			`TRUNCATE users, groups, login_attempts, audit_log, river_job, erasures, sources, translators CASCADE`,
+			`TRUNCATE users, groups, login_attempts, audit_log, river_job, erasures, sources, translators, offer_listeners CASCADE`,
 			`DELETE FROM languages WHERE tag <> ALL ('{ar, en, fr, zh-Hans, fa, bn}')`, // what the migration put in stays
 			`UPDATE languages SET is_disabled = FALSE`,
 		} {

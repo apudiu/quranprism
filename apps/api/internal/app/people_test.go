@@ -17,6 +17,7 @@ var aboutPeople = map[string]string{
 	"ListSources": "staff", "ListPermissionRecords": "staff", "ListCountryBlocks": "staff",
 	"ListTextVersions": "staff", "ListImportChecks": "staff", "ListSurahComparisons": "staff",
 	"ListAudioUploads": "staff", "ListVoiceConfirmations": "staff", "ListListeningChecks": "staff",
+	"ListSurahStandings": "staff", "ListAudioFindings": "staff",
 	"ListLoginAttemptsOfUser": "one's own", "DeleteLoginAttemptsOfUser": "erasing", "DeleteLoginAttemptsOfNobody": "erasing", "ListAddressesOfUser": "erasing",
 	"ListOtherStaff":     "erasing: whose name stays",
 	"RecordLoginAttempt": "whose attempt it is, and tells nobody",

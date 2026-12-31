@@ -38,6 +38,7 @@ var PermissionCatalog = []Permission{
 
 	{Name: "reciter:create", Subject: "reciter", Action: "create", Description: "Add Reciters"},
 	{Name: "reciter:disable", Subject: "reciter", Action: "disable", Description: "Take Reciters out, or put them back"},
+	{Name: "reciter:publish", Subject: "reciter", Action: "publish", Description: "Publish Reciters and their Surahs, show them in a demo, or withdraw them"},
 	{Name: "reciter:update", Subject: "reciter", Action: "update", Description: "Change Reciters and what they read, write down who listened to a Surah"},
 	{Name: "reciter:view", Subject: "reciter", Action: "view", Description: "List or view Reciters, their voice confirmations and listening checks"},
 

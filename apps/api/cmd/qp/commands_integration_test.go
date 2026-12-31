@@ -151,3 +151,44 @@ func TestPurgingFromTheCommandLine(t *testing.T) {
 		t.Errorf("finished: %v: %s", err, out)
 	}
 }
+
+func TestCheckingWhatIsPublished(t *testing.T) {
+	storagetest.Env(t)
+	a := apptest.Start(t)
+	a.StopWorker()
+	if out, err := qp(t, commands(), "check:catalog"); err != nil || !strings.Contains(out, "holds") {
+		t.Errorf("%v: %s", err, out)
+	}
+	if _, err := qp(t, commands(), "content:ingest"); err != nil {
+		t.Fatal(err)
+	}
+	// As after a restore: published, and none of its files is there.
+	a.Exec(`INSERT INTO sources (slug, name, kind, url, state, reason, decided_at) VALUES ('example-press', 'Example Press', 'publisher', 'https://example.org', 'withdrawn', 'r', NOW())`)
+	tx, err := a.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }() // left open, it would hold up the end of the test forever
+	for _, sql := range []string{
+		`SET LOCAL session_replication_role = replica`,
+		`INSERT INTO reciters (slug, name, language_id, source_id, kind, commissioned, style, riwayah, read_by_a_man) SELECT 'v', 'V', l.id, s.id, 'hosted', FALSE, 'murattal', 'hafs', TRUE FROM languages l, sources s WHERE l.tag = 'ar'`,
+		`INSERT INTO audio_checks (reciter_id, surah_id, files_sha256, listening_check_id, bismillah) SELECT id, 112, repeat('a', 64), gen_random_uuid(), 'separate' FROM reciters`,
+		`INSERT INTO reciter_surahs (reciter_id, surah_id, state, files_sha256, bismillah, audio_check_id) SELECT reciter_id, 112, 'published', files_sha256, bismillah, id FROM audio_checks`,
+	} {
+		if _, err := tx.Exec(t.Context(), sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := qp(t, commands(), "check:catalog"); err == nil || !strings.HasPrefix(err.Error(), "1 published Surahs") {
+		t.Errorf("%v", err)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM reciter_surahs WHERE state = 'withdrawn' AND reason <> ''`); n != 1 {
+		t.Errorf("%d are withdrawn", n)
+	}
+	if _, err := qp(t, commands(), "check:catalog"); err != nil {
+		t.Errorf("nothing is left to withdraw: %v", err)
+	}
+}

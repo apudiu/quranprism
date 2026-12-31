@@ -939,7 +939,7 @@ func TestTheNewestText(t *testing.T) {
 		id    string
 		surah int
 		want  string
-	}{{id, 0, "true"}, {id, 2, "true"}, {older, 0, "false"}, {older, 2, "false"}, {older, 3, "true"}, {older, 1, "true"}, {uuid.NewString(), 0, "false"}} {
+	}{{id, 0, "true"}, {id, 2, "true"}, {older, 0, "false"}, {older, 2, "false"}, {older, 3, "false"}, {older, 1, "true"}, {uuid.NewString(), 0, "false"}} {
 		if got := latest(c.id, c.surah); got != c.want {
 			t.Errorf("Surah %d of %s: %s, want %s", c.surah, c.id, got, c.want)
 		}
@@ -947,12 +947,31 @@ func TestTheNewestText(t *testing.T) {
 	// One that is not checked yet is not the newest, and one that was refused never.
 	textstest.Set(rows, 1, 1, func(r *textstest.Ayah) { r.Text = "Doru vani tesi moka." })
 	third := drafted(b, e, textstest.CSV("invented", "3.0.0", "2026-04-10", rows))
-	if latest(id, 0) != "false" || latest(third, 0) != "true" || latest(id, 3) != "true" || latest(id, 1) != "false" {
+	if latest(id, 0) != "false" || latest(third, 0) != "true" || latest(id, 4) != "true" || latest(id, 3) != "false" || latest(id, 1) != "false" {
 		t.Error("after a newer one")
 	}
 	change(b, 200, third, "refuse", fields{"reason": "r"})
 	if latest(id, 0) != "true" || latest(third, 0) != "false" {
 		t.Error("after it was refused")
+	}
+
+	// S98: words and notes have to be the same, and nothing else. Staff are told the same.
+	for n, c := range []struct{ text, notes, change, want string }{
+		{"Balo[1]  kemi doru vani tesi moka.", "[1] Lomi.", "text", "true"},
+		{"Balo[1]  kemi doru vani tesi moka.", "[1] Dera.", "text", "false"},
+		{"Balo[1] kemi doru vani tesi moka.", "[1] Dera.", "notes", "false"},
+		{"Balo[1] kemi doru vani tesi velu.", "[1] Lomi.", "spoken", "false"},
+	} {
+		rows := textstest.Whole(1)
+		textstest.Set(rows, 3, 2, func(r *textstest.Ayah) { r.Text, r.Notes = c.text, c.notes })
+		one := drafted(b, e, textstest.CSV("invented", fmt.Sprint("1.0.", n+1), "2026-01-11", rows))
+		all := b.Send(200, "GET", "/v1/admin/text-versions/"+one+"/comparison?before="+id, nil)
+		if total := all["total"].(fields); total[c.change] != 1.0 || total["spoken"].(float64)+total["text"].(float64)+total["notes"].(float64) != 1 {
+			t.Errorf("%v: %v", c, total)
+		}
+		if got := fmt.Sprint(latest(one, 0), " ", latest(one, 3), " ", all["same_words_and_notes"]); got != c.want+" "+c.want+" "+c.want {
+			t.Errorf("%v: %s", c, got)
+		}
 	}
 }
 
@@ -1046,7 +1065,7 @@ func TestPurgingTakesTheTexts(t *testing.T) {
 	published(a, b, id)
 	at := "/v1/admin/sources/" + s
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
-	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[3:7]) !=
+	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[7:11]) !=
 		"[map[effect:deleted rows:114 table:surah_comparisons] map[effect:deleted rows:6236 table:segments] map[effect:deleted rows:2 table:import_checks] map[effect:deleted rows:3 table:text_versions]]" {
 		t.Errorf("what would go: %v", show)
 	}

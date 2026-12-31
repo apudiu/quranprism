@@ -559,7 +559,7 @@ func TestPurgingTakesTheRecordings(t *testing.T) {
 	for _, r := range []string{mine, theirs} {
 		s.ended(s.Upload(202, zipAt(r, 112, stated(v1)), zipped(t, of112, good...))["batch_id"].(string), "accepted")
 	}
-	s.takes(mine, 112, 1, 1, stated(v1), tone(t, 4))
+	s.takes(mine, 112, 1, 1, stated(v1), mediatest.Tone{MS: 1000, DB: 3, Args: untagged}.Bytes(t))
 	s.takes(apart, 108, 1, 1, nil, tone(t, 1))
 	s.Send(201, "POST", "/v1/admin/reciters/"+mine+"/listening-checks", fields{"surah": 112, "text_version_id": v1, "files_sha256": s.surah(mine, 112, "")["files_sha256"],
 		"listened_by": "Maryam", "is_not_the_narrator": true, "listened_to_all": true})
@@ -584,11 +584,18 @@ func TestPurgingTakesTheRecordings(t *testing.T) {
 		t.Errorf("%d found by their Reciter", n)
 	}
 	s.fails("without a purge", `DELETE FROM listening_checks WHERE reciter_id = $1`, mine)
+	published(s.a, s.Browser, v1)
+	s.Send(200, "POST", "/v1/admin/editions/"+s.edition+"/publish", nil)
+	permit(s.Browser, s.source, fields{"uses": []string{"recording", "storage"}})
+	s.clears(mine, v1, 112)
+	s.Send(201, "POST", "/v1/admin/reciters/"+mine+"/audio-checks", fields{"surah": 112, "text_version_id": v1, "files_sha256": s.surah(mine, 112, "")["files_sha256"], "bismillah": "separate"})
+	s.publishes(mine, v1, 112)
+	s.fails("without a purge", `DELETE FROM audio_checks WHERE reciter_id = $1`, mine)
 
 	at := "/v1/admin/sources/" + s.source
 	s.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
 	show := s.Send(200, "GET", at+"/purge", nil)
-	if fmt.Sprint(show["tables"].([]any)[:3]) != "[map[effect:deleted rows:1 table:listening_checks] map[effect:deleted rows:7 table:audio_files] map[effect:deleted rows:7 table:audio_uploads]]" || show["files"].(float64) != 1+4+3+1 {
+	if fmt.Sprint(show["tables"].([]any)[:7]) != "[map[effect:deleted rows:1 table:reciter_surahs] map[effect:deleted rows:1 table:audio_checks] map[effect:deleted rows:3 table:audio_clearings] map[effect:deleted rows:3 table:audio_openings] map[effect:deleted rows:1 table:listening_checks] map[effect:deleted rows:7 table:audio_files] map[effect:deleted rows:7 table:audio_uploads]]" || show["files"].(float64) != 1+4+3+1 {
 		t.Errorf("what would go: %v", show)
 	}
 	for _, more := range []string{"rows:2 table:reciters", "rows:2 table:voice_confirmations"} {
@@ -656,8 +663,14 @@ func TestEveryChangeOfARecitationIsToldAndLogged(t *testing.T) {
 	rows := recited()
 	v1 := s.text("1.0.0", "2020-01-10", rows)
 	voice := s.reciter("a-voice", nil)
-	good := [][]byte{tone(t, 1), tone(t, 2), tone(t, 3)}
+	good := [][]byte{tone(t, 1), tone(t, 2), mediatest.Tone{MS: 1000, DB: 3, Args: untagged}.Bytes(t)}
 	s.ended(s.Upload(202, zipAt(voice, 112, stated(v1)), zipped(t, of112, good...))["batch_id"].(string), "accepted")
+	loud := s.findings(voice, v1, 112)[0]["file_id"].(string)
+	s.Send(200, "GET", "/v1/admin/audio-files/"+loud+"/address", nil)
+	permit(s.Browser, s.source, fields{"uses": []string{"audio_hosting", "storage"}})
+	published(s.a, s.Browser, v1)
+	s.Send(200, "POST", "/v1/admin/editions/"+s.edition+"/publish", nil)
+	s.confirms(voice)
 	doc := s.Upload(201, "/v1/admin/sources/"+s.source+"/permission-documents", letter)["document"]
 	voices, checks := "/reciters/"+voice+"/voice-confirmations", "/reciters/"+voice+"/listening-checks"
 	confirmation := fields{"confirmed_by": "Yusuf", "confirmed_on": inDays(-1), "document_name": "x.pdf", "document": doc}
@@ -682,6 +695,14 @@ func TestEveryChangeOfARecitationIsToldAndLogged(t *testing.T) {
 		{"withdraw-voice-confirmation", "voice_confirmation.withdraw", "/voice-confirmations/" + confirmed + "/withdraw", fields{"reason": "r"}},
 		{"create-listening-check", "listening_check.create", checks, heard},
 		{"withdraw-listening-check", "listening_check.withdraw", "/listening-checks/" + listened + "/withdraw", fields{"reason": "r"}},
+		{"create-listening-check", "listening_check.create", checks, heard},
+		{"clear-audio-finding", "audio_file.clear", "/audio-files/" + loud + "/clear", fields{"finding": "clipping", "reason": secret}},
+		{"complete-audio-check", "audio_check.complete", "/reciters/" + voice + "/audio-checks", fields{"surah": 112, "text_version_id": v1, "files_sha256": heard["files_sha256"], "bismillah": "separate"}},
+		{"publish-reciter-surah", "reciter.publish_surah", "/reciters/" + voice + "/offers", fields{"surah": 112, "text_version_id": v1}},
+		{"publish-reciter", "reciter.publish", "/reciters/" + voice + "/publish", nil},
+		{"withdraw-reciter", "reciter.withdraw", "/reciters/" + voice + "/withdraw", fields{"reason": "r"}},
+		{"withdraw-reciter-surah", "reciter.withdraw_surah", "/reciters/" + voice + "/offers/withdraw", fields{"surah": 112, "reason": "r"}},
+		{"show-reciter-in-demo", "reciter.demo", "/reciters/" + voice + "/demo", nil},
 		{"upload-audio", "audio_upload.create", strings.TrimPrefix(audioAt(voice, 112, 1, 1, noted), "/v1/admin"), good[1]},
 		{"upload-audio-zip", "audio_upload.create", strings.TrimPrefix(zipAt(voice, 112, noted), "/v1/admin"), zipped(t, of112, good...)},
 	}
@@ -722,6 +743,7 @@ func TestEveryChangeOfARecitationIsToldAndLogged(t *testing.T) {
 	// Rows of an upload that failed stay, as discarded: they say that nothing of it is there.
 	everything := `SELECT md5(COALESCE(string_agg(t, ''), '')) FROM (
 		SELECT x::TEXT AS t FROM reciters x UNION ALL SELECT x::TEXT FROM voice_confirmations x UNION ALL SELECT x::TEXT FROM listening_checks x UNION ALL SELECT x::TEXT FROM audio_files x
+		UNION ALL SELECT x::TEXT FROM reciter_surahs x UNION ALL SELECT x::TEXT FROM audio_checks x UNION ALL SELECT x::TEXT FROM audio_clearings x
 		UNION ALL SELECT x::TEXT FROM audio_uploads x WHERE state <> 'discarded' UNION ALL SELECT x::TEXT FROM audit_log x UNION ALL SELECT 'job' FROM river_job WHERE kind = 'audio_measure' ORDER BY 1) y`
 	for _, step := range steps {
 		before := s.a.Rows(everything)[0][0]

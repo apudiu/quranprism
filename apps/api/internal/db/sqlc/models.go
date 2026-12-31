@@ -27,6 +27,28 @@ type ArabicSource struct {
 	OverdueSince   pgtype.Timestamptz `json:"overdue_since"`
 }
 
+type AudioCheck struct {
+	ID               uuid.UUID   `json:"id"`
+	ReciterID        uuid.UUID   `json:"reciter_id"`
+	SurahID          int16       `json:"surah_id"`
+	TextVersionID    pgtype.UUID `json:"text_version_id"`
+	FilesSha256      string      `json:"files_sha256"`
+	ListeningCheckID uuid.UUID   `json:"listening_check_id"`
+	Bismillah        *string     `json:"bismillah"`
+	CreatedBy        pgtype.UUID `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+}
+
+type AudioClearing struct {
+	ID        uuid.UUID   `json:"id"`
+	FileID    uuid.UUID   `json:"file_id"`
+	Finding   string      `json:"finding"`
+	About     []string    `json:"about"`
+	Reason    string      `json:"reason"`
+	CreatedBy pgtype.UUID `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type AudioFile struct {
 	ID               uuid.UUID          `json:"id"`
 	ReciterID        uuid.UUID          `json:"reciter_id"`
@@ -61,6 +83,13 @@ type AudioFile struct {
 	IsCurrent        bool               `json:"is_current"`
 	SupersededAt     pgtype.Timestamptz `json:"superseded_at"`
 	CreatedAt        time.Time          `json:"created_at"`
+}
+
+type AudioOpening struct {
+	FileID   uuid.UUID `json:"file_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	What     string    `json:"what"`
+	OpenedAt time.Time `json:"opened_at"`
 }
 
 type AudioUpload struct {
@@ -109,6 +138,11 @@ type Ayah struct {
 	Juz         int16  `json:"juz"`
 	Hizb        int16  `json:"hizb"`
 	HizbQuarter int16  `json:"hizb_quarter"`
+}
+
+type BlocksSeen struct {
+	ReciterID uuid.UUID `json:"reciter_id"`
+	Countries []string  `json:"countries"`
 }
 
 type Bookmark struct {
@@ -341,6 +375,33 @@ type NotificationUnsubscribe struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type OfferEnding struct {
+	ID        int64     `json:"id"`
+	ReciterID uuid.UUID `json:"reciter_id"`
+	SurahID   *int16    `json:"surah_id"`
+	Countries []string  `json:"countries"`
+	Reasons   []string  `json:"reasons"`
+	NoticedAt time.Time `json:"noticed_at"`
+}
+
+type OfferListener struct {
+	Name   string `json:"name"`
+	ToldTo int64  `json:"told_to"`
+}
+
+type OfferedRecitation struct {
+	ReciterID     uuid.UUID   `json:"reciter_id"`
+	SurahID       int16       `json:"surah_id"`
+	TextVersionID pgtype.UUID `json:"text_version_id"`
+	Selectable    any         `json:"selectable"`
+	IsDemo        any         `json:"is_demo"`
+}
+
+type OffersSeen struct {
+	ReciterID uuid.UUID `json:"reciter_id"`
+	SurahID   int16     `json:"surah_id"`
+}
+
 type PasswordResetToken struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`
@@ -460,6 +521,19 @@ type Reciter struct {
 	State          string             `json:"state"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
+}
+
+type ReciterSurah struct {
+	ReciterID     uuid.UUID   `json:"reciter_id"`
+	SurahID       int16       `json:"surah_id"`
+	State         string      `json:"state"`
+	TextVersionID pgtype.UUID `json:"text_version_id"`
+	FilesSha256   *string     `json:"files_sha256"`
+	AudioCheckID  pgtype.UUID `json:"audio_check_id"`
+	Bismillah     *string     `json:"bismillah"`
+	Reason        string      `json:"reason"`
+	DecidedBy     pgtype.UUID `json:"decided_by"`
+	DecidedAt     time.Time   `json:"decided_at"`
 }
 
 type RefreshSession struct {

@@ -27,6 +27,10 @@ func (personalData) Places() []personal.Place {
 		{Table: "listening_checks", Column: "listened_by", Fate: personal.Stays},
 		{Table: "listening_checks", Column: "created_by", Fate: personal.Stays},
 		{Table: "listening_checks", Column: "withdrawn_by", Fate: personal.Stays},
+		{Table: "audio_clearings", Column: "created_by", Fate: personal.Stays},
+		{Table: "audio_checks", Column: "created_by", Fate: personal.Stays},
+		{Table: "reciter_surahs", Column: "decided_by", Fate: personal.Stays},
+		{Table: "audio_openings", Column: "user_id", Fate: personal.Goes},
 	}
 }
 
@@ -39,7 +43,8 @@ func (personalData) Erase(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	if err := forgetName(ctx, tx, id); err != nil {
 		return fmt.Errorf("recitation: erase the name: %w", err)
 	}
-	for _, forget := range []func(context.Context, uuid.UUID) error{tx.ForgetUploader, tx.ForgetConfirmationStaff, tx.ForgetListeningStaff} {
+	for _, forget := range []func(context.Context, uuid.UUID) error{tx.ForgetUploader, tx.ForgetConfirmationStaff, tx.ForgetListeningStaff,
+		tx.ForgetWhoCleared, tx.ForgetWhoChecked, tx.ForgetWhoPublished, tx.ForgetWhoOpened} {
 		if err := forget(ctx, id); err != nil {
 			return fmt.Errorf("recitation: erase: %w", err)
 		}

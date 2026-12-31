@@ -168,6 +168,7 @@ var notInTheCopy = map[string]string{
 	"notification_preferences":  "user_id updated_at: as above",
 	"notification_emails":       "user_id type job_id claimed_at sent_at: when we may write again, for a week",
 	"notification_unsubscribes": "token_hash user_id type created_at: secrets",
+	"audio_openings":            "file_id user_id what opened_at: which files a member of staff opened for their work, for 30 days; the copy has none of what staff did",
 	"data_exports":              "id user_id expires_at bytes object_key: where the file lies",
 	"erasures":                  "id user_id email ui_language export_ids erased_at: whoever stands here has no account any more",
 }
@@ -176,10 +177,13 @@ var notInTheCopy = map[string]string{
 // What only sounds as if it were stands in nobody, with its reason.
 var aboutThings = map[string]string{
 	"arabic_sources":      "version url license notice lines_sha256 data_file_sha256 findings words_sha256",
+	"audio_checks":        "files_sha256 bismillah",
+	"audio_clearings":     "finding about reason",
 	"audio_files":         "kind object_key url sha256 findings evidence evidence_note text_sha256",
 	"audio_uploads":       "object_key sha256 evidence evidence_note text_sha256 state problem_code problem",
 	"audit_log":           "action subject_type",
 	"ayahs":               "text sha256",
+	"blocks_seen":         "countries",
 	"country_blocks":      "country reason",
 	"editions":            "slug title edition isbn reviser numbering state",
 	"groups":              "description",
@@ -187,8 +191,10 @@ var aboutThings = map[string]string{
 	"installation":        "mode",
 	"languages":           "tag direction",
 	"listening_checks":    "files_sha256 withdrawn_reason",
+	"offer_endings":       "countries reasons",
 	"permission_records":  "uses countries credit update_duties document_key document_type document_sha256 withdrawn_reason",
 	"permissions":         "subject action description",
+	"reciter_surahs":      "state files_sha256 bismillah reason",
 	"reciters":            "slug kind style riwayah state",
 	"segments":            "raw notes_raw spoken raw_sha256 spoken_sha256 spoken_without_added_sha256",
 	"sources":             "slug kind url description state criteria reason",
@@ -212,6 +218,7 @@ var nobody = map[string]string{
 	"permission_records.document_name":  "a file that a publisher sent",
 	"languages.name_english":            "of a language",
 	"languages.name_native":             "of a language",
+	"offer_listeners.name":              "a part of the program",
 	"groups.name":                       "of a group of staff, chosen by staff",
 	"permissions.name":                  "of a permission",
 	"sajdah_notes.not_counted_by":       "schools of law",
@@ -274,6 +281,7 @@ var inJobs = map[string]string{
 	"catalog.TextImportArgs.Step":          "a word of ours",
 	"catalog.PurgeFilesArgs.SourceID":      "of a publisher",
 	"recitation.MeasureArgs.UploadID":      "of a recording",
+	"recitation.OffersArgs.Slot":           "a time, about nobody",
 	"notify.emailArgs.NotificationID":      "leads to nothing once the notification is gone",
 	"privacy.exportArgs.ExportID":          "found by the id of the copy",
 	"privacy.removeArgs.ExportID":          "found by the id of the copy",
@@ -385,11 +393,18 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 		`WITH r AS (INSERT INTO reciters (slug, name, language_id, source_id, edition_id, kind, commissioned, reads_added, reads_notes, reads_bismillah)
 				SELECT e.slug, 'Voice of ' || $2::TEXT, t.language_id, e.source_id, e.id, 'hosted', FALSE, FALSE, FALSE, FALSE FROM editions e JOIN translators t ON t.id = e.translator_id WHERE e.slug = 'of-' || $2::TEXT RETURNING id),
 			u AS (INSERT INTO audio_uploads (batch_id, reciter_id, surah_id, ayah_from, ayah_to, object_key, bytes, sha256, evidence, evidence_note, text_sha256, created_by)
-				SELECT gen_random_uuid(), id, 1, 1, 1, 'audio/' || id || '/' || repeat('0', 64) || '.mp3', 1, repeat('0', 64), '', '', '', $1 FROM r),
+				SELECT gen_random_uuid(), id, 1, 1, 1, 'audio/' || id || '/' || repeat('0', 64) || '.mp3', 1, repeat('0', 64), '', '', '', $1 FROM r RETURNING id, reciter_id, object_key, sha256),
 			v AS (INSERT INTO voice_confirmations (reciter_id, commissioned, confirmed_by, confirmed_on, document_key, document_name, document_type, document_bytes, document_sha256, take_keys,
-				created_by, withdrawn_at, withdrawn_reason, withdrawn_by) SELECT id, FALSE, 'Press', CURRENT_DATE, 'k', 'letter.pdf', 'application/pdf', 1, repeat('0', 64), '{}', $1, NOW(), 'over', $1 FROM r)
-			INSERT INTO listening_checks (reciter_id, surah_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256, created_by, withdrawn_at, withdrawn_reason, withdrawn_by)
-				SELECT id, 1, 'somebody', TRUE, TRUE, '', $1, NOW(), 'over', $1 FROM r`,
+				created_by, withdrawn_at, withdrawn_reason, withdrawn_by) SELECT id, FALSE, 'Press', CURRENT_DATE, 'k', 'letter.pdf', 'application/pdf', 1, repeat('0', 64), '{}', $1, NOW(), 'over', $1 FROM r),
+			f AS (INSERT INTO audio_files (reciter_id, kind, surah_id, ayah_from, ayah_to, upload_id, object_key, sha256, bytes, duration_ms, loudness_lufs, true_peak_db, bit_rate, sample_rate, channels,
+					silence_start_ms, silence_end_ms, silence_inside_ms, full_scale_samples, noise_db, abrupt_end, tag_bytes, stray_bytes, findings, evidence, evidence_note, text_sha256, is_current)
+				SELECT reciter_id, 'hosted', 1, 1, 1, id, object_key, sha256, 1, 1000, -18, -3, 128000, 44100, 1, 0, 0, 0, 0, -60, FALSE, 0, 0, '{cover}', '', '', '', TRUE FROM u RETURNING id),
+			c AS (INSERT INTO audio_clearings (file_id, finding, about, reason, created_by) SELECT id, 'cover', '{}', 'theirs', $1 FROM f),
+			o AS (INSERT INTO audio_openings (file_id, user_id, what) SELECT id, $1, 'cover' FROM f),
+			l AS (INSERT INTO listening_checks (reciter_id, surah_id, listened_by, is_not_the_narrator, listened_to_all, files_sha256, created_by, withdrawn_at, withdrawn_reason, withdrawn_by)
+				SELECT id, 1, 'somebody', TRUE, TRUE, '', $1, NOW(), 'over', $1 FROM r RETURNING id, reciter_id),
+			k AS (INSERT INTO audio_checks (reciter_id, surah_id, files_sha256, listening_check_id, created_by) SELECT reciter_id, 1, '', id, $1 FROM l RETURNING id, reciter_id)
+			INSERT INTO reciter_surahs (reciter_id, surah_id, state, files_sha256, audio_check_id, reason, decided_by) SELECT reciter_id, 1, 'withdrawn', '', id, 'over', $1 FROM k`,
 	} {
 		withoutTriggers(t, a, sql, id, name)
 	}

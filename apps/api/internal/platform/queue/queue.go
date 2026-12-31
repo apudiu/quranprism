@@ -114,17 +114,32 @@ func OnceEach(ctx context.Context, c *Client, tx pgx.Tx, jobs []river.JobArgs) e
 	}
 	many := make([]river.InsertManyParams, len(jobs))
 	for i, args := range jobs {
-		many[i] = river.InsertManyParams{Args: args, InsertOpts: &river.InsertOpts{UniqueOpts: river.UniqueOpts{
-			ByArgs: true,
-			ByState: []rivertype.JobState{
-				rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
-			},
-		}}}
+		many[i] = river.InsertManyParams{Args: args, InsertOpts: onceAtATime()}
 	}
 	if _, err := c.InsertManyTx(ctx, tx, many); err != nil {
 		return fmt.Errorf("queue: %s: %w", jobs[0].Kind(), err)
 	}
 	return nil
+}
+
+func onceAtATime() *river.InsertOpts {
+	return &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+		ByArgs: true,
+		ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+		},
+	}}
+}
+
+// EachFewMinutes is a job for what has to be known within five minutes. The next one is queued
+// at its time whatever became of the last: that of a killed worker counts as running until
+// RescueAfter, so waiting for it would take too long. A job that must not run twice at once
+// has to see to that itself. A leader that starts queues one too, once a minute at most: the
+// longest wait is then an interval, a new leader and one more interval.
+func EachFewMinutes(args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(2*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: time.Minute}}
+	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
 }
 
 // Hourly is a job for every hour, and for when a leader starts. It is queued once an hour.

@@ -62,13 +62,16 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		"update-reciter":             fields{"name": "N"}, "withdraw-voice-confirmation": why, "withdraw-listening-check": why,
 		"create-voice-confirmation": fields{"confirmed_by": "N", "confirmed_on": "2026-01-01", "document": "x", "document_name": "x"},
 		"create-listening-check":    fields{"surah": 1, "files_sha256": strings.Repeat("0", 64), "listened_by": "N", "is_not_the_narrator": true, "listened_to_all": true},
+		"clear-audio-finding":       fields{"finding": "length", "reason": "r"},
+		"complete-audio-check":      fields{"surah": 1, "files_sha256": strings.Repeat("0", 64)},
+		"publish-reciter-surah":     fields{"surah": 1}, "withdraw-reciter-surah": fields{"surah": 1, "reason": "r"}, "withdraw-reciter": why,
 	}
 	// What has to be there before anything is looked for.
 	queries := map[string]string{
 		"import-text": "?retrieved_on=2026-05-01", "list-text-segments": "?surah=1",
 		"compare-text-versions": "?before=" + version, "list-text-changes": "?before=" + version,
 		"upload-audio": "?surah=1&ayah_from=1&ayah_to=1", "upload-audio-zip": "?surah=1",
-		"list-reciter-surahs": "?", "get-reciter-surah": "?", // which text is asked for below
+		"list-reciter-surahs": "?", "get-reciter-surah": "?", "list-reciter-offers": "?", "get-reciter-offer": "?", "list-audio-findings": "?", // which text is asked for below
 	}
 	// Lists that are too long to be asked for as a whole.
 	needs := map[string]string{"list-audio-files": arabic, "list-audio-uploads": arabic}
@@ -162,6 +165,11 @@ func TestAnIDThatNothingHas(t *testing.T) {
 	for _, none := range []string{uuid.Nil.String(), uuid.NewString()} {
 		b.Refused(422, "text_missing", "GET", "/v1/admin/reciters/"+r+"/surahs?text_version_id="+none, nil)
 		b.Refused(422, "text_missing", "GET", "/v1/admin/reciters/"+r+"/surahs/1?text_version_id="+none, nil)
+		for _, path := range []string{"offers", "offers/1", "audio-findings"} {
+			if status, p := b.Do("GET", "/v1/admin/reciters/"+r+"/"+path+"?text_version_id="+none, nil); status < 400 || status >= 500 {
+				t.Errorf("%s of a text that nobody has: %d %v", path, status, p)
+			}
+		}
 	}
 
 	// The same in a body.

@@ -11,7 +11,7 @@ metadata:
 - `is_read(fingerprint)` is false where a passage has only added words and the Reciter leaves them out. No file can be uploaded there, so such a passage stays missing.
 - `surah_files_sha256(reciter, version, surah)` is NULL until every passage but the Bismillah has a file. The view `listening_check_list` asks it anew each time (`holds`): use the view, not `ended_at`.
 - For a Reciter with `reads_notes`, the fingerprint covers the notes of a segment too (S87), so it equals none of the columns of `segments`: a note that changed makes their file one for other words. C5c: when it says what a new text changes for such a Reciter, look at `reciter_passages` of both versions, or at notes as well, and not only at the words.
-- A passage of only added words that is not read keeps its Surah from ever being whole, and so from being published (S88). C5b has to name the verse to staff: `reciter_passages` with `NOT is_read`.
+- A passage of only added words that is not read keeps its Surah from ever being whole, and so from being published (S88). The database lets no file in for one, hosted or streamed, and a file that is there all the same covers nothing. `Offer.never_read` names the verse to staff.
 
 **Changing something**
 
@@ -20,7 +20,7 @@ metadata:
 - What is current is decided by `audio_uploads.number`, the order of arrival, not by which job ends first.
 - `audio_files` is never updated but to step back, and never deleted but by a purge. The triggers say so to everybody.
 - A file steps back only when another takes its place in the same transaction, or when what the Reciter reads changes in it (`read_since`). `measures` have to name the file (`sha256`, `bytes`) and be whole.
-- `published` needs `reading_fixed_at` and a voice confirmation that holds, and `reading_fixed_at` a whole Surah. The database asks no more than that: Sources, permissions and the audio check are for C5b.
+- `published` needs `reading_fixed_at` and a voice confirmation that holds, and `reading_fixed_at` a whole Surah. The rest is in [[what-is-offered]].
 - Another name for a commissioned Reciter withdraws the voice confirmations, and any new name or confirmation ends the listening checks of whoever has it (`names.go`). Comparing names finds mistakes and proves nothing, so the page asks the person as well (A3).
 - `listened_by` and `confirmed_by` can be a dash: a member of staff whose account was erased (S92). It equals no name, and the proof counts as before. A name that belongs to somebody of ours who is still there stays (`isNameOf`). The triggers let only that through, in a transaction that says whom it erases (`only_forgets_the_name`). Whoever adds a column with the name of somebody of ours, also inside of `audit_log.changes`, does it in the same way.
 - `reading_fixed_at` has to be set in the transaction that publishes the first Surah of a Reciter. From then on what is read cannot change.

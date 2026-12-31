@@ -185,7 +185,14 @@ func acceptBatch(ctx context.Context, tx db.Tx, batch []sqlcdb.AudioUpload) (*st
 		}
 	}
 	ended, err := tx.EndListeningChecks(ctx, sqlcdb.EndListeningChecksParams{ReciterID: batch[0].ReciterID, SurahID: &batch[0].SurahID})
-	changes := map[string]any{"reciter_id": batch[0].ReciterID, "surah": batch[0].SurahID, "files": n, "replaced": replaced, "listening_checks_ended": ended}
+	if err != nil {
+		return nil, err
+	}
+	// In the same transaction: listeners never get a file that nobody has listened to.
+	fell, err := withdrawFallen(ctx, tx, batch[0].ReciterID, &batch[0].SurahID, "it has other files than those that were checked")
+	changes := map[string]any{
+		"reciter_id": batch[0].ReciterID, "surah": batch[0].SurahID, "files": n, "replaced": replaced, "listening_checks_ended": ended, "surahs_withdrawn": fell,
+	}
 	if n == 1 {
 		changes["ayahs"] = rangeOf(batch[0].AyahFrom, batch[0].AyahTo)
 	}

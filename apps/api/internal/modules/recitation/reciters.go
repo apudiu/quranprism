@@ -22,7 +22,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/transport/http/param"
 )
 
-// The states of a Reciter. The slice that publishes adds the ways to demo and published.
+// The states of a Reciter.
 const (
 	draft     = "draft"
 	demo      = "demo"
@@ -221,6 +221,7 @@ func letGo(ctx context.Context, tx db.Tx, r sqlcdb.Reciter, said *int64) (map[st
 	if err := tx.DiscardUploads(ctx, r.ID); err != nil {
 		return nil, err
 	}
+	// None of its Surahs was ever published, or what is read could not change.
 	_, err = tx.EndListeningChecks(ctx, sqlcdb.EndListeningChecksParams{ReciterID: r.ID})
 	return map[string]any{"discarded": files}, err
 }

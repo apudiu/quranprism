@@ -48,8 +48,8 @@ const coveringText = (edition: EditionView, ground: Ground): PermissionRecordVie
   );
 
 /**
- * What of the permission for its text counts only while a text has the words of the newest one
- * (S15): nothing, everything, or what holds for some countries beside another permission.
+ * What of the permission for its text counts only while a text has the words and notes of the newest
+ * one (S15, S98): nothing, everything, or what holds for some countries beside another permission.
  */
 export function onlyForNewest(edition: EditionView, ground: Ground): "nothing" | "partly" | "all" {
   const covering = coveringText(edition, ground);
@@ -58,7 +58,7 @@ export function onlyForNewest(edition: EditionView, ground: Ground): "nothing" |
   return others.length > 0 ? "partly" : "all";
 }
 
-/** Whether a text has the words of the newest one, as far as that is known. */
+/** Whether a text has the words and notes of the newest one, as far as that is known. */
 export type Words = "reading" | "same" | "other" | "unknown";
 
 /** What neither the Edition nor its text can be published without (SRC-1, SRC-4). */
@@ -118,8 +118,8 @@ export function isBlockedEverywhere(
 }
 
 /**
- * Whether one of these texts has the words of the newest of their Edition, by the rule of the API
- * (text_is_latest). It says so only when it is asked to publish, so each older one is laid beside
+ * Whether one of these texts has the words and notes of the newest of their Edition, by the rule
+ * of the API (text_is_latest). It says so only when it is asked to publish, so each older one is laid beside
  * the newest here, and only where a permission depends on it.
  */
 export function useWordsOfNewest(
@@ -147,7 +147,7 @@ export function useWordsOfNewest(
             compareTextVersions(id, { before: what?.newest ?? "" }, { signal }),
           ),
         );
-        return { isSame: found.some(({ total }) => total.spoken === 0) };
+        return { isSame: found.some((one) => one.same_words_and_notes) };
       },
       enabled: what !== undefined,
     };
