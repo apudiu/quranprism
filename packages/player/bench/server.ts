@@ -69,6 +69,8 @@ export async function openBench({
 }): Promise<Bench> {
   const html = Bun.file(join(import.meta.dir, "page.html"));
   const icons = join(import.meta.dir, "../../../apps/web/public/icons");
+  // A long one takes a moment to make, and that would count as a gap.
+  await Promise.all(Object.entries(special).map(([name, one]) => tones.tone(pitchOf(name), one)));
   const faults = new Map<string, Fault>();
   const asked: string[] = [];
   const asked_at: number[] = [];
