@@ -7,6 +7,25 @@
 -- Each point is written as CASE WHEN it is met THEN NULL ELSE its name END, and never the
 -- other way round: what is unknown (NULL) is then missing, and never a yes.
 
+-- As before, and a file for a passage that this voice does not read covers nothing: a Surah
+-- with one is never whole (S88). No such file is let in either, whoever brings it.
+CREATE OR REPLACE FUNCTION surah_files_sha256(p_reciter UUID, p_version UUID, p_surah SMALLINT) RETURNS TEXT LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN bool_or(p.ayah_from > 0) AND bool_and(p.ayah_from = 0 OR f.id IS NOT NULL) THEN encode(sha256(convert_to(
+        string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256 || ' ' || f.sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex') END
+    FROM reciter_passages(p_reciter, p_version, p_surah) p
+    LEFT JOIN audio_files f ON f.reciter_id = p_reciter AND f.surah_id = p_surah AND f.is_current
+        AND (f.ayah_from, f.ayah_to, f.text_sha256) = (p.ayah_from, p.ayah_to, p.text_sha256) AND is_read(p.text_sha256)
+$$;
+-- +goose StatementBegin
+CREATE FUNCTION refuse_file_of_nothing() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'this voice does not read %:%-%: only added words stand there', NEW.surah_id, NEW.ayah_from, NEW.ayah_to USING ERRCODE = 'integrity_constraint_violation';
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER audio_files_are_of_what_is_read BEFORE INSERT ON audio_files FOR EACH ROW
+    WHEN (is_read(NEW.text_sha256) IS NOT TRUE) EXECUTE FUNCTION refuse_file_of_nothing();
+
 -- What a Reciter needs a permission for, and from which Source (contracts 1, point 3). In a
 -- demo installation, what is in the state demo itself needs none yet for its text or its
 -- sound. `recording` is always needed: nobody records first and asks later (SRC-15).
@@ -472,3 +491,12 @@ DROP FUNCTION offer_of_surah(UUID, SMALLINT, UUID, TEXT, BOOLEAN);
 DROP FUNCTION listening_checks_of(UUID, SMALLINT, UUID, TEXT);
 DROP FUNCTION offer_of_reciter(UUID, TEXT, DATE);
 DROP FUNCTION uses_to_cover(UUID, TEXT);
+DROP TRIGGER audio_files_are_of_what_is_read ON audio_files;
+DROP FUNCTION refuse_file_of_nothing();
+CREATE OR REPLACE FUNCTION surah_files_sha256(p_reciter UUID, p_version UUID, p_surah SMALLINT) RETURNS TEXT LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN bool_or(p.ayah_from > 0) AND bool_and(p.ayah_from = 0 OR f.id IS NOT NULL) THEN encode(sha256(convert_to(
+        string_agg(p.ayah_from || '-' || p.ayah_to || ' ' || p.text_sha256 || ' ' || f.sha256, E'\n' ORDER BY p.ayah_from), 'UTF8')), 'hex') END
+    FROM reciter_passages(p_reciter, p_version, p_surah) p
+    LEFT JOIN audio_files f ON f.reciter_id = p_reciter AND f.surah_id = p_surah AND f.is_current
+        AND (f.ayah_from, f.ayah_to, f.text_sha256) = (p.ayah_from, p.ayah_to, p.text_sha256)
+$$;

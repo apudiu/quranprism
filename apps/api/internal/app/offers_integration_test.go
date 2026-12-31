@@ -168,6 +168,7 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 	// All files, of which one is clipped. Nobody clears what they have not opened.
 	loud := mediatest.Tone{MS: 1000, Hz: 300, DB: 3, Args: untagged}.Bytes(t)
 	s.hears(fr, v1, 112, tone(t, 1), loud, tone(t, 3))
+	filesOfNothing(s, fr, v1)
 	want(append(rights, "text.published", "edition.published", "audio.findings", "audio.listening", "audio.check")...)
 	found := s.findings(fr, v1, 112)
 	if len(found) != 1 || found[0]["finding"] != "clipping" || found[0]["ayah_from"] != 2.0 || found[0]["is_cleared"] != false {
@@ -368,6 +369,36 @@ func TestASurahFromItsFilesToTheListeners(t *testing.T) {
 	quietly("a file is gone")
 	if n := s.a.Count(`SELECT COUNT(*) FROM audit_log WHERE action = 'reciter.check_fail' AND actor_kind = 'system' AND changes -> 'surahs_withdrawn' = '[112]'`); n != 1 {
 		t.Errorf("%d rows in the audit log", n)
+	}
+}
+
+// S88 by the database alone, for whoever imports files past the uploads: nobody can read
+// 108:2 here, so no file is let in for it, and one that came in all the same covers nothing.
+func filesOfNothing(s studio, reciter, version string) {
+	s.t.Helper()
+	streamed := s.reciter("streamed", fields{"kind": "streamed"})
+	// Files like that for 112:1, for each passage of 108 that is asked for.
+	insert := func(to, kind, where string) string {
+		change := `'id', gen_random_uuid(), 'reciter_id', '` + to + `', 'surah_id', 108, 'ayah_from', p.ayah_from, 'ayah_to', p.ayah_to, 'text_sha256', p.text_sha256, 'created_at', NOW()`
+		if kind == "streamed" {
+			change += `, 'kind', 'streamed', 'upload_id', NULL, 'object_key', NULL, 'url', 'https://example.org/x.mp3', 'sha256', encode(sha256(p.ayah_from::TEXT::BYTEA), 'hex')`
+		}
+		return `INSERT INTO audio_files SELECT (jsonb_populate_record(NULL::audio_files, to_jsonb(f) || jsonb_build_object(` + change + `))).*
+			FROM audio_files f, reciter_passages('` + to + `', '` + version + `', 108::SMALLINT) p WHERE f.reciter_id = '` + reciter + `' AND f.surah_id = 112 AND f.ayah_from = 1 AND f.is_current AND ` + where
+	}
+	for to, kind := range map[string]string{reciter: "hosted", streamed: "streamed"} {
+		if _, err := s.a.Pool.Exec(s.t.Context(), insert(to, kind, "p.ayah_from = 2")); err == nil || !strings.Contains(err.Error(), "does not read 108:2-2") {
+			s.t.Errorf("a %s file for what is not read: %v", kind, err)
+		}
+	}
+	s.a.Exec(insert(streamed, "streamed", "p.ayah_from <> 2"))
+	withoutTriggers(s.t, s.a, insert(streamed, "streamed", "p.ayah_from = 2"))
+	whole := `SELECT COUNT(*) FROM reciter_passages($1, $2, 108::SMALLINT) p JOIN audio_files f ON f.reciter_id = $1 AND f.surah_id = 108 AND f.ayah_from = p.ayah_from AND f.text_sha256 = p.text_sha256`
+	if n := s.a.Count(whole, streamed, version); n != s.a.Count(`SELECT COUNT(*) FROM reciter_passages($1, $2, 108::SMALLINT)`, streamed, version) || n < 3 {
+		s.t.Errorf("%d files, this proves nothing", n)
+	}
+	if n := s.a.Count(`SELECT COUNT(*) WHERE surah_files_sha256($1, $2, 108::SMALLINT) IS NULL`, streamed, version); n != 1 {
+		s.t.Error("108 is whole with a file that nobody can have read")
 	}
 }
 
