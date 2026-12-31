@@ -1,3 +1,5 @@
+import { ARABIC, ayahsOf, hasBismillah } from "./check";
+import type { SurahAnswer, Track } from "./contracts";
 import type { AudioOutput } from "./output";
 import type { OutputCommand, Report } from "./state";
 
@@ -120,4 +122,66 @@ export class FakeOutput implements AudioOutput {
       this.heard.push({ url, from_ms, to_ms: from_ms + passed, gain: this.#gain });
     }
   }
+}
+
+/**
+ * An answer of the API, Ayah by Ayah except for what is `joined`. An address names what is in
+ * the file: `slug/surah/from-to`.
+ */
+export function fakeAnswer({
+  surah,
+  language,
+  slug,
+  joined = [],
+  bismillah = hasBismillah(surah),
+  version = "1",
+  release = "a",
+  loudness_lufs = -20,
+  duration_ms = (from, to) => (to - from + 1) * 1_000 + from,
+}: {
+  surah: number;
+  language: string;
+  slug: string;
+  joined?: { from: number; to: number }[];
+  bismillah?: boolean;
+  /** The text version that was read, and the state of the files. */
+  version?: string;
+  release?: string;
+  loudness_lufs?: number;
+  duration_ms?: (from: number, to: number) => number;
+}): SurahAnswer {
+  const text = (from: number): Track["text"] =>
+    language === ARABIC
+      ? null
+      : { runs: [{ k: "text", s: `${language} ${surah}:${from}` }], notes: [] };
+  const track = (from: number, to: number): Track => ({
+    ayah_from: from,
+    ayah_to: to,
+    duration_ms: duration_ms(from, to),
+    loudness_lufs,
+    true_peak_db: -1,
+    url: `${slug}/${surah}/${from}-${to}?${version}${release}`,
+    text: text(from),
+  });
+  const tracks: Track[] = [];
+  for (let ayah = 1; ayah <= ayahsOf(surah); ayah = (tracks.at(-1)?.ayah_to ?? ayah) + 1)
+    tracks.push(track(ayah, joined.find(({ from }) => from === ayah)?.to ?? ayah));
+  return {
+    reciter: {
+      slug,
+      name: slug,
+      language,
+      style: null,
+      translator: language === ARABIC ? null : `translator of ${slug}`,
+      edition: null,
+      publisher: null,
+      credit: null,
+      reads_added: true,
+    },
+    surah,
+    text_version: language === ARABIC ? null : { id: version, version, sha256: version },
+    version: version + release,
+    bismillah: bismillah ? track(0, 0) : null,
+    tracks,
+  };
 }
