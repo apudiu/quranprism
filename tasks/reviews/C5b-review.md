@@ -51,11 +51,22 @@ Rights, wrong, unknown and empty ids, Surah 0 and 115, a text of another Edition
 - A permission that holds only for the newest text (S15) is satisfied by an older text with the same **words**. If only a footnote changed, the older note goes on being shown. That is the contract by its letter (`text_is_latest`, older than this slice), but for a publisher who forbids old texts it may be the wrong side. S87 already counts notes as words for a voice that reads them, and `text_is_latest` does not. For the coordinator to settle.
 - The migration back (`Down`) takes everything away in an order that works, by reading. Not run.
 
-## 10. Faults (going on)
+## 10. Faults
 
-One at a time in the functions of the running test database, with a passing control run before. 31 have a verdict that counts, all noticed: `offer_of_reciter` 9, `uses_to_cover` 4, `offer_of_surah` 3, `listening_checks_of` 3, the view 1, `blocked_in_on` 3, `blocked_countries` 1, `surah_stands` 2, `keep_audio_check` 1, `let_nothing_stand_that_fell` 1, `audio_findings` 2, `surah_standings` 1.
+38 put in, one at a time, in the functions of the running test database; all nine tests of the slice passed before and after. **32 noticed, 6 not.** All in the rule itself (`offer_of_reciter` 10, `uses_to_cover` 4, `offer_of_surah` 3, `listening_checks_of` 3, the view 1, `blocked_in_on` 3, `blocked_countries` 1) were noticed. Not noticed, worst first (the code is right, nothing holds it):
 
-The control run **after** them failed, so six more "noticed" ones do not count and are repeated. The reason is a small fault of the tests: `TestWhatStopsBeingOfferedIsToldOnce` passes only once in a database (`-count=2` fails), since `apptest.empty` leaves `offer_listeners` as it is and its listener "late" is then no new one.
+1. `audio_findings`: without `c.finding = n.finding`, clearing one finding of a file clears all others of it, so a Surah passes with clipping that nobody cleared because somebody cleared its cover.
+2. `audio_findings`: `reads_added` the other way round in the count of letters. No test has a length of a translation at all, only of Arabic.
+3. `keep_reciter_surah`: without the text having to be `published`.
+4. `keep_reciter_surah`: without `reading_fixed_at IS NOT NULL`.
+5. `keep_audio_check`: without `id = NEW.listening_check_id`, an audio check may name the listening of another Surah.
+6. `surah_standings`: the oldest text and not the newest where staff name none.
+
+3 to 5 are second guards behind the module, and the view asks for a published text by itself.
+
+`TestWhatStopsBeingOfferedIsToldOnce` passes only once in a database (so not with `-count=2`): `apptest.empty` leaves `offer_listeners` as it is, and its listener "late" is then no new one. For the control runs that table was emptied by hand.
+
+**403**: each of the 11 routes with nobody's right and with each of the four rights alone: only the right one gets in.
 
 ## Stopped here, and what is still unchecked
 
