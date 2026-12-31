@@ -13,4 +13,8 @@ export const texts: SameTexts<typeof en> = {
     text: "Cette page nécessite une connexion. Vérifiez la vôtre, puis réessayez.",
     again: "Réessayer",
   },
+  failed: {
+    title: "Un problème est survenu",
+    text: "Cette page n’a pas pu être créée. Réessayez dans un instant.",
+  },
 };

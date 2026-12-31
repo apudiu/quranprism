@@ -4,52 +4,29 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-const HOME = join(import.meta.dir, "..");
-const LANGUAGES = ["en", "fr", "zh-Hans", "fa", "bn"];
-const PORT = 20_000 + Math.floor(Math.random() * 10_000);
-const API = "http://internal-api.example:3000";
+import { HOME, LANGUAGES, spawn, startServer, type Running } from "./run";
 
-let server: Bun.Subprocess;
-
-const ask = (path: string, headers: Record<string, string> = {}, init: RequestInit = {}) =>
-  fetch(`http://127.0.0.1:${PORT}${path}`, {
-    ...init,
-    headers: { "Accept-Encoding": "identity", ...headers },
-    redirect: "manual",
-  });
-const textOf = async (path: string, headers?: Record<string, string>) =>
-  (await ask(path, headers)).text();
+let web: Running;
+const ask: Running["ask"] = (...given) => web.ask(...given);
+const textOf: Running["textOf"] = (...given) => web.textOf(...given);
 /** What a page says, without what is only for the machine. */
 const wordsOf = (html: string) =>
   html
     .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
+/** The files that a page names for the browser to load, without fonts. */
+const filesOf = (html: string) => [
+  ...new Set(
+    [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map(([, url]) => url!),
+  ),
+];
 const heading = (html: string) => /<h1[^>]*>(?:<bdi>)?([^<]*)/.exec(html)?.[1];
 
-const start = (env: Record<string, string>) =>
-  Bun.spawn(["bun", "--bun", "dist/server/node.js"], {
-    cwd: HOME,
-    env: { PATH: process.env.PATH, NODE_ENV: "production", PORT: `${PORT}`, ...env },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-
 beforeAll(async () => {
-  server = start({
-    APP_BASE_URL: "https://web.example",
-    API_ORIGIN: API,
-    COUNTRY_HEADER: "CF-IPCountry",
-    MEDIA_ORIGINS: "https://media.example",
-  });
-  for (let tries = 0; tries < 100; tries++) {
-    if (await ask("/hc").catch(() => undefined)) return;
-    await Bun.sleep(100);
-  }
-  throw new Error("the server did not start");
+  web = await startServer();
 }, 30_000);
-
-afterAll(() => server?.kill("SIGKILL"));
+afterAll(() => web?.stop());
 
 test("is healthy, and nobody keeps that", async () => {
   const answer = await ask("/hc");
@@ -58,8 +35,8 @@ test("is healthy, and nobody keeps that", async () => {
 });
 
 test("does not start without the address of the API", async () => {
-  const other = start({ APP_BASE_URL: "https://web.example", PORT: `${PORT + 1}` });
-  const answer = fetch(`http://127.0.0.1:${PORT + 1}/hc`).then(
+  const other = spawn("dist", { APP_BASE_URL: "https://web.example", PORT: `${web.port + 1}` });
+  const answer = fetch(`http://127.0.0.1:${web.port + 1}/hc`).then(
     () => "it answers",
     () => "it does not",
   );
@@ -147,9 +124,14 @@ test("names every script inside a page by its sum, and lets no other run", async
 });
 
 test("says nothing about where somebody was, and is never another type", async () => {
-  for (const path of ["/en", "/", "/hc", "/en/nothing", "/fr/", "/nothing.js"]) {
+  for (const path of ["/en", "/", "/hc", "/en/nothing", "/fr/", "/nothing.js", "/assets/no.js"]) {
     const { headers } = await ask(path);
     expect(headers.get("Referrer-Policy"), path).toBe("no-referrer");
+    expect(headers.get("X-Content-Type-Options"), path).toBe("nosniff");
+  }
+  for (const path of [...filesOf(await textOf("/en")), "/favicon.svg", "/sw.js"]) {
+    const { status, headers } = await ask(path);
+    expect(status, path).toBe(200);
     expect(headers.get("X-Content-Type-Options"), path).toBe("nosniff");
   }
 });
@@ -158,6 +140,12 @@ test("answers with the right status", async () => {
   expect((await ask("/en/nothing")).status).toBe(404);
   expect((await ask("/nothing")).status).toBe(404);
   expect((await ask("/de")).status).toBe(404);
+  // Not a white page either.
+  for (const path of ["/en/p/abc.def", "/en.html", "/robots.php"]) {
+    const answer = await ask(path);
+    expect(answer.status, path).toBe(404);
+    expect(await answer.text(), path).toContain("<h1");
+  }
   // A page in the place of a script of the last release would break the app that asks for it.
   const old = await ask("/assets/index-old.js");
   expect(old.status).toBe(404);
@@ -166,6 +154,43 @@ test("answers with the right status", async () => {
   const head = await ask("/en", {}, { method: "HEAD" });
   expect(head.status).toBe(200);
   expect(await head.text()).toBe("");
+});
+
+/** What can stand behind an address: said twice, empty, broken, very long, or meant to do harm. */
+const ODD = [
+  "?q=a&q=b",
+  "?q=&q=",
+  "?q",
+  "?q[]=a&q[x]=b",
+  "?q=%E0%A4%A",
+  "?%=1&q=%",
+  "?q=%00%0D%0Ax:1",
+  "?&&==",
+  "?__proto__=1&constructor=2&q=__proto__",
+  "?q=2:99999999999999999999",
+  "?q=(((*[",
+  "?q=%F0%9F%98%80%D8%A7",
+  `?q=${"a".repeat(8_000)}`,
+  `?${"q=a&".repeat(2_000)}`,
+];
+
+test("no address makes a page fail, whatever stands in it", async () => {
+  const routes = [
+    ...(await Bun.file(join(HOME, "file-routes.d.ts")).text()).matchAll(/path: "([^"]+)"/g),
+  ]
+    .map(([, path]) =>
+      path!.replace(":lang", "fr").replace(/\*.*$/, "nothing").replace(/:\w+/g, "2"),
+    )
+    .map((path) => (path.length > 1 ? path.replace(/\/$/, "") : path));
+  expect(routes.length).toBeGreaterThan(2);
+  const paths = [...routes, "/", "/search", "/fr/offline"].flatMap((path) =>
+    ODD.map((odd) => path + odd),
+  );
+  const broken = ["/en/%E0%A4%A", "/en/%", "/%", "/en/%00", "/en/..%2f..%2fetc", "/en/%2F%2Fevil"];
+  for (const path of [...paths, ...broken, `/en/${"a".repeat(8_000)}`]) {
+    const { status } = await ask(path);
+    expect([200, 404], path.slice(0, 80)).toContain(status);
+  }
 });
 
 test("leads to the one address of a page", async () => {
@@ -219,7 +244,7 @@ test("sends a page small, and once", async () => {
     ["br", Bun.gunzipSync],
     ["gzip", Bun.gunzipSync],
   ] as const) {
-    const answer = await fetch(`http://127.0.0.1:${PORT}/en`, {
+    const answer = await fetch(`${web.base}/en`, {
       headers: { "Accept-Encoding": encoding },
       decompress: false,
     });
@@ -236,16 +261,9 @@ test("sends a page small, and once", async () => {
   expect(await again.text()).toBe("");
 });
 
-/** The files that a browser loads for a page, without fonts. */
-const filesOf = (html: string) => [
-  ...new Set(
-    [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map(([, url]) => url!),
-  ),
-];
-
 test("the first page weighs less than 120 kB", async () => {
   const size = async (path: string) => {
-    const answer = await fetch(`http://127.0.0.1:${PORT}${path}`, {
+    const answer = await fetch(web.base + path, {
       headers: { "Accept-Encoding": "br" },
       decompress: false,
     });
@@ -278,6 +296,12 @@ test("keeps the stand-in and where the API is out of what a browser gets", async
   }
   for (const path of ["/en", "/en/nothing", "/"]) {
     expect(await textOf(path)).not.toContain("internal-api");
+  }
+});
+
+test("holds no test, and nothing that runs one", async () => {
+  for (const file of new Bun.Glob("{client,server}/**/*.js").scanSync(join(HOME, "dist"))) {
+    expect(await Bun.file(join(HOME, "dist", file)).text(), file).not.toMatch(/vitest/i);
   }
 });
 

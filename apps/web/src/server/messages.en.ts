@@ -9,4 +9,8 @@ export const texts = {
     text: "This page needs a connection. Check yours, then try again.",
     again: "Try again",
   },
+  failed: {
+    title: "Something went wrong",
+    text: "This page could not be made. Try again in a moment.",
+  },
 };

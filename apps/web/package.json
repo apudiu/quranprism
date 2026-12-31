@@ -6,10 +6,10 @@
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
-    "start": "bun --bun dist/server/node.js",
+    "start": "bun --bun dist/server/start.js",
     "typecheck": "bun --bun tsc --noEmit && bun --bun tsc --noEmit -p e2e",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
-    "test": "bun --bun vitest run && bun run build && bun test ./e2e"
+    "test": "bun --bun vitest run && bun run build && bun run build --mode asks-the-api && bun test ./e2e"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "catalog:",

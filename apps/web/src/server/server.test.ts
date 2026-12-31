@@ -76,15 +76,12 @@ function visit(headers: Record<string, string>) {
 it("hands the country on to the API, and nothing else of whoever asks (SRC-8)", async () => {
   visit({ "CF-IPCountry": "BD", Cookie: "qp_refresh=secret", "X-Forwarded-For": "192.0.2.1" });
   const asked: Request[] = [];
-  const ask = apiFetch(settings, ((input: Request) => {
+  const ask = apiFetch(settings, (input) => {
     asked.push(input);
     return Promise.resolve(new Response());
-  }) as typeof fetch);
+  });
   await ask("https://api.example/v1/surahs");
   expect([...asked[0]!.headers]).toEqual([["cf-ipcountry", "BD"]]);
-  // Not to anybody else.
-  await ask("https://elsewhere.example/");
-  expect([...asked[1]!.headers]).toEqual([]);
 });
 
 it.each([
@@ -94,9 +91,28 @@ it.each([
 ])("an answer that says %s makes the page private: %s", async (cache, isPrivate) => {
   const locals = visit({});
   const answer = new Response(null, { headers: { "Cache-Control": cache } });
-  const ask = (() => Promise.resolve(answer)) as unknown as typeof fetch;
-  await apiFetch(settings, ask)("https://api.example/v1/surahs");
+  await apiFetch(settings, () => Promise.resolve(answer))("https://api.example/v1/surahs");
   expect(locals.isPrivate).toBe(isPrivate);
+});
+
+it("does not wait for ever for the API, and lets the page end it sooner", async () => {
+  visit({});
+  const limit = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(AbortSignal.abort(new Error("5 s")));
+  const never = (_: Request, { signal }: RequestInit) =>
+    new Promise<Response>((_, reject) => {
+      const end = () => reject(signal!.reason as Error);
+      if (signal!.aborted) end();
+      else signal!.addEventListener("abort", end);
+    });
+  await expect(apiFetch(settings, never)("https://api.example/v1/surahs")).rejects.toThrow("5 s");
+  expect(limit).toHaveBeenCalledWith(5_000);
+  limit.mockRestore();
+  const page = new AbortController();
+  const asked = apiFetch(settings, never)("https://api.example/v1/x", { signal: page.signal });
+  page.abort(new Error("left"));
+  await expect(asked).rejects.toThrow("left");
 });
 
 it("reads its settings, and says which one is wrong", () => {

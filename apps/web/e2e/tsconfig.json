@@ -3,7 +3,11 @@
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["bun"]
+    "jsxImportSource": "@solidjs/web",
+    "types": ["vite/client", "bun"],
+    "paths": {
+      "~/*": ["../src/*"]
+    }
   },
   "include": ["."]
 }

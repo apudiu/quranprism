@@ -12,12 +12,11 @@ const LONGEST_MS = 5_000;
  * everybody: a page made of it is not either.
  */
 export function apiFetch(
-  { apiOrigin, countryHeader }: Settings,
-  ask: typeof fetch,
-): (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> {
+  { countryHeader }: Pick<Settings, "countryHeader">,
+  ask: (request: Request, init: RequestInit) => Promise<Response> = fetch,
+): (input: string, init?: RequestInit) => Promise<Response> {
   return async (input, init) => {
     const request = new Request(input, init);
-    if (new URL(request.url).origin !== apiOrigin) return ask(request);
     const event = getRequestEvent();
     const country = countryHeader && event?.request.headers.get(countryHeader);
     if (country) request.headers.set(countryHeader, country);
@@ -32,7 +31,5 @@ export function apiFetch(
 
 /** Once, when the server starts. */
 export function connect(settings: Settings): void {
-  // The client asks with the fetch of the server, and has no other way in.
-  globalThis.fetch = apiFetch(settings, globalThis.fetch) as typeof fetch;
-  configure({ baseUrl: settings.apiOrigin });
+  configure({ baseUrl: settings.apiOrigin, fetch: apiFetch(settings) });
 }

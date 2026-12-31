@@ -85,6 +85,15 @@ export const offlinePage = (language: Language): PlainPage =>
     [start],
   );
 
+/** When not even the frame of a page could be made. */
+export const failedPage = (language: Language): PlainPage =>
+  page(
+    language,
+    t("failed.title"),
+    `<h1>${escaped(t("failed.title"))}</h1><p>${escaped(t("failed.text"))}</p><a href="">${escaped(t("offline.again"))}</a>`,
+    [start],
+  );
+
 /** What a phone needs to put the app on its first screen (LSN-13). */
 export const appManifest = (language: Language) => ({
   // One app, whatever its language: another one would be installed beside it.

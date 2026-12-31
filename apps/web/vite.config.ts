@@ -1,9 +1,10 @@
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fileRoutes } from "filesystem-routing/vite";
+import { type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-import { inlineScripts, serviceWorker } from "./tools/scripts.ts";
+import { inlineScripts, serviceWorker, starter } from "./tools/scripts.ts";
 
 // The shared tsconfig gives app code no globals of a server on purpose. This file needs one.
 declare const process: { env: Record<string, string | undefined> };
@@ -13,6 +14,29 @@ const apiTarget = process.env.API_PROXY_TARGET ?? "http://localhost:3000";
 
 // Changes cross a bind mount by themselves on Linux. Elsewhere vite has to look for them.
 const usePolling = process.env.VITE_USE_POLLING === "true";
+
+/**
+ * `--mode asks-the-api`: a build for e2e/failing.test.ts, whose pages ask the API for their Surahs as
+ * all will do (C7). Otherwise nobody would see what becomes of a page that got no answer.
+ */
+const askTheApi: Plugin = {
+  name: "qp:ask-the-api",
+  enforce: "pre",
+  apply: (_, { mode }) => mode === "asks-the-api",
+  config: {
+    // The plugin below names the folders of an app.
+    order: "post",
+    handler: () => ({
+      build: { outDir: "dist/asks-the-api/client" },
+      environments: {
+        client: { build: { outDir: "dist/asks-the-api/client" } },
+        ssr: { build: { outDir: "dist/asks-the-api/server" } },
+      },
+    }),
+  },
+  resolveId: (id) =>
+    id === "~/server/stand-in" ? `${import.meta.dirname}/e2e/asks-the-api.ts` : undefined,
+};
 
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
@@ -34,6 +58,7 @@ export default defineConfig(({ command }) => ({
     assetsInlineLimit: 0,
   },
   plugins: [
+    askTheApi,
     solid({
       ssr: true,
       start: {
@@ -42,7 +67,8 @@ export default defineConfig(({ command }) => ({
         // Whole pages, not streamed: a stream has sent its status before a page can say that
         // its data did not come.
         renderMode: "async",
-        // dist/server/node.js: files first, then pages. Bun runs it; the name is the plugin's.
+        // dist/server/node.js: files first, then pages. src/server/start.ts runs it, with Bun; the
+        // name is the plugin's.
         nodeServer: true,
       },
       // Route modules reach the compiler with a query string on their id.
@@ -52,6 +78,7 @@ export default defineConfig(({ command }) => ({
     tailwindcss(),
     inlineScripts({ start: "src/start.ts", choose: "src/server/choose.ts" }),
     serviceWorker("src/sw.ts"),
+    starter("src/server/start.ts"),
   ],
   test: {
     environment: "jsdom",

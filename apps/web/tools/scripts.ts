@@ -66,3 +66,32 @@ export function serviceWorker(file: string): Plugin {
     },
   };
 }
+
+/** dist/server/start.js: what runs the built app. */
+export function starter(file: string): Plugin {
+  let root = "";
+  return {
+    name: "qp:starter",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.name === "ssr",
+    configResolved: (config) => void (root = config.root),
+    async generateBundle() {
+      const { output } = (await build({
+        root,
+        configFile: false,
+        logLevel: "warn",
+        publicDir: false,
+        build: {
+          write: false,
+          ssr: join(root, file),
+          rolldownOptions: {
+            external: ["virtual:listener"],
+            // The build plugin puts it there under this name.
+            output: { paths: { "virtual:listener": "./node.js" } },
+          },
+        },
+      })) as Rolldown.RolldownOutput;
+      this.emitFile({ type: "asset", fileName: "start.js", source: output[0].code });
+    },
+  };
+}

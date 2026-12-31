@@ -16,3 +16,7 @@ export function withoutLanguage(path: string): string {
 /** "/surah/2" in a language; "/" is its first page. */
 export const inLanguage = (language: Language, path: string): string =>
   `/${language}${path === "/" ? "" : path}`;
+
+/** What an address says after the "?". Whoever writes one can say it twice, and the first one counts. */
+export const firstOf = (value: string | string[] | undefined): string =>
+  (Array.isArray(value) ? value[0] : value) ?? "";

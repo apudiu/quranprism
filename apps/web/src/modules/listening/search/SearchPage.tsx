@@ -7,6 +7,7 @@ import { Page } from "~/components/Page";
 import { SearchBox } from "~/components/shell/SearchBox";
 import { SurahList } from "~/components/surahs/SurahList";
 import { locale, texts } from "~/lib/i18n";
+import { firstOf } from "~/lib/paths";
 import { findSurahs, surahs } from "~/lib/surahs";
 
 import type { texts as en } from "./messages.en";
@@ -18,9 +19,9 @@ const t = texts<typeof en>("modules/listening/search");
  * finds reciters too, and comes in the place of findSurahs.
  */
 export function SearchPage(): JSX.Element {
-  const [params] = useSearchParams<{ q?: string }>();
+  const [params] = useSearchParams();
   const all = createMemo(() => surahs(locale()));
-  const result = createMemo(() => findSurahs(all(), params.q ?? ""));
+  const result = createMemo(() => findSurahs(all(), firstOf(params.q)));
   const count = (): number => result().found.length;
   return (
     <Page title={t("title")}>

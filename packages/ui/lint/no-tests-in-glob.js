@@ -23,8 +23,8 @@ export const noTestsInGlob = {
       CallExpression(node) {
         if (!isGlob(node.callee)) return;
         const [first] = node.arguments;
-        const patterns = (first?.type === "ArrayExpression" ? first.elements : [first]).map(
-          (one) => (typeof one?.value === "string" ? one.value : ""),
+        const patterns = (first?.type === "ArrayExpression" ? first.elements : [first]).map((one) =>
+          typeof one?.value === "string" ? one.value : "",
         );
         const taken = patterns.filter((one) => !one.startsWith("!"));
         if (taken.every((one) => TAKES_NO_TEST.test(one))) return;

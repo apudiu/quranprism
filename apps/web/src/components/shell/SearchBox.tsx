@@ -5,7 +5,7 @@ import { Show, createEffect } from "solid-js";
 
 import { t } from "~/lib/i18n/t";
 import { linkTo } from "~/lib/pages";
-import { withoutLanguage } from "~/lib/paths";
+import { firstOf, withoutLanguage } from "~/lib/paths";
 
 /** The look of BOX and BARE in @qp/ui/form. Taken from there they bring all of the forms, 20 kB, onto every page. */
 const BOX = [
@@ -23,7 +23,7 @@ export function SearchBox(props: { class?: string }): JSX.Element {
   const navigate = useNavigate();
   let input: HTMLInputElement | undefined;
   const asked = (): string =>
-    withoutLanguage(location.pathname) === "/search" ? String(location.query.q ?? "") : "";
+    withoutLanguage(location.pathname) === "/search" ? firstOf(location.query.q) : "";
   createEffect(asked, (text) => {
     if (input && input !== document.activeElement) input.value = text;
   });

@@ -12,4 +12,8 @@ export const texts: SameTexts<typeof en> = {
     text: "此页面需要网络连接。请检查网络后重试。",
     again: "重试",
   },
+  failed: {
+    title: "出了点问题",
+    text: "无法生成此页面。请稍后重试。",
+  },
 };

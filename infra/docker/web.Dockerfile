@@ -33,4 +33,4 @@ COPY --from=build /app/apps/${APP}/dist ./dist
 
 USER bun
 EXPOSE 3000
-CMD ["bun", "--bun", "dist/server/node.js"]
+CMD ["bun", "--bun", "dist/server/start.js"]
