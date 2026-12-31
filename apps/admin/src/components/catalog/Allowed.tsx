@@ -40,7 +40,7 @@ export function Allowed(props: {
       when={!barrier()}
       fallback={
         <Note tone="attn">
-          <Show when={barrier()}>{(why) => c(`nothing.${why()}`)}</Show>
+          <Show when={barrier()}>{(why) => <>{c(`nothing.${why()}`)}</>}</Show>
         </Note>
       }
     >

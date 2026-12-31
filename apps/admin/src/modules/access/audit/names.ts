@@ -3,6 +3,7 @@ import {
   listLanguages,
   listPermissionRecords,
   listSources,
+  listTextVersions,
   listTranslators,
   type AuditEntry,
 } from "@qp/api-client";
@@ -13,6 +14,7 @@ import { createMemo } from "solid-js";
 import { useMay } from "~/lib/account";
 import { lastDayOf } from "~/lib/catalog/allowed";
 import { daysText } from "~/lib/catalog/text";
+import { versionName } from "~/lib/catalog/texts";
 import { LARGEST_PAGE, allOf } from "~/lib/pages";
 
 import { words } from "./messages.en";
@@ -20,7 +22,14 @@ import { words } from "./messages.en";
 const w = createTranslator(words);
 
 /** What the catalog has pages for. The log keeps only the id of each. */
-export const KINDS = ["source", "permission_record", "language", "translator", "edition"] as const;
+export const KINDS = [
+  "source",
+  "permission_record",
+  "language",
+  "translator",
+  "edition",
+  "text_version",
+] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Named {
@@ -36,6 +45,7 @@ const RIGHTS = {
   language: "language:view",
   translator: "translator:view",
   edition: "translator:view",
+  text_version: "translator:view",
 } as const;
 
 /** The columns that hold the id of another thing, and of which kind that is. */
@@ -45,6 +55,7 @@ export const POINTS_TO: Record<string, Kind> = {
   translator_id: "translator",
   language_id: "language",
   follows_id: "permission_record",
+  text_version_id: "text_version",
 };
 
 const isKind = (type: string): type is Kind => (KINDS as readonly string[]).includes(type);
@@ -123,9 +134,22 @@ export function useNames(entries: () => readonly AuditEntry[], filtered: () => K
     enabled: isWanted("edition"),
   }));
 
+  const texts = useApiQuery<Named[]>(() => ({
+    queryKey: ["text-versions", "names"],
+    queryFn: async ({ signal }) =>
+      (await allOf((offset) => listTextVersions({ limit: LARGEST_PAGE, offset }, { signal }))).map(
+        (one) => ({
+          id: one.id,
+          name: w("textOf", { edition: one.edition_slug, version: versionName(one) }),
+          href: `/texts/${one.id}`,
+        }),
+      ),
+    enabled: isWanted("text_version"),
+  }));
+
   const all = createMemo(() => {
     const names = new Map<string, Named>();
-    const lists = [sources.data, languages.data, translators.data, editions.data];
+    const lists = [sources.data, languages.data, translators.data, editions.data, texts.data];
     for (const one of lists.flatMap((list) => list ?? [])) names.set(one.id, one);
     for (const { source, ...one } of permissions.data ?? []) {
       const of = names.get(source)?.name;
