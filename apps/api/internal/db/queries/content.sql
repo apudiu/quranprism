@@ -1,7 +1,7 @@
 -- Reading for the public.
 
 -- name: IsArabicServed :one
-SELECT (refused_since IS NULL)::BOOLEAN AS served FROM arabic_sources;
+SELECT (refused_since IS NULL AND checked_at IS NOT NULL)::BOOLEAN AS served FROM arabic_sources;
 
 -- name: ListSurahs :many
 SELECT s.*, COALESCE(m.meaning, '')::TEXT AS meaning, COALESCE(m.reviewed, FALSE)::BOOLEAN AS meaning_reviewed
@@ -41,19 +41,42 @@ SELECT pg_advisory_xact_lock(hashtext('content:ingest'));
 -- name: LockArabicSource :one
 SELECT * FROM arabic_sources FOR UPDATE;
 
--- name: CreateArabicSource :exec
-INSERT INTO arabic_sources (version, name, url, license, notice, lines_sha256, data_file_sha256)
-VALUES (@version, @name, @url, @license, @notice, @lines_sha256, @data_file_sha256);
+-- name: LimitLockWait :exec
+SELECT set_config('lock_timeout', @wait::TEXT, TRUE);
 
--- name: SetArabicFindings :exec
-UPDATE arabic_sources
-SET findings = @findings, refused_since = CASE WHEN @refused::BOOLEAN THEN COALESCE(refused_since, NOW()) END;
+-- name: CreateArabicSource :exec
+INSERT INTO arabic_sources (version, name, url, license, notice, lines_sha256, data_file_sha256, words_sha256)
+VALUES (@version, @name, @url, @license, @notice, @lines_sha256, @data_file_sha256, @words_sha256);
+
+-- name: SetArabicWords :exec
+UPDATE arabic_sources SET words_sha256 = @words_sha256 WHERE words_sha256 <> @words_sha256;
+
+-- name: PassArabic :exec
+UPDATE arabic_sources SET checked_at = NOW(), refused_since = NULL, findings = '{}', overdue_since = NULL;
+
+-- name: RefuseArabic :exec
+UPDATE arabic_sources SET refused_since = COALESCE(refused_since, NOW()), findings = @findings;
+
+-- name: GetArabicCheckAge :one
+SELECT COALESCE(checked_at, ingested_at)::TIMESTAMPTZ AS last,
+    (COALESCE(checked_at, ingested_at) < NOW() - INTERVAL '36 hours')::BOOLEAN AS overdue
+FROM arabic_sources;
+
+-- name: MarkArabicOverdue :execrows
+UPDATE arabic_sources SET overdue_since = NOW()
+WHERE overdue_since IS NULL AND COALESCE(checked_at, ingested_at) < NOW() - INTERVAL '36 hours';
 
 -- name: ListStoredSurahs :many
 SELECT * FROM surahs ORDER BY id;
 
 -- name: ListStoredAyahs :many
 SELECT * FROM ayahs ORDER BY ordinal;
+
+-- name: ListStoredMeanings :many
+SELECT * FROM surah_meanings ORDER BY surah_id, language;
+
+-- name: ListStoredSajdahNotes :many
+SELECT * FROM sajdah_notes ORDER BY surah_id, ayah_number;
 
 -- name: CreateSurahs :copyfrom
 INSERT INTO surahs (id, name_arabic, name, revelation_place, revelation_order, ayah_count, bismillah)
@@ -77,3 +100,9 @@ INSERT INTO sajdah_notes (surah_id, ayah_number, not_counted_by, reviewed)
 VALUES (@surah_id, @ayah_number, @not_counted_by, @reviewed)
 ON CONFLICT (surah_id, ayah_number) DO UPDATE SET not_counted_by = excluded.not_counted_by, reviewed = excluded.reviewed
 WHERE (sajdah_notes.not_counted_by, sajdah_notes.reviewed) IS DISTINCT FROM (excluded.not_counted_by, excluded.reviewed);
+
+-- name: DeleteSurahMeaning :execrows
+DELETE FROM surah_meanings WHERE surah_id = @surah_id AND language = @language;
+
+-- name: DeleteSajdahNote :execrows
+DELETE FROM sajdah_notes WHERE surah_id = @surah_id AND ayah_number = @ayah_number;

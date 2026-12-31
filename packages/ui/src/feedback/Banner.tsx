@@ -25,8 +25,8 @@ const LOOK: Record<BannerTone, { box: string; icon: Icon; ink: string }> = {
 };
 
 /**
- * What holds for the whole app or a whole module, across the top of it: it can only be read, a
- * bill is open, it will be away tonight. Of several only the most urgent is shown, because the
+ * What holds for the whole app, across the top of it: it can only be read, or it will be away
+ * tonight. Of several only the most urgent is shown, because the
  * page begins below it.
  */
 export function Banner(props: { messages: readonly BannerMessage[] }): JSX.Element {

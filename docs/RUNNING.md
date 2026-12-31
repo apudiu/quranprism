@@ -68,7 +68,8 @@ Three images. All take their settings from the environment.
   a little differently. Alpine keeps only the newest: when the build no longer finds it, take the next one, and run the tests of `internal/platform/media` with it.
   Each ffmpeg may take 512 MB. The worker needs room in `/tmp` for the files it works on.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
-  the API, or `VITE_API_BASE_URL` names the API when the image is built.
+  the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
+  the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
 
 What has to be right in front of them:
 
@@ -77,8 +78,9 @@ What has to be right in front of them:
 - `CLIENT_IP_HEADER` is the header with the caller's address (`CF-Connecting-IP`). **The origin then has to refuse everybody but Cloudflare**, or a caller writes that header himself and gets past the limits.
 - `JWT_SECRETS` is a list. To change the secret, put the new one first and take the old one out after 15 minutes.
 
-**When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) name the Ayahs. A missing one is put back by `qp content:ingest`. One that differs is never overwritten by a program: find out who
-changed it, restore the tables from a backup, then run `qp content:ingest`, which also opens the text again. Caches may hold a wrong answer for a day: empty the CDN for `/v1/surahs*` and `/v1/juz`.
+**When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) say why. "The check could not run" is about the database; the API tries again every ten seconds and opens the text by itself. Otherwise
+Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts right names, meanings and sajdah notes. An Ayah or a Surah that differs is never overwritten by a program: find out who changed it, restore the tables from a backup, then run
+`qp content:ingest`, which also opens the text again. `content.check_overdue` means that no check has passed for 36 hours: `serve:worker` or `serve:cron` does not run. Caches may hold an answer for an hour: empty the CDN for `/v1/surahs*` and `/v1/juz`.
 
 **The buckets** (AWS S3 or Cloudflare R2; what development does is in `platform/storage/setup.go`)
 

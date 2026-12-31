@@ -24,12 +24,6 @@ var Module = fx.Module("content",
 	),
 )
 
-// CheckOnStart checks the text before the process goes on to start. The API uses it ahead
-// of its listener, so that it is not ready before it knows what it may serve.
-func CheckOnStart(lc fx.Lifecycle, s *Service) {
-	lc.Append(fx.Hook{OnStart: s.Check})
-}
-
 // CheckArgs is the job that checks the text.
 type CheckArgs struct{}
 

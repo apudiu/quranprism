@@ -3,7 +3,8 @@ import { createContext, useContext } from "solid-js";
 
 /**
  * The words of the inputs and the calendars. Apart from UiText, so that the
- * pages before signing in do not carry them.
+ * pages before signing in do not carry them. What comes as text has the digits of
+ * the language; a count comes as a number, and goes through createFormatters.
  */
 export interface InputText {
   /** Under a date, a time or a number that cannot be read, with an example. */
@@ -60,7 +61,6 @@ export interface InputText {
   clearSearch: string;
 
   reason: string;
-
 }
 
 export interface InputSettings {

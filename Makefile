@@ -78,7 +78,7 @@ web: ## the web app on this machine
 	tools/on-stack.sh "" sh -c 'cd apps/web && exec bun run dev --port "$${WEB_PORT:-3002}"'
 
 admin: ## the admin app on this machine
-	tools/on-stack.sh "" sh -c 'cd apps/admin && exec bun run dev --port "$${ADMIN_PORT:-3001}"'
+	tools/on-stack.sh "" sh -c 'cd apps/admin && export VITE_WEB_URL="$${VITE_WEB_URL:-http://localhost:$${WEB_PORT:-3002}}" && exec bun run dev --port "$${ADMIN_PORT:-3001}"'
 
 ## --- database ---
 
@@ -159,9 +159,9 @@ test-web:
 test-integration: ## tests against a real Postgres, Redis, S3 and ffmpeg (needs Docker and ffmpeg)
 	$(GO) test $(RACE) -timeout=15m -tags=integration ./...
 
-build: ## production builds of everything
+build: ## production builds of everything, to see that they work (what is deployed are the images)
 	$(GO) build -o bin/qp ./cmd/qp
-	bun run build
+	VITE_WEB_URL="$${VITE_WEB_URL:-https://quranprism.example}" bun run build
 
 drift: ## what is generated has to fit what it is generated from
 	$(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) diff

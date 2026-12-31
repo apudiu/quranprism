@@ -48,21 +48,31 @@ var Domains = fx.Options(
 	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )
 
-// HTTPApp is the full fx graph behind `qp serve:api`.
-var HTTPApp = fx.Options(
-	Platform,
+// API is what serve:api runs on the platform, but for the listener. The tests run the same.
+var API = fx.Options(
 	storage.Module(storage.Requests),
 	Domains,
 	fx.Provide(NewRouter),
-	fx.Invoke(contentmod.CheckOnStart), // before the listener
+	fx.Invoke(contentmod.KeepWatch),
+)
+
+// HTTPApp is the full fx graph behind `qp serve:api`. The listener comes last.
+var HTTPApp = fx.Options(
+	Platform,
+	API,
 	fx.Invoke(NewHTTPServer),
+)
+
+// Jobs is what does jobs, with the keys for it. The tests run the same.
+var Jobs = fx.Options(
+	storage.Module(storage.Jobs),
+	Domains,
 )
 
 // WorkerApp is the graph behind `qp serve:worker`, which does the jobs of the queue.
 var WorkerApp = fx.Options(
 	Platform,
-	storage.Module(storage.Jobs),
-	Domains,
+	Jobs,
 	fx.Invoke(media.CheckOnStart), // before it takes a job
 	queue.Worker,
 )

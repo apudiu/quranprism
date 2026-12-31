@@ -22,6 +22,9 @@ type ArabicSource struct {
 	IngestedAt     time.Time          `json:"ingested_at"`
 	RefusedSince   pgtype.Timestamptz `json:"refused_since"`
 	Findings       []string           `json:"findings"`
+	WordsSha256    string             `json:"words_sha256"`
+	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
+	OverdueSince   pgtype.Timestamptz `json:"overdue_since"`
 }
 
 type AuditLog struct {

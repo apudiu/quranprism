@@ -5,12 +5,16 @@ package app_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/riverqueue/river"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
 	"go.uber.org/fx"
 
+	"github.com/apudiu/quranprism/api/internal/app"
 	"github.com/apudiu/quranprism/api/internal/apptest"
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
@@ -155,5 +159,112 @@ func TestStoppingLetsAJobEnd(t *testing.T) {
 	stop()
 	if n := a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'test' AND state = 'completed'`); n != 1 {
 		t.Error("the job was cut off")
+	}
+}
+
+// What does not end in time is told to, and the next worker does it again. It is no failure.
+func TestStoppingPutsBackWhatDoesNotEnd(t *testing.T) {
+	a := apptest.Start(t)
+	started := make(chan struct{})
+	stop := worker(a, func(ctx context.Context, _ *river.Job[testArgs]) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	var client *queue.Client
+	a.Process(fx.Populate(&client))
+	if _, err := client.Insert(t.Context(), testArgs{"endless"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	began := time.Now()
+	stop()
+	if took := time.Since(began); took < queue.SoftStop || took > queue.SoftStop+queue.StopMargin {
+		t.Errorf("stopped after %s", took)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'test' AND state = 'available' AND attempt = 0`); n != 1 {
+		t.Errorf("not put back: %v", a.Rows(`SELECT state::TEXT, attempt::TEXT FROM river_job WHERE kind = 'test'`))
+	}
+}
+
+// A killed worker leaves its jobs marked as running.
+func TestAJobOfAKilledWorkerIsRescued(t *testing.T) {
+	a := apptest.Start(t)
+	a.StopWorker()
+	var client *queue.Client
+	a.Process(fx.Populate(&client))
+	for name, minutes := range map[string]int{"lost": 11, "at work": 8} {
+		job, err := client.Insert(t.Context(), testArgs{name}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Exec(`UPDATE river_job SET state = 'running', attempt = 1, attempted_at = NOW() - make_interval(mins => $2), attempted_by = '{gone}' WHERE id = $1`, job.Job.ID, minutes)
+	}
+	ran := make(chan string, 10)
+	worker(a, func(ctx context.Context, j *river.Job[testArgs]) error {
+		if end, ok := ctx.Deadline(); !ok || time.Until(end) > queue.LongestJob {
+			t.Errorf("may run until %s", end)
+		}
+		ran <- j.Args.Name
+		return nil
+	})
+	select {
+	case name := <-ran:
+		if name != "lost" {
+			t.Errorf("%q was taken from a worker that may still be at it", name)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("nobody took it")
+	}
+	eventually(t, "the lost one is done, the other left alone", func() bool {
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'test' AND state = 'running'`) == 1
+	})
+}
+
+// serve:worker and serve:cron as they are, with all they need: cron queues the check, and the
+// worker does it.
+func TestTheRealProcesses(t *testing.T) {
+	a := startWithText(t)
+	a.StopWorker()
+	nats, err := testcontainers.Run(t.Context(), "nats:2.15-alpine", testcontainers.WithCmd("-js"),
+		testcontainers.WithExposedPorts("4222/tcp"), testcontainers.WithWaitStrategy(wait.ForListeningPort("4222/tcp")))
+	testcontainers.CleanupContainer(t, nats)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, err := nats.PortEndpoint(t.Context(), "4222/tcp", "nats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NATS_URL", address)
+	start := func(graph fx.Option) (stop func()) {
+		program := fx.New(graph, fx.NopLogger)
+		if program.StopTimeout() <= queue.SoftStop || program.StopTimeout() >= 30*time.Second {
+			t.Errorf("may take %s to stop", program.StopTimeout())
+		}
+		if err := program.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		stop = sync.OnceFunc(func() {
+			if err := program.Stop(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+		t.Cleanup(stop)
+		return stop
+	}
+	jobs := func(state string) func() bool {
+		return func() bool {
+			return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'content_check' AND state::TEXT = $1`, state) == 1
+		}
+	}
+	a.Exec(`UPDATE arabic_sources SET checked_at = '2020-01-01'`)
+	stopCron := start(app.CronApp)
+	eventually(t, "cron queues the check", jobs("available"))
+	stopCron()
+	start(app.WorkerApp)
+	eventually(t, "the worker does it", jobs("completed"))
+	if n := a.Count(`SELECT COUNT(*) FROM arabic_sources WHERE checked_at > NOW() - INTERVAL '5 minutes'`); n != 1 {
+		t.Error("the job was done, and nothing was checked")
 	}
 }

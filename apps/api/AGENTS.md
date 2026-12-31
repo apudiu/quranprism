@@ -15,7 +15,7 @@ Module path `github.com/apudiu/quranprism/api`, one binary `qp` (`cmd/qp`, Cobra
 
 chi middleware (request id, client, log, recover, CORS) → Huma reads and checks the input → the operation's Guard → handler → service → SQL. The handler only translates; rules are in the service.
 
-- **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for every operation that writes, a test checks it), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/cors.go`).
+- **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for every operation that writes, a test checks it), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` adds a limit per address and goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/public.go`).
 - Whether a row belongs to the caller is not the Guard's business: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` together with the operation that asks for it. Never check the name of a group.
 - **Every change by staff writes the audit log** in the same transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
@@ -48,7 +48,7 @@ Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-
 
 ## Jobs and messages
 
-**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content (`auth.send_link` holds an address, because the request must not look it up, and deletes its job). A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`); every started process gets them all. Something for each day is `queue.Daily`. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again, and never where the answer must not tell whether an address is known.
+**River is for work that must happen**: enqueue it with `InsertTx` in the transaction that causes it. A job may run twice, so it checks first; its arguments hold ids, not content (`auth.send_link` holds an address, because the request must not look it up, and deletes its job). A module gives its workers and periodic jobs to the fx group `jobs` as `queue.Jobs` (see `content/module.go`); every started process gets them all. Something for each day is `queue.Daily`. A job ends after 9 minutes unless its worker has a `Timeout()`; one whose worker was killed runs again after 10. **NATS is for telling others now** (fan-out, browsers): what is lost there must be found again by reading. Never the other way round. `mailer.Outbox` sends after the answer and may lose a mail: only for what people can ask for again, and never where the answer must not tell whether an address is known.
 
 ## Files and audio
 
@@ -60,7 +60,7 @@ Store as little as `PRV-15` allows, and never an IP address beside a user (`PRV-
 
 ## The Arabic text
 
-`content` owns it. The files in `content/data` are byte for byte those of Tanzil: never edit, format or replace them, and type no Arabic in code or tests, take it from there. `ayahs` and `surahs` refuse changes by trigger (`refuse_change()`, use it for other insert-only tables). While a check fails, everything answers 503 `content_check_failed`.
+`content` owns it. The files in `content/data` are byte for byte those of Tanzil: never edit, format, normalise or replace them, and type no Arabic in code or tests, take it from there. `ayahs` and `surahs` refuse changes by trigger (`refuse_change()`, use it for other insert-only tables). Take Arabic that goes out from `content.Service`: it compares each answer with the pinned text. While a check fails or could not run, all of it answers 503 `content_check_failed` and the rest works.
 
 ## A new module
 

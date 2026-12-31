@@ -1,5 +1,6 @@
 /** A date as a person types it, and as the field shows it. */
 
+import { localDigits } from "../../foundation/digits";
 import { dayOf, daysOf, weekdayOf } from "../../calendar/days";
 import { monthNames, weekdayNames } from "../../calendar/names";
 import { tidied, visible } from "./typed";
@@ -13,7 +14,7 @@ const plain = (text: string): string =>
     .replaceAll("\u09c0", "\u09bf")
     .replaceAll("\u09b7\u09cd\u099f", "\u09b8\u09cd\u099f");
 
-// Written here, because not every browser has them, whatever the company's language is.
+// Written here, because not every browser has them, whatever the language of the page is.
 const BANGLA_MONTHS = "জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর".split(
   " ",
 );
@@ -22,7 +23,7 @@ const BANGLA_WEEKDAYS = "রবিবার সোমবার মঙ্গল�
 type Names = string[][];
 const known = new Map<string, { months: Names; weekdays: Names }>();
 
-/** What each month and weekday is called: in the company's language, in English and in Bangla. */
+/** What each month and weekday is called: in the language of the page, in English and in Bangla. */
 function namesOf(locale: string): { months: Names; weekdays: Names } {
   let names = known.get(locale);
   if (!names) {
@@ -165,10 +166,10 @@ export function parseDate(typed: string, locale: string, how?: DateReading): str
   return "day" in read ? read.day : undefined;
 }
 
-/** "5 Dec 2026": the day first, whatever the language. */
+/** "5 Dec 2026": the day first, whatever the language, in its digits. */
 export function writeDate(day: string | null | undefined, locale: string): string {
   if (!day) return "";
   const [year = "", month = "", date = ""] = day.split("-");
   const name = monthNames(locale, "short")[Number(month) - 1];
-  return name ? `${Number(date)} ${name} ${year}` : day;
+  return name ? localDigits(`${Number(date)} ${name} ${year}`, locale) : day;
 }

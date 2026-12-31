@@ -145,17 +145,17 @@ it.each([
   ["dialog", Dialog],
   ["sheet", Sheet],
 ])("a %s leaves whoever went to a field at once in it", async (_, Box) => {
-  const there = goTo("[name=amount]");
+  const there = goTo("[name=title]");
   opened(Box, () => (
     <Form record={{ id: "1" }} save={idle} onSubmit={() => false}>
       <Field name="name" label="Name" />
-      <Field name="amount" label="Amount" />
+      <Field name="title" label="Title" />
     </Form>
   ));
-  const amount = await there;
+  const title = await there;
   // The box takes its focus after the next paint, and what is typed went on in the name.
   await twoFrames();
-  expect(document.activeElement).toBe(amount);
+  expect(document.activeElement).toBe(title);
 });
 
 it("a confirmation leaves whoever began to type in the field", async () => {
@@ -174,8 +174,8 @@ function asked(props: Partial<Parameters<typeof Confirm>[0]> = {}) {
       open={open()}
       onOpenChange={setOpen}
       title="Lock December 2026?"
-      text="42 payslips are issued."
-      action="Lock pay run"
+      text="42 recordings are ready."
+      action="Lock plays run"
       onConfirm={onConfirm}
       {...props}
     />
@@ -193,8 +193,8 @@ it("a confirmation starts on Cancel, and Escape cancels", async () => {
 
 it("a confirmation does it once and closes", async () => {
   const { named, onConfirm, open } = asked();
-  await until(() => named("button", "Lock pay run"));
-  const button = named("button", "Lock pay run");
+  await until(() => named("button", "Lock plays run"));
+  const button = named("button", "Lock plays run");
   button.click();
   button.click();
   await until(() => expect(open()).toBe(false));
@@ -209,8 +209,8 @@ it("a confirmation that failed stays, and says why", async () => {
     },
     onConfirm: () => (setError("already locked"), false),
   });
-  await until(() => named("button", "Lock pay run"));
-  named("button", "Lock pay run").click();
+  await until(() => named("button", "Lock plays run"));
+  named("button", "Lock plays run").click();
   await until(() =>
     expect($("[role=alertdialog] [role=alert]").textContent).toBe("already locked"),
   );
@@ -223,7 +223,7 @@ it("what cannot be undone has to be typed, in any digits", async () => {
   await until(() => expect(document.activeElement).toBe(named("button", "Cancel")));
   const input = $<HTMLInputElement>("[role=alertdialog] input");
   expect(input.labels?.[0]?.textContent).toBe("Type December 2026 to confirm");
-  named("button", "Lock pay run").click();
+  named("button", "Lock plays run").click();
   await until(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
   expect(document.activeElement).toBe(input);
   expect(onConfirm).not.toHaveBeenCalled();
@@ -303,13 +303,13 @@ it("a disabled entry leads nowhere", async () => {
       label="More"
       items={[
         { label: "Edit" },
-        { label: "Payslips", href: "/payslips", disabled: true, onSelect: chosen },
+        { label: "Recordings", href: "/recordings", disabled: true, onSelect: chosen },
       ]}
     />
   ));
   $("button").click();
-  await until(() => named("[role=menuitem]", "Payslips"));
-  const entry = named("[role=menuitem]", "Payslips");
+  await until(() => named("[role=menuitem]", "Recordings"));
+  const entry = named("[role=menuitem]", "Recordings");
   expect(entry.tagName).toBe("DIV");
   expect(entry.hasAttribute("href")).toBe(false);
   expect(entry.getAttribute("aria-disabled")).toBe("true");
@@ -357,7 +357,7 @@ it("a title that changes keeps what was typed and what is being sent", async () 
     <Confirm
       open={open()}
       onOpenChange={setOpen}
-      title={`Lock ${count()} payslips?`}
+      title={`Publish ${count()} recordings?`}
       text="No way back."
       action="Lock it"
       save={{ ...idle, isPending: isPending(), begin }}
@@ -369,7 +369,7 @@ it("a title that changes keeps what was typed and what is being sent", async () 
   const reason = $<HTMLInputElement>("[name=reason]");
   type(reason, "a long reason");
   setCount(4);
-  await until(() => expect($("[role=alertdialog]").textContent).toContain("Lock 4 payslips?"));
+  await until(() => expect($("[role=alertdialog]").textContent).toContain("Publish 4 recordings?"));
   expect($("[name=reason]")).toBe(reason);
   expect(reason.value).toBe("a long reason");
   named("button", "Lock it").click();
@@ -377,7 +377,7 @@ it("a title that changes keeps what was typed and what is being sent", async () 
   await until(() => expect(answer).toBeTruthy());
   const begun = begin.mock.calls.length;
   setCount(5);
-  await until(() => expect($("[role=alertdialog]").textContent).toContain("Lock 5 payslips?"));
+  await until(() => expect($("[role=alertdialog]").textContent).toContain("Publish 5 recordings?"));
   expect(begin).toHaveBeenCalledTimes(begun);
   setPending(false);
   answer(true);
@@ -388,14 +388,14 @@ it("a confirmation can ask for a tick and a reason", async () => {
   const { $, named, onConfirm, open } = asked({
     fields: () => (
       <>
-        <Checkbox name="sure" label="Nobody is paid twice" required />
+        <Checkbox name="sure" label="Every Ayah was heard" required />
         <Field name="reason" label="Reason" required />
       </>
     ),
     check: (fields) => ({ reason: fields.get("reason") === "x" ? "Say more." : undefined }),
   });
   await until(() => $("[name=reason]"));
-  const go = named("button", "Lock pay run");
+  const go = named("button", "Lock plays run");
   go.click();
   await until(() => expect(describedBy($("[name=sure]"))).toEqual(["Tick this."]));
   expect(describedBy($("[name=reason]"))).toEqual(["Fill this in."]);
@@ -406,7 +406,7 @@ it("a confirmation can ask for a tick and a reason", async () => {
   await new Promise((done) => setTimeout(done, 300));
   go.click();
   await until(() => expect(describedBy($("[name=reason]"))).toEqual(["Say more."]));
-  type($<HTMLInputElement>("[name=reason]"), "Checked with the bank");
+  type($<HTMLInputElement>("[name=reason]"), "Checked with the publisher");
   // Escape asks: something was written.
   press($("[name=reason]"), "Escape");
   await until(() => named("button", "Stay").click());
@@ -415,7 +415,7 @@ it("a confirmation can ask for a tick and a reason", async () => {
   await until(() => expect(open()).toBe(false));
   expect(onConfirm).toHaveBeenCalledOnce();
   const fields = onConfirm.mock.calls[0]![0] as FormData;
-  expect(Object.fromEntries(fields)).toEqual({ sure: "on", reason: "Checked with the bank" });
+  expect(Object.fromEntries(fields)).toEqual({ sure: "on", reason: "Checked with the publisher" });
 });
 
 it("the focus goes to the heading when what opened a dialog is gone", async () => {
@@ -561,7 +561,7 @@ it("Escape closes a dialog from one of its tabs too", async () => {
 });
 
 it("a long message stays longer than a short one, but not for ever", () => {
-  expect(timeToRead("Leave approved")).toBe(5_000);
+  expect(timeToRead("Playlist shared")).toBe(5_000);
   expect(timeToRead("a".repeat(100))).toBe(7_000);
   expect(timeToRead("a".repeat(1_000))).toBe(12_000);
 });
@@ -572,8 +572,8 @@ it("a message is announced once, by a region that was there before it", async ()
   const region = $("[aria-live]");
   expect(region.getAttribute("aria-live")).toBe("polite");
   expect(region.textContent).toBe("");
-  showToast("Leave approved");
-  await until(() => expect(region.textContent).toContain("Leave approved"));
+  showToast("Playlist shared");
+  await until(() => expect(region.textContent).toContain("Playlist shared"));
   expect(document.querySelectorAll("[aria-live], [role=status], [role=alert]")).toHaveLength(1);
   expect(root).toBeTruthy();
 });
@@ -583,7 +583,7 @@ it("gives the focus to the heading when its opener is there and cannot be seen",
     <>
       <h1 tabindex="-1">People</h1>
       <fieldset disabled>
-        <button>Approve</button>
+        <button>Publish</button>
       </fieldset>
     </>
   ));
@@ -598,16 +598,16 @@ it.each([
 ])("takes the focus out of a box that is on its way out when its opener %s", (_, lose) => {
   const { $, named } = show(() => (
     <>
-      <h1 tabindex="-1">Approvals</h1>
-      <button>Approve ticked</button>
+      <h1 tabindex="-1">To publish</h1>
+      <button>Publish ticked</button>
       <div role="alertdialog" data-closed="">
-        <button>Approve</button>
+        <button>Publish</button>
       </div>
     </>
   ));
-  const opener = named("button", "Approve ticked");
+  const opener = named("button", "Publish ticked");
   lose(opener);
-  named("button", "Approve").focus();
+  named("button", "Publish").focus();
   giveBack(opener);
   expect(document.activeElement).toBe($("h1"));
 });
@@ -776,8 +776,8 @@ function besideRows() {
     <>
       <Row name="Asha" />
       <Row name="Badal" />
-      <Sheet open={open()} onOpenChange={change} beside={row()} title={`Day of ${row()}`}>
-        <p>At work.</p>
+      <Sheet open={open()} onOpenChange={change} beside={row()} title={`About ${row()}`}>
+        <p>Recites in Arabic.</p>
       </Sheet>
     </>
   ));
@@ -793,7 +793,7 @@ function besideRows() {
 it("a sheet beside a list leaves the list in use, and shows one row after another", async () => {
   const { $, named, change, pressRow } = besideRows();
   pressRow("Asha");
-  await until(() => expect($("[role=dialog]")?.textContent).toContain("Day of Asha"));
+  await until(() => expect($("[role=dialog]")?.textContent).toContain("About Asha"));
   const box = $("[role=dialog]");
   await until(() => expect(document.activeElement).toBe(box));
   // Neither dark nor locked.
@@ -803,7 +803,7 @@ it("a sheet beside a list leaves the list in use, and shows one row after anothe
   await pause(20);
 
   pressRow("Badal");
-  await until(() => expect($("[role=dialog]").textContent).toContain("Day of Badal"));
+  await until(() => expect($("[role=dialog]").textContent).toContain("About Badal"));
   expect($("[role=dialog]")).toBe(box);
   expect(change).not.toHaveBeenCalled();
   await until(() => expect(document.activeElement).toBe(box));

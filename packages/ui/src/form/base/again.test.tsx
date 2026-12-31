@@ -95,9 +95,9 @@ it("sends again when a field was added since, or it is about something else", as
 interface Person {
   id: string;
   name?: string;
-  dept?: string;
+  lang?: string;
   half?: string;
-  night?: boolean;
+  offline?: boolean;
 }
 const DEPTS = ["a", "b"].map((value) => ({ value, label: value }));
 
@@ -110,17 +110,17 @@ function person(start: Person | undefined) {
     <Form record={record()} save={idle} onSubmit={() => true}>
       <Field name="note" label="Note" />
       <Field name="name" label="Name" defaultValue={from("name")} />
-      <Field name="dept" label="Department">
-        {(c) => <Select {...c} placeholder="Choose" options={DEPTS} defaultValue={from("dept")} />}
+      <Field name="lang" label="Language">
+        {(c) => <Select {...c} placeholder="Choose" options={DEPTS} defaultValue={from("lang")} />}
       </Field>
       <RadioGroup name="half" label="Half" options={DEPTS} defaultValue={from("half")} />
-      <Checkbox name="night" label="Night" defaultChecked={from("night")} />
+      <Checkbox name="offline" label="Offline" defaultChecked={from("offline")} />
     </Form>
   ));
   return { setRecord, setLate };
 }
 
-const ALL = { name: "Rina", dept: "b", half: "a", night: true };
+const ALL = { name: "Rina", lang: "b", half: "a", offline: true };
 
 it.each(Object.entries(ALL))(
   "says so when the default of %s comes after the record",
@@ -139,7 +139,7 @@ it.each<[string, Person | undefined, Person]>([
   [
     "has other values",
     { id: "1", ...ALL },
-    { id: "1", name: "R", dept: "a", half: "b", night: false },
+    { id: "1", name: "R", lang: "a", half: "b", offline: false },
   ],
 ])("says nothing when the record %s", async (_, first, then) => {
   const { setRecord } = person(first);
@@ -163,7 +163,7 @@ it("a default that follows from a choice is not late", async () => {
 it("another default is not a late one, also in a group of buttons", async () => {
   const { setLate } = person({ id: "1", ...ALL });
   await wait(20);
-  setLate({ name: "Rina Akter", dept: "a", half: "b" });
+  setLate({ name: "Rina Akter", lang: "a", half: "b" });
   await until(() => expect(field("name").value).toBe("Rina Akter"));
   await wait(20);
   expect(report).not.toHaveBeenCalled();

@@ -13,7 +13,7 @@ WT=${WEB_TESTED:-}; WF=${WEB_RESULT:-}; [ -z "$WT" ] || { grep -q '^typecheck 0'
 for f in "$@" ${WF:+"$WF"}; do
   t=$T; [ "$f" != "$WF" ] || t=$WT
   grep -qx DONE "$f" || { echo "REFUSED: $f is not finished"; exit 1; }
-  grep -q "^${t:0:8}" "$f" || { echo "REFUSED: $f was not made on $t"; exit 1; }
+  made=$(head -1 "$f" | cut -d' ' -f1); [[ ${#made} -ge 7 && $t == "$made"* ]] || { echo "REFUSED: $f was not made on $t"; exit 1; }
   if grep -qE '^FAIL|^--- FAIL|Failed Tests|[0-9]+ failed' "$f"; then echo "REFUSED: failures in $f"; exit 1; fi
   bad=$(grep -E '^(build\+vet|lint|sqlc|openapi|unit|integration|install|generate|test|typecheck|build [a-z]+) [0-9]+' "$f" | grep -vE ' 0( ok=[0-9]+)?$' || true)
   [ -z "$bad" ] || { echo "REFUSED: $f: $bad"; exit 1; }

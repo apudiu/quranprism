@@ -6,7 +6,7 @@ import { SEARCH_FROM, type Choice } from "../pick/choice";
 import { SelectSeveral } from "./SelectSeveral";
 
 /**
- * Any number of a list whose length the company decides: its departments, the options
+ * Any number of a list whose length somebody else decides: the languages, the options
  * of a field of its own. A few stand on the page with a tick each; from 8 on they are a
  * list with a search. The form gets the same of both: FormData.getAll(name).
  */
@@ -17,7 +17,7 @@ export function ChooseSeveral(props: {
   required?: boolean;
   options: Choice[];
   defaultValue?: readonly string[];
-  /** While nothing is chosen from the list: "Choose departments". */
+  /** While nothing is chosen from the list: "Choose languages". */
   placeholder?: string;
 }): JSX.Element {
   // Once: with one more that somebody adds meanwhile, what was ticked would be gone.

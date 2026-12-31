@@ -34,7 +34,7 @@ Written by `qp content:ingest` alone.
 
 | Table | What it holds | Worth knowing |
 |---|---|---|
-| `arabic_sources` | the release of Tanzil, its notice and checksums | one row. `refused_since` is set while a check fails, and then nothing of the text is served |
+| `arabic_sources` | the release of Tanzil, its notice and checksums | one row. `refused_since` is set while a check fails, and then nothing of the text is served, nor before the first `checked_at`, the last check that passed. `words_sha256` is over our own words as ingested last, since two releases may run side by side |
 | `surahs` | the 114 Surahs, each with its own Bismillah | a trigger refuses every change except to `name`, the name in Latin letters |
 | `ayahs` | the 6,236 Ayahs, with Juz, Hizb and a fingerprint | a trigger refuses every change. `text` is without the Bismillah in front |
 | `surah_meanings` | what the names mean, in the languages of the interface | `reviewed` says whether a speaker has confirmed it. Our own words: they follow `content/names` |

@@ -43,6 +43,15 @@
   --scrim: rgb(0 0 0 / 0.4);
 }
 
+/* The way a line runs: what slides multiplies its way with it. */
+:root,
+[dir="ltr"] {
+  --forward: 1;
+}
+[dir="rtl"] {
+  --forward: -1;
+}
+
 /* A person's own choice (theme.ts). Without one, the device decides. */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -153,8 +162,10 @@
 
   --font-*: initial;
   --font-sans:
-    "Anek", "Anek Fallback", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN", system-ui,
-    sans-serif;
+    "Anek", "Vazirmatn", "Anek Fallback", "Noto Sans Bengali", "Nirmala UI", "Bangla Sangam MN",
+    system-ui, sans-serif;
+  /* Only for the Arabic of the Quran. No other face stands in for it: some lack a mark. */
+  --font-verse: "Amiri Quran";
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* rem, so that they follow the text size a person chose in the browser. */
@@ -257,29 +268,19 @@
 
 @keyframes side-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--forward)));
   }
 }
 
 @keyframes side-out {
   to {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--forward)));
   }
 }
 
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-/* A ring that begins at its top. */
-@keyframes go-round {
-  from {
-    rotate: -90deg;
-  }
-  to {
-    rotate: 270deg;
   }
 }
 
@@ -305,5 +306,11 @@
 @keyframes late {
   from {
     visibility: hidden;
+  }
+}
+
+@keyframes verse-late {
+  from {
+    opacity: 0;
   }
 }

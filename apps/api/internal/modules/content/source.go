@@ -47,13 +47,20 @@ type key struct{ surah, ayah int16 }
 
 func (k key) String() string { return fmt.Sprintf("%d:%d", k.surah, k.ayah) }
 
-// pinned is what the files say, in the shape of the tables.
-type pinned struct {
-	notice   string
+// rows are the tables of this module but the one of the source.
+type rows struct {
 	surahs   []sqlcdb.Surah
 	ayahs    []sqlcdb.Ayah
 	meanings []sqlcdb.SurahMeaning
 	sajdahs  []sqlcdb.SajdahNote
+}
+
+// pinned is what the files say, in the shape of the tables.
+type pinned struct {
+	rows
+	source sqlcdb.ArabicSource // without what the check writes there
+	at     map[key]sqlcdb.Ayah
+	sajdah map[key]bool
 }
 
 // load reads the files once and refuses them unless everything fits.
@@ -106,7 +113,7 @@ func parse(text, data, names []byte) (*pinned, error) {
 		return nil, fmt.Errorf("data file: %w", err)
 	}
 
-	p := &pinned{notice: notice}
+	p := &pinned{at: map[key]sqlcdb.Ayah{}, sajdah: map[key]bool{}}
 	var err error
 	if p.ayahs, err = readAyahs(lines, d); err != nil {
 		return nil, err
@@ -121,7 +128,17 @@ func parse(text, data, names []byte) (*pinned, error) {
 		return nil, err
 	}
 	for i := range p.ayahs {
-		p.ayahs[i].Sha256 = hexSHA256([]byte(p.ayahs[i].Text))
+		a := &p.ayahs[i]
+		a.Sha256 = hexSHA256([]byte(a.Text))
+		p.at[key{a.SurahID, a.Number}] = *a
+	}
+	for _, n := range p.sajdahs {
+		p.sajdah[key{n.SurahID, n.AyahNumber}] = true
+	}
+	p.source = sqlcdb.ArabicSource{
+		Version: Version, Name: "Tanzil Quran Text (Uthmani)", Url: "https://tanzil.net",
+		License: "Creative Commons Attribution 3.0", Notice: notice,
+		LinesSha256: linesSHA256, DataFileSha256: dataFileSHA256, WordsSha256: p.wordsSHA256(),
 	}
 	return p, nil
 }
@@ -329,6 +346,23 @@ func rebuiltSHA256(surahs []sqlcdb.Surah, ayahs []sqlcdb.Ayah) string {
 		_, _ = fmt.Fprintf(h, "%d|%d|%s%s\n", a.SurahID, a.Number, front, a.Text)
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// wordsSHA256 is over what is ours and not Tanzil's: names in Latin letters, meanings, and the
+// notes on sajdah. Its form is fixed, so that two releases of this program agree on it.
+func (r rows) wordsSHA256() string {
+	var lines []string
+	for _, s := range r.surahs {
+		lines = append(lines, fmt.Sprintf("name|%d|%s", s.ID, s.Name))
+	}
+	for _, m := range r.meanings {
+		lines = append(lines, fmt.Sprintf("meaning|%d|%s|%s|%t", m.SurahID, m.Language, m.Meaning, m.Reviewed))
+	}
+	for _, n := range r.sajdahs {
+		lines = append(lines, fmt.Sprintf("sajdah|%d|%d|%s|%t", n.SurahID, n.AyahNumber, strings.Join(n.NotCountedBy, ","), n.Reviewed))
+	}
+	slices.Sort(lines)
+	return hexSHA256([]byte(strings.Join(lines, "\n")))
 }
 
 func hexSHA256(b []byte) string {

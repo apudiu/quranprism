@@ -50,7 +50,10 @@ type Querier interface {
 	// Keeps the table from growing without end. Safe to run at any time.
 	DeleteOldLoginAttempts(ctx context.Context) error
 	DeletePasswordResetTokens(ctx context.Context, userID uuid.UUID) error
+	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
+	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
+	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
 	GetGroupByName(ctx context.Context, name string) (Group, error)
 	GetPendingEmailChange(ctx context.Context, userID uuid.UUID) (string, error)
@@ -74,6 +77,7 @@ type Querier interface {
 	JoinUserToGroup(ctx context.Context, arg JoinUserToGroupParams) error
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
+	LimitLockWait(ctx context.Context, wait string) error
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
 	// Newest first. An empty filter lets everything through. Names are looked up here and never
 	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
@@ -91,6 +95,8 @@ type Querier interface {
 	// A disabled account has none, from the next request on (ACC-7).
 	ListPermissionsForUser(ctx context.Context, userID uuid.UUID) ([]Permission, error)
 	ListStoredAyahs(ctx context.Context) ([]Ayah, error)
+	ListStoredMeanings(ctx context.Context) ([]SurahMeaning, error)
+	ListStoredSajdahNotes(ctx context.Context) ([]SajdahNote, error)
 	ListStoredSurahs(ctx context.Context) ([]Surah, error)
 	ListSurahs(ctx context.Context, language string) ([]ListSurahsRow, error)
 	// Admin user-listing. Optional case-insensitive substring filter on
@@ -107,20 +113,23 @@ type Querier interface {
 	LockLoginAttempts(ctx context.Context, email string) error
 	// Until the end of the transaction nobody else changes this user or their sessions.
 	LockUser(ctx context.Context, id uuid.UUID) (User, error)
+	MarkArabicOverdue(ctx context.Context) (int64, error)
 	MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) error
 	MarkUserEmailVerified(ctx context.Context, id uuid.UUID) error
+	PassArabic(ctx context.Context) error
 	PutSajdahNote(ctx context.Context, arg PutSajdahNoteParams) (int64, error)
 	PutSurahMeaning(ctx context.Context, arg PutSurahMeaningParams) (int64, error)
 	RecordAuditLog(ctx context.Context, arg RecordAuditLogParams) (AuditLog, error)
 	RecordConsents(ctx context.Context, arg RecordConsentsParams) error
 	RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error)
+	RefuseArabic(ctx context.Context, findings []string) error
 	RemoveUserFromGroup(ctx context.Context, arg RemoveUserFromGroupParams) error
 	RenameSurah(ctx context.Context, arg RenameSurahParams) (int64, error)
 	RevokeAllRefreshSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
 	RevokeSessionFamily(ctx context.Context, familyID uuid.UUID) error
 	RotateRefreshSession(ctx context.Context, id uuid.UUID) error
-	SetArabicFindings(ctx context.Context, arg SetArabicFindingsParams) error
+	SetArabicWords(ctx context.Context, wordsSha256 string) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	// A new wish replaces the one before, and its links stop working. Without a hash for the old
 	// address, that side counts as confirmed.

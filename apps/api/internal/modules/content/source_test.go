@@ -2,6 +2,7 @@ package content
 
 import (
 	"bytes"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestThePinnedFiles(t *testing.T) {
 		t.Errorf("put together again, the text has the checksum %s", got)
 	}
 	for _, needed := range []string{"Tanzil Project", "CHANGING IT IS NOT ALLOWED", "tanzil.net", "Version 1.1"} {
-		if !strings.Contains(p.notice, needed) {
+		if !strings.Contains(p.source.Notice, needed) {
 			t.Errorf("the notice has no %q", needed)
 		}
 	}
@@ -89,11 +90,16 @@ func TestSajdahs(t *testing.T) {
 		}
 		got[key{n.SurahID, n.AyahNumber}] = n.NotCountedBy
 	}
-	if len(got) != 15 || !slices.Equal(got[key{22, 77}], []string{"hanafi", "maliki"}) || !slices.Equal(got[key{38, 24}], []string{"shafii"}) {
-		t.Errorf("%v", got)
+	want := map[key][]string{
+		{7, 206}: {}, {13, 15}: {}, {16, 50}: {}, {17, 109}: {}, {19, 58}: {}, {22, 18}: {},
+		{22, 77}: {"hanafi", "maliki"},
+		{25, 60}: {}, {27, 26}: {}, {32, 15}: {},
+		{38, 24}: {"shafii"},
+		{41, 38}: {},
+		{53, 62}: {"maliki"}, {84, 21}: {"maliki"}, {96, 19}: {"maliki"},
 	}
-	if schools, ok := got[key{32, 15}]; !ok || schools == nil || len(schools) != 0 {
-		t.Errorf("32:15: %v, %v", schools, ok)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
 	}
 }
 
@@ -126,11 +132,20 @@ func TestOtherFilesAreRefused(t *testing.T) {
 	}
 }
 
+// copied is the pinned text as the tables would have it, to be changed at will.
+func (p *pinned) copied() rows {
+	st := rows{slices.Clone(p.surahs), slices.Clone(p.ayahs), slices.Clone(p.meanings), slices.Clone(p.sajdahs)}
+	for i := range st.sajdahs {
+		st.sajdahs[i].NotCountedBy = slices.Clone(st.sajdahs[i].NotCountedBy)
+	}
+	return st
+}
+
 // Each of these has to be seen twice: by the checksum over all lines, and by the comparison
 // that says where to look.
-func TestTheCheckSeesEveryChange(t *testing.T) {
+func TestTheCheckSeesEveryChangeOfTheText(t *testing.T) {
 	p := pinnedText(t)
-	if found := p.check(stored{p.surahs, p.ayahs}); len(found) != 0 {
+	if found := p.check(p.source, p.copied()); len(found) != 0 {
 		t.Fatalf("nothing was changed: %v", found)
 	}
 	in := func(surah, number int16) int {
@@ -138,35 +153,125 @@ func TestTheCheckSeesEveryChange(t *testing.T) {
 	}
 	i, j := in(2, 255), in(36, 1)
 	for name, tc := range map[string]struct {
-		change func(*stored)
+		change func(*rows)
 		where  string
 	}{
-		"one letter": {func(s *stored) {
+		"one letter": {func(s *rows) {
 			r := []rune(s.ayahs[i].Text)
 			r[0]++
 			s.ayahs[i].Text = string(r)
 		}, "2:255"},
-		"one letter, with a fitting fingerprint": {func(s *stored) {
+		"one letter, with a fitting fingerprint": {func(s *rows) {
 			r := []rune(s.ayahs[i].Text)
 			r[0]++
 			s.ayahs[i].Text = string(r)
 			s.ayahs[i].Sha256 = hexSHA256([]byte(s.ayahs[i].Text))
 		}, "2:255"},
-		"two Ayahs exchanged": {func(s *stored) {
+		"two Ayahs exchanged": {func(s *rows) {
 			s.ayahs[i].Text, s.ayahs[j].Text = s.ayahs[j].Text, s.ayahs[i].Text
 			s.ayahs[i].Sha256, s.ayahs[j].Sha256 = s.ayahs[j].Sha256, s.ayahs[i].Sha256
 		}, "36:1"},
-		"one missing": {func(s *stored) { s.ayahs = slices.Delete(s.ayahs, i, i+1) }, "2:255 is missing"},
-		"the Bismillah of 95 as the others have it": {func(s *stored) { s.surahs[94].Bismillah = &p.ayahs[0].Text }, "Surah 95"},
-		"a Bismillah before 9":                      {func(s *stored) { s.surahs[8].Bismillah = &p.ayahs[0].Text }, "Surah 9"},
+		"one missing": {func(s *rows) { s.ayahs = slices.Delete(s.ayahs, i, i+1) }, "2:255 is missing"},
+		"the Bismillah of 95 as the others have it": {func(s *rows) { s.surahs[94].Bismillah = &p.ayahs[0].Text }, "Surah 95"},
+		"a Bismillah before 9":                      {func(s *rows) { s.surahs[8].Bismillah = &p.ayahs[0].Text }, "Surah 9"},
 	} {
-		st := stored{slices.Clone(p.surahs), slices.Clone(p.ayahs)}
+		st := p.copied()
 		tc.change(&st)
 		if rebuiltSHA256(st.surahs, st.ayahs) == linesSHA256 {
 			t.Errorf("%s: the checksum is still the pinned one", name)
 		}
-		if found := p.check(st); !slices.Contains(found, tc.where) || !strings.HasPrefix(found[0], "the text has the checksum") {
+		if found := p.check(p.source, st); !slices.Contains(found, tc.where) || !strings.HasPrefix(found[0], "the text has the checksum") {
 			t.Errorf("%s: found %v, want the checksum and %q", name, found, tc.where)
 		}
+	}
+}
+
+// spoil changes one column of a row.
+func spoil(t *testing.T, column reflect.Value) {
+	t.Helper()
+	switch v := column.Addr().Interface().(type) {
+	case *string:
+		*v += "x"
+	case **string:
+		other := "x"
+		*v = &other
+	case *int16:
+		*v++
+	case *bool:
+		*v = !*v
+	case *[]string:
+		*v = append(*v, "hanbali")
+	default:
+		t.Fatalf("a column of type %s", column.Type())
+	}
+}
+
+// Every column of every table counts, and so does a row too many or too few.
+func TestTheCheckSeesEveryColumnAndRow(t *testing.T) {
+	p := pinnedText(t)
+	sees := func(what string, change func(*sqlcdb.ArabicSource, *rows)) {
+		t.Helper()
+		source, st := p.source, p.copied()
+		change(&source, &st)
+		if len(p.check(source, st)) == 0 {
+			t.Errorf("%s: not seen", what)
+		}
+	}
+	written := []string{"IngestedAt", "RefusedSince", "Findings", "CheckedAt", "OverdueSince"} // while it runs
+	for i := range reflect.TypeFor[sqlcdb.ArabicSource]().NumField() {
+		if name := reflect.TypeFor[sqlcdb.ArabicSource]().Field(i).Name; !slices.Contains(written, name) {
+			sees("source "+name, func(s *sqlcdb.ArabicSource, _ *rows) { spoil(t, reflect.ValueOf(s).Elem().Field(i)) })
+		}
+	}
+	for table := range reflect.TypeFor[rows]().NumField() {
+		of := func(st *rows) reflect.Value { // the slice of that table
+			return []reflect.Value{
+				reflect.ValueOf(&st.surahs), reflect.ValueOf(&st.ayahs), reflect.ValueOf(&st.meanings), reflect.ValueOf(&st.sajdahs),
+			}[table].Elem()
+		}
+		name := reflect.TypeFor[rows]().Field(table).Name
+		const row = 5
+		for i := range of(&rows{}).Type().Elem().NumField() {
+			sees(name+" "+of(&rows{}).Type().Elem().Field(i).Name, func(_ *sqlcdb.ArabicSource, st *rows) { spoil(t, of(st).Index(row).Field(i)) })
+		}
+		sees(name+" without a row", func(_ *sqlcdb.ArabicSource, st *rows) {
+			s := of(st)
+			s.Set(reflect.AppendSlice(s.Slice3(0, row, row), s.Slice(row+1, s.Len())))
+		})
+		sees(name+" with a row too many", func(_ *sqlcdb.ArabicSource, st *rows) {
+			s := of(st)
+			s.Set(reflect.Append(s, s.Index(row)))
+			spoil(t, s.Index(s.Len()-1).Field(0))
+			spoil(t, s.Index(s.Len()-1).Field(1))
+		})
+	}
+}
+
+// While a new version is rolled out, the words in the tables may be those of another one.
+func TestWordsOfAnotherRelease(t *testing.T) {
+	p := pinnedText(t)
+	source, st := p.source, p.copied()
+	st.meanings[7].Meaning, st.meanings[7].Reviewed = "better", true
+	st.sajdahs[3].Reviewed = true
+	source.WordsSha256 = st.wordsSHA256()
+	if found := p.check(source, st); len(found) != 0 {
+		t.Errorf("as another release ingested them: %v", found)
+	}
+	st.meanings[8].Meaning = "changed later"
+	if found := p.check(source, st); len(found) != 1 {
+		t.Errorf("changed after that: %v", found)
+	}
+}
+
+// Meanings are easily exchanged, and no program sees that the sun is now called the night.
+// Whoever changes this file reads the changed lines, has a speaker look at them, and then
+// puts the new checksum here.
+func TestTheNamesAreThoseThatWereRead(t *testing.T) {
+	b, err := files.ReadFile("names/surah-names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hexSHA256(b); got != "94e036e0ac2fcb13c686f2284e1a5d2f157bfaeca18e494bf74b7a0f8c8a94a0" {
+		t.Errorf("surah-names.json was changed; it has the checksum %s now", got)
 	}
 }

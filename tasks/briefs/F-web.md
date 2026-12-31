@@ -1,6 +1,6 @@
 # F-web · The base of the web app
 
-Worktree `wt-webapp`, branch `work/t-004-web`, from `work/t-004-admin-1` (it holds the shared components, the client and the API of the foundation). Yours: `apps/web`, `infra/docker/web.Dockerfile` as far as the web app
+Worktree `wt-webapp`, branch `work/t-004-web`, from the joined foundation (it holds the shared components, the client and the API of the foundation). Yours: `apps/web`, `infra/docker/web.Dockerfile` as far as the web app
 needs it, `docs/i18n-review.md`. Not yours: `packages/*` and `apps/admin` (say what you need), `apps/api`.
 
 The web app is made from the public site of the owner's newer app (path in your prompt, read only, for you alone: `apps/marketing`). What is in `apps/web/src` now is a stopgap and goes. Read `tasks/plans/V1-CONTRACTS.md`, sections 7 and 8 above all,

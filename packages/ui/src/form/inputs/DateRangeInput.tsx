@@ -4,7 +4,6 @@ import { Show, createEffect, createMemo, createSignal, createUniqueId, untrack }
 import { Field, useForm, type FieldControl } from "../../form";
 import { whileOpen } from "../../overlay/Dialog";
 import { useUi } from "../../provider";
-import type { DayTone } from "./Calendar";
 import { parseDate, writeDate } from "./date-text";
 import { DateBox, fillIn, type DateLimits } from "./DateBox";
 import { useInputs } from "./settings";
@@ -26,7 +25,6 @@ export function DateRangeInput(
   props: DateLimits & {
     from: RangeEnd;
     to: RangeEnd;
-    dayTone?: DayTone;
     disabled?: boolean;
     /** Each time one changes: "" for an empty one, undefined for one that cannot be read. */
     onRead?: (from: string | undefined, to: string | undefined) => void;
@@ -154,7 +152,6 @@ export function DateRangeInput(
             start={start()}
             min={props.min}
             max={props.max}
-            dayTone={props.dayTone}
             onPick={pick}
           />
         )}

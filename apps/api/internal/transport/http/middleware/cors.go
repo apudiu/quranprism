@@ -3,18 +3,7 @@ package middleware
 import (
 	"net/http"
 	"slices"
-	"strings"
 )
-
-// publicPaths answer everybody alike, so that any page may read them and one copy in a
-// cache serves all. A path stands for itself and what lies below it.
-var publicPaths = []string{"/v1/surahs", "/v1/juz"}
-
-func isPublic(path string) bool {
-	return slices.ContainsFunc(publicPaths, func(p string) bool {
-		return path == p || strings.HasPrefix(path, p+"/")
-	})
-}
 
 // CORS lets the listed origins, which are our own apps, call the API with
 // credentials, so that the refresh cookie flows. Public paths are open to every origin

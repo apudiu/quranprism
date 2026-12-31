@@ -7,7 +7,7 @@ type Maybe<T> = T | null | undefined;
  * Nothing in, nothing out: an empty value is "", never today, 1970 or zero.
  */
 export interface Formatters {
-  /** A calendar date, "2026-01-31": a birthday or a pay date, the same day everywhere. */
+  /** A calendar date, "2026-01-31": the day a book came out, the same day everywhere. */
   date(isoDate: Maybe<string>): string;
   /** An instant, as the API sends every timestamp, shown in the given time zone. */
   dateTime(isoInstant: Maybe<string>): string;

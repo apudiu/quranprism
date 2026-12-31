@@ -1,18 +1,27 @@
 /*
- * Anek (Ek Type, OFL): Latin and Bangla drawn as one family. subset.py made the
- * files. Each loads only when the page has a character of its range.
- *
- * ?no-inline: a file under 4 KB would become a data: address, which the page
- * policy refuses.
+ * Anek (Ek Type), Latin and Bangla drawn as one family; Vazirmatn (Saber Rastikerdar) for Persian;
+ * Amiri Quran (Khaled Hosny) for the verses. All OFL. subset.py made the files. Each loads only
+ * when the page has a character of its range.
  */
 @font-face {
   font-family: "Anek";
   font-weight: 400 700;
   font-display: swap;
-  src: url("./anek-latin.woff2?no-inline") format("woff2");
+  src: url("./anek-latin.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The marks of a transliteration: Al-Fātiḥah (LOC-6). */
+@font-face {
+  font-family: "Anek";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./anek-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-02FF, U+0323,
+    U+0331, U+1E00-1EFF;
 }
 
 /* A name shows at once in the device's own Bangla font, and does not change late. */
@@ -20,17 +29,32 @@
   font-family: "Anek";
   font-weight: 400 700;
   font-display: fallback;
-  src: url("./anek-bangla.woff2?no-inline") format("woff2");
-  unicode-range: U+0951-0952, U+0964-0965, U+0980-09F2, U+09F4-09FE, U+200C-200D, U+25CC;
+  src: url("./anek-bangla.woff2") format("woff2");
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
 }
 
-/* Only the taka sign, so that an amount does not load all of Bangla. */
+/* Persian, and Arabic names in a page of another language. Not for a verse. */
 @font-face {
-  font-family: "Anek";
+  font-family: "Vazirmatn";
   font-weight: 400 700;
   font-display: swap;
-  src: url("./anek-taka.woff2?no-inline") format("woff2");
-  unicode-range: U+09F3;
+  src: url("./vazirmatn.woff2") format("woff2");
+  unicode-range:
+    U+0600-0605, U+060C-061B, U+061F-06FF, U+0750-077F, U+200C-200E, U+FB50-FDCF, U+FDF0-FDFF,
+    U+FE70-FEFC;
+}
+
+/*
+ * The verse: a face made for the Quran, with every mark of the Tanzil text (CMP-6). "block" shows
+ * nothing for three seconds at the most; after that the class "verse" goes on waiting (kit.css).
+ */
+@font-face {
+  font-family: "Amiri Quran";
+  font-weight: 400;
+  font-display: block;
+  src: url("./amiri-quran.woff2") format("woff2");
+  unicode-range:
+    U+0020, U+00A0, U+060C, U+0615-061F, U+0621-06FF, U+08F0-08F3, U+200C-200F, U+FD3E-FD3F;
 }
 
 /*

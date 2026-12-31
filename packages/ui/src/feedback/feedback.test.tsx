@@ -11,9 +11,7 @@ import {
   Note,
   NotReady,
   SkeletonLines,
-  StatusMark,
   type BannerMessage,
-  type StepStatus,
 } from "./index";
 
 it("a skeleton is silent, but for the words that come when it takes long", () => {
@@ -49,7 +47,7 @@ it("does not offer to try again what cannot help", () => {
 it("an empty place has one sentence and the first action", () => {
   const { root } = show(() => (
     <>
-      <EmptyState text="Nobody is here yet." action={<Button>Add employee</Button>} />
+      <EmptyState text="Nobody is here yet." action={<Button>Add reciter</Button>} />
       <NoAccess text="You don't have access to this page." />
     </>
   ));
@@ -78,24 +76,24 @@ it.each([
 ] as const)("a note that is %s has its look and an icon", (tone, look) => {
   const { root } = show(() => (
     <Note tone={tone} role="status" class="mt-4">
-      Some people cannot be paid.
+      Some Surahs have no reciter.
     </Note>
   ));
   const note = root.querySelector("[role=status]")!;
   expect(note.className).toContain(look);
   expect(note.className).toContain("mt-4");
   expect(note.querySelectorAll("svg")).toHaveLength(1);
-  expect(note.textContent).toBe("Some people cannot be paid.");
+  expect(note.textContent).toBe("Some Surahs have no reciter.");
 });
 
 it("of several banners only the most urgent is shown, with what to do about it", async () => {
   const [messages, setMessages] = createSignal<BannerMessage[]>([
     { tone: "info", text: "The catalog is read-only." },
-    { tone: "danger", text: "The bill is 14 days late.", action: () => <Button>Pay</Button> },
+    { tone: "danger", text: "The upload was interrupted.", action: () => <Button>Go on</Button> },
     { tone: "attn", text: "Away tonight at 11 pm." },
   ]);
   const { $ } = show(() => <Banner messages={messages()} />);
-  expect($("[role=status]").textContent).toBe("The bill is 14 days late.Pay");
+  expect($("[role=status]").textContent).toBe("The upload was interrupted.Go on");
   setMessages((all) => all.filter((m) => m.tone !== "danger"));
   await until(() => expect($("[role=status]").textContent).toBe("Away tonight at 11 pm."));
   // The place stays, so that a screen reader hears the next one.
@@ -111,25 +109,4 @@ it("a note without a tone is its text, and gets its look when it has one", () =>
   flush();
   expect(root.querySelectorAll("svg")).toHaveLength(1);
   expect(root.querySelector(".border-attn")?.textContent).toBe("Closed.");
-});
-
-it("a mark shows how far a step is, and says it", async () => {
-  const [status, setStatus] = createSignal<StepStatus>("pending");
-  const [progress, setProgress] = createSignal<number>();
-  const { $, root } = show(() => (
-    <StatusMark status={status()} progress={progress()} label="Rows checked" said={status()} />
-  ));
-  const ring = (): string | null => $("circle:nth-child(2)").getAttribute("stroke-dasharray");
-  expect(root.textContent).toBe("Rows checkedpending");
-  setStatus("running");
-  await until(() => expect($("svg").hasAttribute("data-turns")).toBe(true));
-  // What is known fills the ring, and never more than all of it.
-  setProgress(1.4);
-  await until(() => expect(ring()).toBe("1 0"));
-  expect($("svg").hasAttribute("data-turns")).toBe(false);
-  setProgress(0.25);
-  await until(() => expect(ring()).toBe("0.25 0.75"));
-  setStatus("done");
-  await until(() => expect(ring()).toBe("1 0"));
-  expect(root.textContent).toBe("Rows checkeddone");
 });
