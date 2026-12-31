@@ -70,7 +70,9 @@ Three images. All take their settings from the environment.
   Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **The same file with `--target worker`** holds the same `qp` with `ffmpeg`, for `serve:worker`. It does not start when ffmpeg does not work. The version is pinned, because another one may measure
   a little differently. Alpine keeps only the newest: when the build no longer finds it, take the next one, and run `make test-media`.
-  Each ffmpeg may take 512 MB. API and worker need room in `/tmp` for the files they work on; what a killed process left there is removed at the next start. Let the worker reach only the store, the databases, NATS and the mail server: ffmpeg reads files of strangers there.
+  Each ffmpeg may take 512 MB. API and worker need room in `/tmp` for the files they work on; what a killed process left there is removed at the next start. For the API that is the zip of a whole Surah: up to 1.4 GB (Surah 2 with 5 MB for each Ayah), and four uploads may run at once.
+  A proxy in front may take less: Cloudflare refuses requests of more than 100 MB on its smaller plans, and Surah 2 has more. Its files can then only be uploaded one by one.
+  Let the worker reach only the store, the databases, NATS and the mail server: ffmpeg reads files of strangers there.
 - **`infra/docker/web.Dockerfile`** (context: the root, `--build-arg APP=web` or `admin`) is a server that Bun runs on `PORT`. The browser asks `/v1` on the address of the page, and the proxy in front hands it on to
   the API, or `VITE_API_BASE_URL` names the API when the image is built. The admin app also needs `--build-arg VITE_WEB_URL=https://…`,
   the address of the web app: whoever is no member of staff is sent there. Without it the build fails.
