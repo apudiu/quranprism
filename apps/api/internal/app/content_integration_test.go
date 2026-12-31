@@ -48,16 +48,19 @@ func startWithText(t *testing.T) *apptest.App {
 	return a
 }
 
-// behindTheTriggers is somebody with full rights on the database, or a disk that fails.
+// behindTheTriggers is somebody with full rights on the database, or a disk that fails. Foreign
+// keys still hold. All in one statement: one that fails must not leave the triggers of the
+// database, which all tests share, switched off for the rest of them.
 func behindTheTriggers(a *apptest.App, statement string) {
-	all := func(what string) {
-		for _, table := range []string{"ayahs", "surahs", "segments", "surah_comparisons", "audio_uploads", "audio_files", "listening_checks"} {
-			a.Exec(`ALTER TABLE ` + table + ` ` + what + ` TRIGGER USER`)
-		}
-	}
-	all("DISABLE")
-	a.Exec(statement)
-	all("ENABLE")
+	a.Exec(`DO $all$
+		DECLARE
+			guarded REGCLASS[] := ARRAY (SELECT DISTINCT tgrelid::REGCLASS FROM pg_trigger WHERE NOT tgisinternal);
+			one REGCLASS;
+		BEGIN
+			FOREACH one IN ARRAY guarded LOOP EXECUTE format('ALTER TABLE %s DISABLE TRIGGER USER', one); END LOOP;
+			EXECUTE $one$` + statement + `$one$;
+			FOREACH one IN ARRAY guarded LOOP EXECUTE format('ALTER TABLE %s ENABLE TRIGGER USER', one); END LOOP;
+		END $all$`)
 }
 
 func get(t *testing.T, a *apptest.App, want int, path string) apptest.Fields {

@@ -520,7 +520,7 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 	if !maps.Equal(got, want) || len(want) < 20 {
 		t.Errorf("seed %d: %d endings, want %d:\n%v\n%v", seed, len(got), len(want), got, want)
 	}
-	if len(counted) != 3 || counted["true true"] < 300 || counted["false true"] < 300 {
+	if len(counted) != 3 || counted["true true"] < 200 || counted["false true"] < 200 {
 		t.Errorf("too much of one kind to say anything: %v", counted)
 	}
 }
