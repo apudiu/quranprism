@@ -74,6 +74,7 @@ var byConstraint = map[string]*httperr.E{
 	"permission_records_document_name":           httperr.Invalid("document_name", "a name is needed"),
 	"permission_records_withdrawal_has_a_reason": httperr.Invalid("reason", "a reason is needed"),
 	"permission_scope_same_source":               httperr.Invalid("edition_ids", "this Source has no such Edition"),
+	"permission_scope_reciter_of_the_source":     httperr.Invalid("reciter_ids", "this Source has no such Reciter"),
 
 	"text_versions_reason":            httperr.Invalid("reason", "a reason is needed"),
 	"import_checks_reason":            httperr.Invalid("reason", "a reason is needed"),
@@ -81,13 +82,15 @@ var byConstraint = map[string]*httperr.E{
 	"text_versions_are_compared":      errNotCompared,
 	"surah_comparisons_say_with_what": httperr.Invalid("compared_with", "say with what it was compared"),
 
-	"country_blocks_name_one":        httperr.Invalid("source_id", "name one: a Source or an Edition"),
+	"country_blocks_name_one":        httperr.Invalid("source_id", "name one: a Source, an Edition or a Reciter"),
 	"country_blocks_country":         httperr.Invalid("country", "no country of ISO 3166-1"),
 	"country_blocks_reason":          httperr.Invalid("reason", "a reason is needed"),
 	"country_blocks_source_once":     errBlocked,
 	"country_blocks_edition_once":    errBlocked,
+	"country_blocks_reciter_once":    errBlocked,
 	"country_blocks_source_id_fkey":  httperr.Invalid("source_id", "there is no such Source"),
 	"country_blocks_edition_id_fkey": httperr.Invalid("edition_id", "there is no such Edition"),
+	"country_blocks_reciter_id_fkey": httperr.Invalid("reciter_id", "there is no such Reciter"),
 }
 
 var (

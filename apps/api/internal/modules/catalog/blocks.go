@@ -14,10 +14,11 @@ import (
 	"github.com/apudiu/quranprism/api/internal/transport/http/param"
 )
 
-// CreateCountryBlockRequest keeps a Source or an Edition out of a country (SRC-8).
+// CreateCountryBlockRequest keeps a Source, an Edition or a Reciter out of a country (SRC-8).
 type CreateCountryBlockRequest struct {
-	SourceID  *uuid.UUID `json:"source_id,omitempty" format:"uuid" doc:"All of a Source. Name this or edition_id."`
+	SourceID  *uuid.UUID `json:"source_id,omitempty" format:"uuid" doc:"All of a Source. Name this, edition_id or reciter_id."`
 	EditionID *uuid.UUID `json:"edition_id,omitempty" format:"uuid"`
+	ReciterID *uuid.UUID `json:"reciter_id,omitempty" format:"uuid"`
 	Country   string     `json:"country" pattern:"^[A-Z]{2}$" example:"GB" doc:"ISO 3166-1."`
 	Reason    string     `json:"reason" minLength:"1" maxLength:"2000" doc:"The law or the licence. Only staff see it."`
 }
@@ -27,6 +28,7 @@ type CountryBlockView struct {
 	ID            uuid.UUID  `json:"id" format:"uuid"`
 	SourceID      *uuid.UUID `json:"source_id" format:"uuid"`
 	EditionID     *uuid.UUID `json:"edition_id" format:"uuid"`
+	ReciterID     *uuid.UUID `json:"reciter_id" format:"uuid"`
 	Country       string     `json:"country"`
 	Reason        string     `json:"reason"`
 	CreatedBy     *uuid.UUID `json:"created_by" format:"uuid"`
@@ -37,22 +39,23 @@ type CountryBlockView struct {
 func countryBlockView(r sqlcdb.ListCountryBlocksRow) CountryBlockView {
 	b := r.CountryBlock
 	return CountryBlockView{
-		ID: b.ID, SourceID: staff.IDOrNil(b.SourceID), EditionID: staff.IDOrNil(b.EditionID), Country: b.Country, Reason: b.Reason,
+		ID: b.ID, SourceID: staff.IDOrNil(b.SourceID), EditionID: staff.IDOrNil(b.EditionID), ReciterID: staff.IDOrNil(b.ReciterID), Country: b.Country, Reason: b.Reason,
 		CreatedBy: staff.IDOrNil(b.CreatedBy), CreatedByName: r.CreatedByName, CreatedAt: b.CreatedAt,
 	}
 }
 
 // CountryBlockFilter narrows the list.
 type CountryBlockFilter struct {
-	SourceID  param.ID `query:"source_id" format:"uuid" doc:"Blocks of the Source itself, without those of its Editions."`
+	SourceID  param.ID `query:"source_id" format:"uuid" doc:"Blocks of the Source itself, without those of its Editions and Reciters."`
 	EditionID param.ID `query:"edition_id" format:"uuid"`
+	ReciterID param.ID `query:"reciter_id" format:"uuid"`
 	Country   string   `query:"country" pattern:"^[A-Z]{2}$"`
 }
 
 // CountryBlocks lists them by country.
 func (s *Service) CountryBlocks(ctx context.Context, page pagination.Query, f CountryBlockFilter) ([]CountryBlockView, int64, error) {
 	rows, err := s.q.ListCountryBlocks(ctx, sqlcdb.ListCountryBlocksParams{
-		SourceID: staff.OrNull(f.SourceID.Ptr()), EditionID: staff.OrNull(f.EditionID.Ptr()), Country: staff.TextOrNil(f.Country),
+		SourceID: staff.OrNull(f.SourceID.Ptr()), EditionID: staff.OrNull(f.EditionID.Ptr()), ReciterID: staff.OrNull(f.ReciterID.Ptr()), Country: staff.TextOrNil(f.Country),
 		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
 	items, total := staff.Viewed(rows, countryBlockView, func(r sqlcdb.ListCountryBlocksRow) int64 { return r.Total })
@@ -62,7 +65,7 @@ func (s *Service) CountryBlocks(ctx context.Context, page pagination.Query, f Co
 // BlockCountry adds a block. It holds from the next request on.
 func (s *Service) BlockCountry(ctx context.Context, who audit.Actor, req CreateCountryBlockRequest) (CountryBlockView, error) {
 	p := sqlcdb.CreateCountryBlockParams{
-		SourceID: staff.OrNull(req.SourceID), EditionID: staff.OrNull(req.EditionID), Country: req.Country, CreatedBy: staff.ActorID(who),
+		SourceID: staff.OrNull(req.SourceID), EditionID: staff.OrNull(req.EditionID), ReciterID: staff.OrNull(req.ReciterID), Country: req.Country, CreatedBy: staff.ActorID(who),
 	}
 	staff.Put(&p.Reason, &req.Reason)
 	var id uuid.UUID
@@ -93,6 +96,14 @@ func openForBlock(ctx context.Context, tx db.Tx, req CreateCountryBlockRequest) 
 	if source == nil && req.EditionID != nil {
 		missing = byConstraint["country_blocks_edition_id_fkey"]
 		of, err := tx.GetEdition(ctx, *req.EditionID)
+		if of, err = staff.Held(of, err, missing); err != nil {
+			return err
+		}
+		source = &of.SourceID
+	}
+	if source == nil && req.ReciterID != nil {
+		missing = byConstraint["country_blocks_reciter_id_fkey"]
+		of, err := tx.GetReciter(ctx, *req.ReciterID)
 		if of, err = staff.Held(of, err, missing); err != nil {
 			return err
 		}

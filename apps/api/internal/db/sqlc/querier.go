@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	AcceptBatch(ctx context.Context, batchID uuid.UUID) (int64, error)
 	AddEditionsToScope(ctx context.Context, arg AddEditionsToScopeParams) error
+	AddRecitersToScope(ctx context.Context, arg AddRecitersToScopeParams) error
 	AllowTextPurge(ctx context.Context, sourceID uuid.UUID) error
 	AnswerImportChecks(ctx context.Context, arg AnswerImportChecksParams) (int64, error)
 	AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)

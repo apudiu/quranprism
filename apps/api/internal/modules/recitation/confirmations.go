@@ -31,7 +31,7 @@ const maxTake = 50 << 20
 
 var takeName = regexp.MustCompile(`^[0-9a-f]{64}\.(wav|flac|mp3)$`)
 
-func takeKey(reciter uuid.UUID, name string) string { return "takes/" + reciter.String() + "/" + name }
+func takeKey(reciter uuid.UUID, name string) string { return catalog.RawTakes(reciter) + name }
 
 // RawTake names an uploaded sample for the confirmation that is written next.
 type RawTake struct {

@@ -25,8 +25,9 @@ import (
 type CreatePermissionRecordRequest struct {
 	FollowsID             *uuid.UUID  `json:"follows_id,omitempty" format:"uuid" doc:"The record that this one changes or renews. That one ends on the day before this one begins, and does not come back."`
 	Uses                  []string    `json:"uses" minItems:"1" uniqueItems:"true" enum:"text_display,recording,audio_hosting,audio_streaming,storage"`
-	WholeSource           bool        `json:"whole_source" doc:"For everything of this Source, also what comes later. Else edition_ids says for what."`
+	WholeSource           bool        `json:"whole_source" doc:"For everything of this Source, also what comes later. Else edition_ids and reciter_ids say for what."`
 	EditionIDs            []uuid.UUID `json:"edition_ids,omitempty" maxItems:"100" uniqueItems:"true"`
+	ReciterIDs            []uuid.UUID `json:"reciter_ids,omitempty" maxItems:"100" uniqueItems:"true" doc:"Whose recordings it is for. For their audio only: the text needs its Edition here."`
 	Worldwide             bool        `json:"worldwide" doc:"Else countries says where."`
 	Countries             []string    `json:"countries,omitempty" uniqueItems:"true" doc:"ISO 3166-1, in capital letters."`
 	ValidFrom             string      `json:"valid_from" format:"date" doc:"The first day. All days are those of UTC."`
@@ -56,6 +57,7 @@ type PermissionRecordView struct {
 	Uses                  []string           `json:"uses" enum:"text_display,recording,audio_hosting,audio_streaming,storage"`
 	WholeSource           bool               `json:"whole_source"`
 	EditionIDs            []uuid.UUID        `json:"edition_ids"`
+	ReciterIDs            []uuid.UUID        `json:"reciter_ids"`
 	Worldwide             bool               `json:"worldwide"`
 	Countries             []string           `json:"countries"`
 	ValidFrom             string             `json:"valid_from" format:"date"`
@@ -85,7 +87,7 @@ func permissionRecordView(r sqlcdb.ListPermissionRecordsRow) PermissionRecordVie
 	_ = json.Unmarshal(p.Ending, &ending) // the view made it, and a test reads it
 	return PermissionRecordView{
 		ID: p.ID, SourceID: p.SourceID, SourceSlug: r.SourceSlug, FollowsID: staff.IDOrNil(p.FollowsID), FollowedByID: staff.IDOrNil(p.FollowedByID),
-		Uses: p.Uses, WholeSource: p.WholeSource, EditionIDs: p.EditionIds, Worldwide: p.Worldwide, Countries: p.Countries,
+		Uses: p.Uses, WholeSource: p.WholeSource, EditionIDs: p.EditionIds, ReciterIDs: p.ReciterIds, Worldwide: p.Worldwide, Countries: p.Countries,
 		ValidFrom: p.ValidFrom.Time.Format(time.DateOnly), ValidUntil: staff.DayOrNil(p.ValidUntil), Status: p.Status, DaysLeft: p.DaysLeft, Ending: ending,
 		Credit: p.Credit, UpdateDuties: p.UpdateDuties, OnlyWhileTextIsLatest: p.OnlyWhileTextIsLatest,
 		DocumentName: p.DocumentName, DocumentType: p.DocumentType, DocumentBytes: p.DocumentBytes, DocumentSHA256: p.DocumentSha256,
@@ -98,6 +100,7 @@ func permissionRecordView(r sqlcdb.ListPermissionRecordsRow) PermissionRecordVie
 type PermissionRecordFilter struct {
 	SourceID     param.ID `query:"source_id" format:"uuid"`
 	EditionID    param.ID `query:"edition_id" format:"uuid" doc:"Those that name this Edition, or are for its whole Source."`
+	ReciterID    param.ID `query:"reciter_id" format:"uuid" doc:"The same for a Reciter."`
 	Status       string   `query:"status" enum:"in_force,not_yet,ended,replaced,withdrawn"`
 	EndingWithin int32    `query:"ending_within" minimum:"0" maximum:"3650" doc:"Those with which something ends within so many days. 0 for all."`
 }
@@ -105,7 +108,7 @@ type PermissionRecordFilter struct {
 // PermissionRecords lists them, the one that ends first at the top.
 func (s *Service) PermissionRecords(ctx context.Context, page pagination.Query, f PermissionRecordFilter) ([]PermissionRecordView, int64, error) {
 	p := sqlcdb.ListPermissionRecordsParams{
-		SourceID: staff.OrNull(f.SourceID.Ptr()), EditionID: staff.OrNull(f.EditionID.Ptr()), Status: staff.TextOrNil(f.Status),
+		SourceID: staff.OrNull(f.SourceID.Ptr()), EditionID: staff.OrNull(f.EditionID.Ptr()), ReciterID: staff.OrNull(f.ReciterID.Ptr()), Status: staff.TextOrNil(f.Status),
 		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	}
 	if f.EndingWithin > 0 {
@@ -129,10 +132,12 @@ func (s *Service) PermissionRecord(ctx context.Context, id uuid.UUID) (Permissio
 // CreatePermissionRecord writes a record and its scope at once. Neither changes afterwards.
 func (s *Service) CreatePermissionRecord(ctx context.Context, who audit.Actor, source uuid.UUID, req CreatePermissionRecordRequest) (PermissionRecordView, error) {
 	// The same id has several spellings, and could stand there twice.
-	slices.SortFunc(req.EditionIDs, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	req.EditionIDs = slices.Compact(req.EditionIDs)
-	if req.WholeSource != (len(req.EditionIDs) == 0) {
-		return PermissionRecordView{}, httperr.Invalid("edition_ids", "either whole_source is true, or the Editions are named")
+	for _, ids := range []*[]uuid.UUID{&req.EditionIDs, &req.ReciterIDs} {
+		slices.SortFunc(*ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+		*ids = slices.Compact(*ids)
+	}
+	if req.WholeSource != (len(req.EditionIDs)+len(req.ReciterIDs) == 0) {
+		return PermissionRecordView{}, httperr.Invalid("edition_ids", "either whole_source is true, or the Editions and Reciters are named")
 	}
 	p := sqlcdb.CreatePermissionRecordParams{
 		SourceID: source, FollowsID: staff.OrNull(req.FollowsID), Uses: slices.Sorted(slices.Values(req.Uses)), WholeSource: req.WholeSource,
@@ -177,8 +182,19 @@ func (s *Service) CreatePermissionRecord(ctx context.Context, who audit.Actor, s
 		if err != nil || req.WholeSource {
 			return c, err
 		}
-		c.Changes["edition_ids"] = map[string]any{"from": nil, "to": req.EditionIDs}
-		return c, tx.AddEditionsToScope(ctx, sqlcdb.AddEditionsToScopeParams{RecordID: id, SourceID: source, EditionIds: req.EditionIDs})
+		if len(req.EditionIDs) > 0 {
+			c.Changes["edition_ids"] = map[string]any{"from": nil, "to": req.EditionIDs}
+			if err := tx.AddEditionsToScope(ctx, sqlcdb.AddEditionsToScopeParams{RecordID: id, SourceID: source, EditionIds: req.EditionIDs}); err != nil {
+				return nil, err
+			}
+		}
+		if len(req.ReciterIDs) > 0 {
+			c.Changes["reciter_ids"] = map[string]any{"from": nil, "to": req.ReciterIDs}
+			if err := tx.AddRecitersToScope(ctx, sqlcdb.AddRecitersToScopeParams{RecordID: id, SourceID: source, ReciterIds: req.ReciterIDs}); err != nil {
+				return nil, err
+			}
+		}
+		return c, nil
 	})
 	if err != nil {
 		return PermissionRecordView{}, err
