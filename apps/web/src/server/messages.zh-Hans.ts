@@ -16,4 +16,7 @@ export const texts: SameTexts<typeof en> = {
     title: "出了点问题",
     text: "无法生成此页面。请稍后重试。",
   },
+  link: {
+    noScript: "请在浏览器中启用 JavaScript，然后重新打开邮件中的链接。",
+  },
 };

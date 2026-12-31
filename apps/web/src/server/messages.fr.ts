@@ -17,4 +17,7 @@ export const texts: SameTexts<typeof en> = {
     title: "Un problème est survenu",
     text: "Cette page n’a pas pu être créée. Réessayez dans un instant.",
   },
+  link: {
+    noScript: "Activez JavaScript dans votre navigateur, puis ouvrez de nouveau le lien de l’e-mail.",
+  },
 };

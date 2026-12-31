@@ -13,4 +13,7 @@ export const texts = {
     title: "Something went wrong",
     text: "This page could not be made. Try again in a moment.",
   },
+  link: {
+    noScript: "Turn on JavaScript in your browser, then open the link in the email again.",
+  },
 };

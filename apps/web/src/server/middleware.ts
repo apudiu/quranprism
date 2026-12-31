@@ -10,15 +10,24 @@ import { brotliCompress, constants, gzip } from "node:zlib";
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 import manifest from "virtual:solid-manifest";
 
+import { isAccountPage, isMailLink } from "~/lib/account-pages";
 import { loadEveryText, takenFiles } from "~/lib/i18n";
-import type { Language } from "~/lib/i18n/languages";
+import { LAST_RESORT, type Language } from "~/lib/i18n/languages";
 import { isPage } from "~/lib/pages";
-import { inLanguage, languageOf } from "~/lib/paths";
+import { inLanguage, languageOf, withoutLanguage } from "~/lib/paths";
 import { Router } from "~/router";
 import { straight } from "~/server/addresses";
 import { connect } from "~/server/api";
 import { pageFailed } from "~/server/log";
-import { appManifest, chooserPage, failedPage, offlinePage, type PlainPage } from "~/server/plain";
+import {
+  accountChooser,
+  appManifest,
+  chooserPage,
+  failedPage,
+  mailLinkPage,
+  offlinePage,
+  type PlainPage,
+} from "~/server/plain";
 import { policy, withoutNonce } from "~/server/policy";
 import { readSettings } from "~/server/settings";
 import { standIn } from "~/server/stand-in";
@@ -37,6 +46,8 @@ const ALWAYS = {
   "Strict-Transport-Security": "max-age=31536000",
 };
 const KEPT_BY_NOBODY = { "Cache-Control": "no-store" };
+/** A page of an account, though it says nothing about anybody. */
+const FOR_ONE = { "Cache-Control": "private, no-store" };
 /**
  * A browser asks each time whether it changed. The CDN keeps it for a minute, as the API lets it
  * keep the catalog: something withdrawn is gone within five (S35). Never an old one meanwhile.
@@ -83,10 +94,15 @@ async function sent(
 const HTML = { "Content-Type": "text/html; charset=utf-8" };
 const from = { api: import.meta.env.VITE_API_BASE_URL, media: settings.mediaOrigins };
 
-const plain = (request: Request, page: PlainPage, status = 200): Promise<Response> =>
+const plain = (
+  request: Request,
+  page: PlainPage,
+  status = 200,
+  kept: Record<string, string> = status < 500 ? KEPT_BY_THE_CDN : KEPT_BY_NOBODY,
+): Promise<Response> =>
   sent(request, page.html, status, {
     ...HTML,
-    ...(status < 500 ? KEPT_BY_THE_CDN : KEPT_BY_NOBODY),
+    ...kept,
     "Content-Security-Policy": policy(page.scripts, page.styles, from),
   });
 
@@ -134,8 +150,21 @@ const forEverybody: StartMiddleware = async (event, next) => {
   if (right !== undefined) {
     return new Response(null, {
       status: 308,
-      headers: { ...ALWAYS, ...KEPT_BY_THE_CDN, Location: right + url.search },
+      headers: {
+        ...ALWAYS,
+        // It may hold the token of a link.
+        ...(isAccountPage(right) ? FOR_ONE : KEPT_BY_THE_CDN),
+        Location: right + url.search,
+      },
     });
+  }
+  // The app never sees an address with a token in it: this page takes it out first.
+  if (isMailLink(path) && (!language || url.search)) {
+    const page = mailLinkPage(language ?? LAST_RESORT, withoutLanguage(path));
+    return plain(request, page, 200, FOR_ONE);
+  }
+  if (!language && isAccountPage(path)) {
+    return plain(request, accountChooser(path, url.search), 200, FOR_ONE);
   }
   if (!language) {
     const isThere = isPage(inLanguage("en", path));
@@ -146,6 +175,7 @@ const forEverybody: StartMiddleware = async (event, next) => {
   // In development vite puts scripts of its own into the page.
   if (import.meta.env.PROD) event.nonce = nonce;
   event.locals.webOrigin = settings.webOrigin;
+  if (isAccountPage(path)) event.locals.isPrivate = true;
   const failed = (status: number, error: unknown): void => {
     const route = Router.match(path).at(-1)?.pattern ?? "";
     console.error(pageFailed({ route, status, search: url.searchParams }, error));
@@ -172,7 +202,9 @@ const forEverybody: StartMiddleware = async (event, next) => {
     ...HTML,
     ...(isKept
       ? KEPT_BY_THE_CDN
-      : { "Cache-Control": event.locals.isPrivate ? "private, no-store" : "no-store" }),
+      : event.locals.isPrivate
+        ? FOR_ONE
+        : KEPT_BY_NOBODY),
     ...(import.meta.env.PROD && {
       "Content-Security-Policy": policy(page.scripts, page.styles, from),
     }),
