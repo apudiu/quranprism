@@ -73,3 +73,4 @@ rule), high (data or addresses).
 | S62 | A Surah for which no chosen language can be played | Playback stops and asks; it does not go on to the next Surah by itself | Nothing is passed over in silence (`PB-31`) | low |
 | S63 | No network while listening | The player tries for about five minutes, then waits for the listener | A tunnel or a lift must not end it, and an empty battery is no help | low |
 | S64 | Listening before a publisher's recording goes public | A person listens to every Surah before its audio check is cleared, not only for recordings that we commissioned (`SRC-15`) | An MP3 has no checksum over its sound: of 120 files with a few changed bits, programs noticed 14 | middle: it takes staff as long as the recording lasts |
+| S65 | A language switched on makes the passage larger while it is read | Playback goes on where it is if the Ayahs before it were heard just now; if not (after a jump), the passage starts anew | `PB-20`: nothing is cut | low |
