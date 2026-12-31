@@ -443,11 +443,11 @@ func TestMatchingByTheKey(t *testing.T) {
 		change func([]Row) []Row
 		want   string
 	}{
-		"missing":          {func(r []Row) []Row { return slices.Delete(r, 100, 101) }, "missing " + whole[100].Key.String()},
+		"missing":          {func(r []Row) []Row { return slices.Delete(r, 100, 101) }, "missing " + whole[100].String()},
 		"two are missing":  {func(r []Row) []Row { return append(r[:7:7], r[9:]...) }, "missing 2:1 missing 2:2"},
 		"blank":            {func(r []Row) []Row { r[7].Text = " \u00A0\u200F\n"; return r }, "blank 2:1"},
 		"twice":            {func(r []Row) []Row { return append(r, r[8]) }, "twice 2:2"},
-		"twice for one":    {func(r []Row) []Row { r[8].Key.Ayah, r[8].To = 1, 1; return r }, "twice 2:1 missing 2:2"},
+		"twice for one":    {func(r []Row) []Row { r[8].Ayah, r[8].To = 1, 1; return r }, "twice 2:1 missing 2:2"},
 		"no such Ayah":     {func(r []Row) []Row { return append(r, Row{Key: Key{1, 8}, To: 8, Text: "balo"}) }, "unknown_ayah 1:8"},
 		"no such Surah":    {func(r []Row) []Row { return append(r, Row{Key: Key{115, 1}, To: 1, Text: "balo"}) }, "unknown_ayah 115:1"},
 		"beyond the Surah": {func(r []Row) []Row { r[6].To = 8; return r }, "unknown_ayah 1:7-8 missing 1:7"},

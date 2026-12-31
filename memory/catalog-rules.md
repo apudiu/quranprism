@@ -25,4 +25,13 @@ metadata:
 
 **A new table that hangs on a Source**, straight or through others, goes into `hangsOnSource` (`purge.go`), before the tables that it refers to; a test fails until it is there. A trigger that forbids deleting has to let the purge pass. Files of an Edition lie under `TextFiles(edition)`.
 
+**Texts** (`text_versions`, `import_checks`, `segments`; package `texts` has all rules, without a database)
+
+- Nothing but `texts.NewSegment` computes `spoken` and the fingerprints. That of `raw` is over `raw`, a NUL and `notes_raw`; the database computes it once more.
+- `text_is_latest(version, surah)` answers `S15`, for one Surah or with NULL for all. The newest is the one *released* last, among those that passed the import check and were not refused.
+- `changesBetween` (`comparison.go`) says which passages differ, and for which way of reading the added words: what decides whether a recording is touched.
+- Only a purge deletes a text: `AllowTextPurge` first, in the same transaction, and only for a Source that is refused or withdrawn.
+- When the rules of reading change, a text between its questions and its making ends as `refused` with `read_differently`: import it again. Texts that are made keep what they have.
+- Every segment refers to `ayahs`, so a test that imports calls `ingested` first, and one that empties `ayahs` empties `segments` with it.
+
 **Tests**: `apptest` writes the mode `public`. `installation` cannot be changed; a test that needs `demo` sets `session_replication_role = replica` in its transaction. `apptest.Start` takes fx options, such as `fx.Decorate` for a double of `Withdrawals`.

@@ -1,6 +1,6 @@
 # Database schema
 
-PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the tables are for and what is easy to miss. Planned tables for texts and audio: [ADR 0002](decisions/0002-translation-integrity.md).
+PostgreSQL 18. The truth is `apps/api/migrations`; this page says what the tables are for and what is easy to miss. Planned tables for audio: [ADR 0002](decisions/0002-translation-integrity.md).
 
 ## Rules
 
@@ -39,6 +39,16 @@ Written by `qp content:ingest` alone.
 | `ayahs` | the 6,236 Ayahs, with Juz, Hizb and a fingerprint | a trigger refuses every change. `text` is without the Bismillah in front |
 | `surah_meanings` | what the names mean, in the languages of the interface | `reviewed` says whether a speaker has confirmed it. Our own words: they follow `content/names` |
 | `sajdah_notes` | the 15 sajdah Ayahs and the schools that do not count one | facts, no ruling. `reviewed` is for a scholar (`OQ-11`) |
+
+## The texts of the Editions
+
+Written by the import alone ([how](IMPORT-TEXTS.md)). Only a purge of their Source deletes them.
+
+| Table | What it holds | Worth knowing |
+|---|---|---|
+| `text_versions` | one file of a publisher, and what became of it | a trigger knows which state may follow which, and refuses every change of what the version is. The original lies in the private bucket |
+| `import_checks` | what a person had to answer, and the answer | refuses a change once the text is made |
+| `segments` | what the translator wrote for one Ayah, or for several joined ones | only added, and only while the version is `building`. `runs` in a row are `raw`; the database refuses anything else, and two texts for one Ayah |
 
 ## Not done yet
 

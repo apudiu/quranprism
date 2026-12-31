@@ -2380,6 +2380,21 @@
         ],
         "type": "object"
       },
+      "SegmentList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "SegmentView": {
         "additionalProperties": false,
         "properties": {
@@ -2901,6 +2916,21 @@
           "pattern",
           "count",
           "open"
+        ],
+        "type": "object"
+      },
+      "TextFindingCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TextFindingCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -4497,6 +4527,15 @@
         "description": "Needs the permission `edition:import_text`.",
         "operationId": "import-text",
         "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
           {
             "description": "The day on which it was got from the publisher.",
             "explode": false,
@@ -7004,10 +7043,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/TextFindingCount"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/TextFindingCounts"
                 }
               }
             },
@@ -7320,10 +7356,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/SegmentView"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/SegmentList"
                 }
               }
             },

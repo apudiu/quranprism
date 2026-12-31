@@ -37,7 +37,7 @@ func textOf(a *apptest.App) *content.Service { return textLoggingTo(a, &logged{}
 func startWithText(t *testing.T) *apptest.App {
 	t.Helper()
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE segments, sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
 	done, err := textOf(a).Ingest(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -51,9 +51,9 @@ func startWithText(t *testing.T) *apptest.App {
 // behindTheTriggers is somebody with full rights on the database, or a disk that fails.
 func behindTheTriggers(a *apptest.App, statement string) {
 	for _, s := range []string{
-		`ALTER TABLE ayahs DISABLE TRIGGER USER`, `ALTER TABLE surahs DISABLE TRIGGER USER`,
+		`ALTER TABLE ayahs DISABLE TRIGGER USER`, `ALTER TABLE surahs DISABLE TRIGGER USER`, `ALTER TABLE segments DISABLE TRIGGER USER`,
 		statement,
-		`ALTER TABLE ayahs ENABLE TRIGGER USER`, `ALTER TABLE surahs ENABLE TRIGGER USER`,
+		`ALTER TABLE ayahs ENABLE TRIGGER USER`, `ALTER TABLE surahs ENABLE TRIGGER USER`, `ALTER TABLE segments ENABLE TRIGGER USER`,
 	} {
 		a.Exec(s)
 	}
@@ -430,7 +430,7 @@ func TestIngestRepairs(t *testing.T) {
 
 func TestSeveralIngestsAtOnce(t *testing.T) {
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE segments, sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
 	var ayahs atomic.Int64
 	var wg sync.WaitGroup
 	for range 5 {
@@ -527,7 +527,7 @@ func TestAChangedTextIsNotServed(t *testing.T) {
 				t.Errorf("%d rows in the audit log", n)
 			}
 
-			behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs`)
+			behindTheTriggers(a, `TRUNCATE segments, sajdah_notes, ayahs, surah_meanings, surahs`)
 			if name == "another notice" {
 				a.Exec(`UPDATE arabic_sources SET notice = $1`, notice)
 			}
@@ -574,7 +574,7 @@ func TestAWrongAnswerIsHeldBack(t *testing.T) {
 				if n := system(a, "content.check_fail") - before; n != 1 {
 					t.Errorf("%d rows in the audit log", n)
 				}
-				behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs`)
+				behindTheTriggers(a, `TRUNCATE segments, sajdah_notes, ayahs, surah_meanings, surahs`)
 				if _, err := textOf(a).Ingest(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -748,7 +748,7 @@ func TestNoCheckForTooLong(t *testing.T) {
 
 func TestNothingIsServedBeforeTheIngest(t *testing.T) {
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE segments, sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
 	closed(t, a)
 	closed(t, apptest.Start(t))
 }

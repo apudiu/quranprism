@@ -38,7 +38,7 @@ import (
 var catalogPermissions = []string{
 	"language:view", "language:create", "language:update", "language:disable",
 	"source:view", "source:create", "source:update", "source:purge",
-	"translator:view", "translator:create", "translator:update", "translator:disable", "edition:publish",
+	"translator:view", "translator:create", "translator:update", "translator:disable", "edition:publish", "edition:import_text",
 }
 
 // staff is somebody with every permission of the catalog, on an API with a file store.
@@ -778,7 +778,11 @@ func TestEveryChangeIsToldAndLogged(t *testing.T) {
 		{"withdraw-source", "source.withdraw", "/sources/" + s + "/withdraw", why},
 		{"purge-source", "source.purge", "/sources/" + s + "/purge", fields{"slug": "example-press"}},
 	}
-	listed := []string{"upload-permission-document"} // stores a file that belongs to nothing yet
+	// The first two store a file that belongs to nothing yet. The texts have a test of their own.
+	listed := []string{"upload-permission-document", "upload-text-mapping", "import-text"}
+	for operation := range decisionsAboutTexts {
+		listed = append(listed, operation)
+	}
 	methods := map[string]string{}
 	for _, step := range steps {
 		listed = append(listed, step.operation)

@@ -159,11 +159,18 @@ func Verify(s Segment) (wrong []string) {
 }
 
 // Whole is the fingerprint over all segments of a version, in their order: one that is
-// missing, added or exchanged as a whole changes it.
+// missing, added or exchanged as a whole changes it. It also covers the pieces and the notes,
+// which listeners are shown and which the three fingerprints of a segment do not hold.
 func Whole(segments []Segment) string {
 	h := sha256.New()
 	for _, s := range segments {
 		_, _ = fmt.Fprintf(h, "%d:%d-%d %s %s %s\n", s.Surah, s.From, s.To, s.RawSHA, s.SpokenSHA, s.SpokenWithoutAdded)
+		for _, r := range s.Runs {
+			_, _ = fmt.Fprintf(h, "%s %d:%s\n", r.Kind, len(r.Text), r.Text)
+		}
+		for _, n := range s.Notes {
+			_, _ = fmt.Fprintf(h, "%d:%s %d:%s\n", len(n.Marker), n.Marker, len(n.Text), n.Text)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

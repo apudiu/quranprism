@@ -307,7 +307,7 @@ func (h *Handler) registerTexts(api huma.API, op func(permission, id, method, pa
 	huma.Register(api, op("edition:import_text", "get-text-file", get, "/text-versions/{id}/file",
 		"An address of the file as it was received, for five minutes", ok), byID(s.OriginalOf))
 	huma.Register(api, op("translator:view", "list-text-segments", get, "/text-versions/{id}/segments", "The text of one Surah", ok),
-		reads(func(ctx context.Context, in *surahInput) ([]SegmentView, error) {
+		reads(func(ctx context.Context, in *surahInput) (SegmentList, error) {
 			return s.Segments(ctx, in.ID, in.Surah)
 		}))
 

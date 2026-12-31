@@ -82,20 +82,25 @@ type TextFindingCount struct {
 	Open    int64  `json:"open"`
 }
 
+// TextFindingCounts are those of one version.
+type TextFindingCounts struct {
+	Items []TextFindingCount `json:"items"`
+}
+
 // CountTextFindings is the overview of the import check.
-func (s *Service) CountTextFindings(ctx context.Context, version uuid.UUID) ([]TextFindingCount, error) {
+func (s *Service) CountTextFindings(ctx context.Context, version uuid.UUID) (TextFindingCounts, error) {
 	if _, err := s.TextVersion(ctx, version); err != nil {
-		return nil, err
+		return TextFindingCounts{}, err
 	}
 	rows, err := s.q.CountImportChecks(ctx, version)
 	if err != nil {
-		return nil, err
+		return TextFindingCounts{}, err
 	}
 	out := make([]TextFindingCount, len(rows))
 	for i, r := range rows {
 		out[i] = TextFindingCount(r)
 	}
-	return out, nil
+	return TextFindingCounts{Items: out}, nil
 }
 
 // AnswerTextFindingRequest answers one finding. It can be answered anew until the segments
@@ -189,7 +194,7 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 		}
 		return &change{action: "text_finding.answer", subject: "text_finding", id: id, changes: map[string]any{
 			"text_version_id": c.TextVersionID, "kind": c.Kind, "surah": c.SurahID, "ayah_from": c.AyahFrom, "reason": req.Reason,
-			"answer": map[string]any{"from": json.RawMessage(orNull1(c.Answer)), "to": json.RawMessage(answer)},
+			"answer": map[string]any{"from": json.RawMessage(jsonOrNull(c.Answer)), "to": json.RawMessage(answer)},
 		}}, nil
 	})
 	if err != nil {
@@ -203,7 +208,7 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 	return textFindingView(row), nil
 }
 
-func orNull1(raw []byte) []byte {
+func jsonOrNull(raw []byte) []byte {
 	if raw == nil {
 		return []byte("null")
 	}

@@ -449,20 +449,25 @@ type SegmentView struct {
 	Spoken   string           `json:"spoken" doc:"What a narrator reads."`
 }
 
+// SegmentList is the text of one Surah.
+type SegmentList struct {
+	Items []SegmentView `json:"items"`
+}
+
 // Segments are those of one Surah.
-func (s *Service) Segments(ctx context.Context, version uuid.UUID, surah int16) ([]SegmentView, error) {
+func (s *Service) Segments(ctx context.Context, version uuid.UUID, surah int16) (SegmentList, error) {
 	if _, err := s.TextVersion(ctx, version); err != nil {
-		return nil, err
+		return SegmentList{}, err
 	}
 	list, err := segmentsOf(ctx, s.q, version, &surah)
 	if err != nil {
-		return nil, err
+		return SegmentList{}, err
 	}
 	out := make([]SegmentView, len(list))
 	for i, g := range list {
 		out[i] = segmentView(g)
 	}
-	return out, nil
+	return SegmentList{Items: out}, nil
 }
 
 func segmentView(g texts.Segment) SegmentView {

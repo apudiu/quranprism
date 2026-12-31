@@ -11,6 +11,7 @@ import (
 
 	program "github.com/apudiu/quranprism/api/internal/app"
 	"github.com/apudiu/quranprism/api/internal/modules/acl"
+	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts/textstest"
 )
 
 type operation struct {
@@ -36,6 +37,9 @@ func TestAnIDThatNothingHas(t *testing.T) {
 	e := newEdition(b, s, "the-meanings")
 	permit(b, s, nil)
 	b.Send(201, "POST", "/v1/admin/country-blocks", fields{"source_id": s, "country": "FR", "reason": "r"})
+	ingested(t, a)
+	version := imported(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1)))
+	waitFor(b, version, "checking")
 	group := a.Rows(`SELECT id::TEXT FROM groups ORDER BY name`)[0][0]
 	right := a.Rows(`SELECT id::TEXT FROM permissions ORDER BY name`)[0][0]
 	user := a.Rows(`SELECT id::TEXT FROM users`)[0][0]
@@ -46,6 +50,13 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		"update-language": fields{"name_english": "N"}, "withdraw-permission-record": why, "update-source": fields{"name": "N"},
 		"approve-source": fields{"criteria": met, "reason": "r"}, "create-permission-record": permission(b, s, nil), "purge-source": fields{"slug": "example-press"},
 		"refuse-source": why, "withdraw-source": why, "update-translator": fields{"name": "N"}, "add-user-to-group": fields{"group_id": group},
+		"answer-text-finding": fields{"answer": "accept", "reason": "r"}, "refuse-text-version": why, "withdraw-text-version": why,
+		"answer-alike-text-findings": fields{"kind": "markup", "pattern": "p", "count": 1, "reason": "r"},
+	}
+	// What has to be there before anything is looked for.
+	queries := map[string]string{
+		"import-text": "?retrieved_on=2026-05-01", "list-text-segments": "?surah=1",
+		"compare-text-versions": "?before=" + version, "list-text-changes": "?before=" + version,
 	}
 	// The other id of a path that has two.
 	real := map[string]string{"user_id": user, "id": group}
@@ -73,6 +84,9 @@ func TestAnIDThatNothingHas(t *testing.T) {
 					ids = append(ids, p.Name)
 					continue
 				}
+				if queries[op.OperationID] != "" { // below
+					continue
+				}
 				filters++
 				for _, none := range []string{uuid.Nil.String(), uuid.NewString()} {
 					if list := b.Send(200, method, path+"?"+p.Name+"="+none, nil); list["total"] != 0.0 {
@@ -97,7 +111,8 @@ func TestAnIDThatNothingHas(t *testing.T) {
 						}
 					}
 					paths++
-					if op.OperationID == "upload-permission-document" {
+					at += queries[op.OperationID]
+					if strings.HasPrefix(op.OperationID, "upload-") || op.OperationID == "import-text" {
 						b.Upload(404, at, letter)
 						continue
 					}
@@ -116,6 +131,11 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		t.Errorf("only %d paths and %d filters were tried", paths, filters)
 	}
 
+	for _, none := range []string{uuid.Nil.String(), uuid.NewString()} {
+		b.Refused(404, "text_version_not_found", "GET", "/v1/admin/text-versions/"+version+"/comparison?before="+none, nil)
+		b.Refused(404, "text_version_not_found", "GET", "/v1/admin/text-versions/"+version+"/changes?before="+none, nil)
+	}
+
 	// The same in a body.
 	none := uuid.Nil.String()
 	b.Refused(422, "validation_failed", "POST", "/v1/admin/sources/"+s+"/permission-records", permission(b, s, fields{"follows_id": none}))
@@ -131,7 +151,7 @@ func TestTextAndNumbersThatCannotBeAsked(t *testing.T) {
 			t.Errorf("%s: %d %v", path, status, p)
 		}
 	}
-	for _, list := range []string{"audit-log", "sources", "editions", "translators", "languages", "permission-records", "country-blocks", "users", "groups"} {
+	for _, list := range []string{"audit-log", "sources", "editions", "translators", "languages", "permission-records", "text-versions", "country-blocks", "users", "groups"} {
 		b.Send(200, "GET", "/v1/admin/"+list+"?offset=2147483647", nil)
 		for _, offset := range []string{"2147483648", "4294967296", "99999999999999999999", "-1"} {
 			b.Refused(422, "validation_failed", "GET", "/v1/admin/"+list+"?offset="+offset, nil)
