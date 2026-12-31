@@ -217,10 +217,10 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         ];
         expect(first.from).toBeLessThan(0.05);
         expect(first.to).toBeLessThan(0.6);
-        // Chrome lands up to 0.2 s behind the place in an MP3, and never before it.
+        // The pitch tells a place to a tenth of the file.
         const isAt = (from: number, ms: number): void => {
-          expect(from * 3_000).toBeGreaterThan(ms - 100);
-          expect(from * 3_000).toBeLessThan(ms + 300);
+          expect(from * 3_000).toBeGreaterThan(ms - 350);
+          expect(from * 3_000).toBeLessThan(ms + 350);
         };
         isAt(jumped.from, 2_000);
         expect(jumped.to).toBeGreaterThan(0.93);
@@ -286,7 +286,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         const [before, after] = (await me.heard()) as [HeardFile, HeardFile];
         expect(before.to).toBeGreaterThan(0.2);
         expect(after.from).toBeGreaterThan(before.to - 0.15);
-        expect(after.from).toBeLessThan(before.to + 0.1);
+        expect(after.from).toBeLessThan(before.to + 0.15);
         expect(after.to).toBeGreaterThan(0.9);
       },
       { file_ms: 2_000 },
@@ -361,7 +361,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await me.sees("finished", 40_000);
         const heard = await me.heard();
         expect(names(heard)).toEqual(arabic(112, 2, 3, 3, 4));
-        expectCovered(heard.slice(1, 3));
+        expectCovered(heard.slice(1, 3), 3_000);
       },
       { file_ms: 3_000 },
     );
@@ -379,7 +379,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         expect(names(heard).at(-1)).toBe("ar/112/3-3");
         const [first, last] = [heard[0], heard.at(-2)] as [HeardFile, HeardFile];
         expect(first.to).toBeLessThan(0.5);
-        expect(last.from).toBeLessThan(first.to + 0.08);
+        expect(last.from).toBeLessThan(first.to + 0.15);
         expect(last.to).toBeGreaterThan(0.93);
       },
       { file_ms: 4_000 },
@@ -406,7 +406,10 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await me.sees("finished", 40_000);
         const heard = await me.heard();
         expect(new Set(names(heard))).toEqual(new Set(arabic(112, 2, 3)));
-        expectCovered(heard.filter(({ name }) => name === "ar/112/2-2"));
+        expectCovered(
+          heard.filter(({ name }) => name === "ar/112/2-2"),
+          6_000,
+        );
       },
       { file_ms: 6_000 },
     );
@@ -422,7 +425,7 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         const heard = await me.heard();
         expect(names(heard).at(-1)).toBe("ar/112/3-3");
         const pieces = heard.filter(({ name }) => name === "ar/112/2-2");
-        expectCovered(pieces);
+        expectCovered(pieces, 6_000);
         // While it stands still the page says so, and nobody gives it up.
         const said = (await me.shown()).filter(({ of }) => of === "ar/112/2-2");
         const loads = said.filter(({ status }) => status === "loading");
@@ -444,7 +447,10 @@ describe.each(KINDS)("%s", (kind: Kind) => {
         await me.sees("finished", 60_000);
         const heard = await me.heard();
         expect(names(heard).at(-1)).toBe("ar/112/3-3");
-        expectCovered(heard.filter(({ name }) => name === "ar/112/2-2"));
+        expectCovered(
+          heard.filter(({ name }) => name === "ar/112/2-2"),
+          16_000,
+        );
       },
       { file_ms: 16_000, seconds: 120 },
     );
@@ -718,17 +724,23 @@ describe.each(KINDS)("%s", (kind: Kind) => {
   });
 });
 
-/** All of a file was heard, in as many pieces as it took, and little of it twice. */
-function expectCovered(all: HeardFile[]): void {
+/**
+ * All of a file was heard, in as many pieces as it took, and little of it twice. The pitch tells a
+ * place only to a tenth of the file, so the lengths have to add up as well.
+ */
+function expectCovered(all: HeardFile[], file_ms: number): void {
   // On a very busy machine Chrome lets 30 ms of the start out before it is at the place.
   const pieces = all.filter(({ length_ms, from }, at) => at === 0 || length_ms > 60 || from > 0.05);
   expect(pieces[0]?.from).toBeLessThan(0.1);
   expect(pieces.at(-1)?.to).toBeGreaterThan(0.9);
   pieces.slice(1).forEach(({ from }, at) => {
     const { to } = pieces[at] as HeardFile;
-    expect(from).toBeLessThan(to + 0.08);
-    expect(from).toBeGreaterThan(to - 0.15);
+    expect(from).toBeLessThan(to + 0.15);
+    expect(from).toBeGreaterThan(to - 0.2);
   });
+  const sum = pieces.reduce((ms, { length_ms }) => ms + length_ms, 0);
+  expect(sum).toBeGreaterThan(file_ms - 150 * pieces.length);
+  expect(sum).toBeLessThan(file_ms + 500 * pieces.length);
 }
 
 interface Controls {
