@@ -203,6 +203,53 @@ func TestAChangeByStaffIsNoticedAtOnce(t *testing.T) {
 	}
 }
 
+// The check of the night takes away one Reciter after the other, while the job looks and a
+// permission ends: each Surah is told once, whichever comes first and in whichever look.
+func TestTheCheckOfTheNightTellsNothingTwice(t *testing.T) {
+	a := apptest.Start(t)
+	ingested(t, a)
+	var svc *recitation.Service
+	a.Process(fx.Populate(&svc))
+	for range 5 {
+		w, voices := kinds(false) // four voices with one Surah each, of which no file is there
+		w.put(t, a)
+		h := &hearer{name: "test"}
+		if err := svc.LookAtOffers(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+		withoutTriggers(t, a, `UPDATE permission_records SET valid_from = catalog_today() - 9, valid_until = catalog_today() - 1 WHERE source_id = $1`, voices["arabic"].source)
+		var group sync.WaitGroup
+		for range 4 {
+			group.Go(func() {
+				for range 5 {
+					if err := svc.LookAtOffers(t.Context(), h); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		}
+		group.Go(func() {
+			if fallen, err := svc.CheckOffers(t.Context()); err != nil || fallen < 4 { // a fifth is published and not offered
+				t.Errorf("%d have fallen, %v", fallen, err)
+			}
+		})
+		group.Wait()
+		if err := svc.LookAtOffers(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+		told := map[uuid.UUID]int{}
+		for _, e := range h.heard {
+			if told[e.ReciterID]++; e.Surah == nil || *e.Surah != 112 {
+				t.Errorf("%v", e)
+			}
+		}
+		if len(told) != 4 || len(h.heard) != 4 {
+			t.Errorf("four Surahs ended, and was told %v", h.told())
+		}
+		w.emptied(t, a)
+	}
+}
+
 // ADM-16: staff hear 60 days before what will stop being offered, and why.
 func TestWhatWillStopBeingOffered(t *testing.T) {
 	a, b := staff(t)
