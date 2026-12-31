@@ -132,6 +132,45 @@ func (q *Queries) CreateSegments(ctx context.Context, arg []CreateSegmentsParams
 	return q.db.CopyFrom(ctx, []string{"segments"}, []string{"text_version_id", "surah_id", "ayah_from", "ayah_to", "raw", "notes_raw", "runs", "notes", "spoken", "raw_sha256", "spoken_sha256", "spoken_without_added_sha256"}, &iteratorForCreateSegments{rows: arg})
 }
 
+// iteratorForCreateSurahComparisons implements pgx.CopyFromSource.
+type iteratorForCreateSurahComparisons struct {
+	rows                 []CreateSurahComparisonsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCreateSurahComparisons) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCreateSurahComparisons) Values() ([]any, error) {
+	return []any{
+		r.rows[0].TextVersionID,
+		r.rows[0].SurahID,
+		r.rows[0].Ayahs,
+		r.rows[0].Verdict,
+		r.rows[0].ComparedWith,
+		r.rows[0].ComparedBy,
+		r.rows[0].ComparedAt,
+		r.rows[0].SameAs,
+	}, nil
+}
+
+func (r iteratorForCreateSurahComparisons) Err() error {
+	return nil
+}
+
+func (q *Queries) CreateSurahComparisons(ctx context.Context, arg []CreateSurahComparisonsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"surah_comparisons"}, []string{"text_version_id", "surah_id", "ayahs", "verdict", "compared_with", "compared_by", "compared_at", "same_as"}, &iteratorForCreateSurahComparisons{rows: arg})
+}
+
 // iteratorForCreateSurahs implements pgx.CopyFromSource.
 type iteratorForCreateSurahs struct {
 	rows                 []CreateSurahsParams

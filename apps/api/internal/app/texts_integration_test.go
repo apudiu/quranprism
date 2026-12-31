@@ -31,7 +31,8 @@ import (
 // decisionsAboutTexts are the operations that change a text version, and what each one logs.
 var decisionsAboutTexts = map[string]string{
 	"answer-text-finding": "text_finding.answer", "answer-alike-text-findings": "text_version.answer", "complete-text-check": "text_version.complete",
-	"refuse-text-version": "text_version.refuse", "publish-text-version": "text_version.publish", "withdraw-text-version": "text_version.withdraw",
+	"compare-surah-of-text": "text_version.compare_surah",
+	"refuse-text-version":   "text_version.refuse", "publish-text-version": "text_version.publish", "withdraw-text-version": "text_version.withdraw",
 }
 
 // ingested puts the Arabic text there, which every segment refers to.
@@ -120,6 +121,43 @@ func change(b *apptest.Browser, want int, id, what string, body any) fields {
 	return b.Send(want, "POST", "/v1/admin/text-versions/"+id+"/"+what, body)
 }
 
+// compared says of every Surah that nobody has compared yet that it is the same.
+func compared(b *apptest.Browser, id string) {
+	for _, s := range listOf(b, "/v1/admin/text-versions/"+id+"/surahs") {
+		if s["verdict"] == nil {
+			compare(b, 200, id, s["surah"], "same")
+		}
+	}
+}
+
+func compare(b *apptest.Browser, want int, id string, surah any, verdict string) fields {
+	return b.Send(want, "POST", fmt.Sprintf("/v1/admin/text-versions/%s/surahs/%v/comparison", id, surah), fields{"verdict": verdict, "compared_with": "The printed book, 2nd edition."})
+}
+
+func published(b *apptest.Browser, id string) fields {
+	compared(b, id)
+	return change(b, 200, id, "publish", nil)
+}
+
+// withoutTriggers does what only somebody with the whole database in their hands can do.
+func withoutTriggers(t *testing.T, a *apptest.App, sql string, args ...any) {
+	t.Helper()
+	tx, err := a.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func bytesAt(t *testing.T, url any) []byte {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url.(string), nil)
@@ -174,6 +212,13 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 		t.Fatalf("found: %v", kinds)
 	}
 
+	// Whoever answers can read the whole text already, as it was received.
+	read := b.Send(200, "GET", "/v1/admin/text-versions/"+id+"/segments?surah=2", nil)
+	if list := read["items"].([]any); read["made"] != false || len(list) != 286 || list[9].(fields)["raw"] != rows[7+9].Text || list[10].(fields)["notes_raw"] != "[1] Nuro." || list[9].(fields)["spoken"] != "" {
+		t.Errorf("before it is made: %v, %v", read["made"], len(list))
+	}
+	b.Refused(409, "wrong_state", "GET", "/v1/admin/text-versions/"+id+"/surahs", nil)
+
 	// Nothing is answered beforehand, and nothing goes on before all is.
 	if open := findings(b, id, "&open=true"); len(open) != 6 || len(findings(b, id, "&open=false")) != 0 {
 		t.Errorf("%d are open", len(open))
@@ -214,15 +259,23 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 
-	alike := one("markup")
-	all := fields{"kind": "markup", "pattern": alike["pattern"], "count": 3, "reason": "They are printed like this."}
+	answer(b, 200, findings(b, id, "&kind=markup")[0], fields{"answer": "accept", "reason": "This one by itself."})
+	alike := findings(b, id, "&kind=markup&open=true")[0]
+	all := fields{"kind": "markup", "pattern": alike["pattern"], "count": 2, "reason": "They are printed like this."}
 	b.Refused(409, "findings_changed", "POST", "/v1/admin/text-versions/"+id+"/answers", all)
 	b.Refused(422, "validation_failed", "POST", "/v1/admin/text-versions/"+id+"/answers", with(all, fields{"kind": "joined"}))
-	if text(b, id)["open_findings"] != 2.0 {
+	if text(b, id)["open_findings"] != 1.0 {
 		t.Error("a wrong count answered something")
 	}
-	if v := change(b, 200, id, "answers", with(all, fields{"count": 2})); v["open_findings"] != 0.0 {
+	if v := change(b, 200, id, "answers", with(all, fields{"count": 1})); v["open_findings"] != 0.0 {
 		t.Errorf("%v", v)
+	}
+	var reasons []string
+	for _, f := range findings(b, id, "&kind=markup") {
+		reasons = append(reasons, f["reason"].(string))
+	}
+	if !slices.Equal(reasons, []string{"This one by itself.", "They are printed like this."}) {
+		t.Errorf("what was answered by itself: %q", reasons)
 	}
 
 	began = time.Now()
@@ -265,7 +318,7 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 		t.Errorf("%d bytes, and %d were received", len(raw), len(file))
 	}
 
-	if v := change(b, 200, id, "publish", nil); v["state"] != "published" || v["decided_by_name"] == nil || v["decided_at"] == nil {
+	if v := published(b, id); v["state"] != "published" || v["decided_by_name"] == nil || v["decided_at"] == nil {
 		t.Errorf("%v", v)
 	}
 	b.Refused(409, "wrong_state", "POST", "/v1/admin/text-versions/"+id+"/publish", nil)
@@ -279,10 +332,12 @@ func TestATextFromTheFileToItsPublishing(t *testing.T) {
 	}
 	var log []string
 	for _, r := range a.Rows(`SELECT action || ' ' || actor_kind FROM audit_log WHERE subject_id = '` + id + `' ORDER BY created_at, id`) {
-		log = append(log, r[0])
+		if r[0] != "text_version.compare_surah user" || !slices.Contains(log, r[0]) {
+			log = append(log, r[0])
+		}
 	}
 	if want := []string{"text_version.import user", "text_version.check system", "text_version.answer user", "text_version.complete user", "text_version.build system",
-		"text_version.publish user", "text_version.withdraw user", "text_version.publish user"}; !slices.Equal(log, want) {
+		"text_version.compare_surah user", "text_version.publish user", "text_version.withdraw user", "text_version.publish user"}; !slices.Equal(log, want) {
 		t.Errorf("logged: %q", log)
 	}
 }
@@ -335,7 +390,15 @@ func TestTheSameTextAgain(t *testing.T) {
 	elsewhere := newEdition(b, approvedSource(b, "other-press"), "of-another")
 	foreign := imported(b, elsewhere, file)
 	waitFor(b, foreign, "checking")
-	if f := findings(b, foreign, ""); len(f) != 1 || f[0]["kind"] != "identity" || fmt.Sprint(f[0]["details"].(fields)["others"]) != "[the-meanings]" {
+	if f := findings(b, foreign, ""); len(f) != 1 || f[0]["kind"] != "identity" || fmt.Sprint(f[0]["details"].(fields)["others"]) != "[the-meanings]" ||
+		len(f[0]["details"].(fields)["texts"].([]any)) < 5 {
+		t.Errorf("%v", f)
+	}
+	// From now on it is a question in the first Edition too, though the publisher is known there.
+	textstest.Set(rows, 112, 1, func(r *textstest.Ayah) { r.Text += "c" })
+	fourth := imported(b, e, textstest.CSV("invented", "1.0.3", "2026-04-10", rows))
+	waitFor(b, fourth, "checking")
+	if f := findings(b, fourth, ""); len(f) != 1 || f[0]["kind"] != "identity" || fmt.Sprint(f[0]["details"].(fields)["others"]) != "[of-another]" {
 		t.Errorf("%v", f)
 	}
 }
@@ -346,18 +409,22 @@ func TestFilesThatCannotBeUsed(t *testing.T) {
 	good := textstest.CSV("invented", "1.0.0", "2026-01-10", rows)
 	lost := slices.Clone(rows)
 	lost = slices.Delete(lost, 499, 500)
+	silent := slices.Clone(rows)
+	textstest.Set(silent, 108, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "[1]", "[1] Lomi." })
 	plain := []byte("surah,ayah,text\n1,1,Balo\n")
 	broken := bytes.Replace(good, []byte("Translation of"), []byte("Translation \xE9of"), 1)
 	for name, c := range map[string]struct {
 		file        []byte
 		query, code string
 	}{
-		"an Ayah is missing":   {textstest.CSV("invented", "1.0.0", "2026-01-10", lost), "", "missing"},
-		"it is not UTF-8":      {broken, "", "not_utf8"},
-		"it is something else": {[]byte("<html><body>Not found</body></html>"), "", "unknown_format"},
-		"no version anywhere":  {plain, "", ""},
-		"another version":      {good, "&version=2.0", "other_version"},
-		"another day":          {good, "&released_on=2025-01-10", "other_version"},
+		"an Ayah is missing":     {textstest.CSV("invented", "1.0.0", "2026-01-10", lost), "", "missing"},
+		"nothing to read":        {textstest.CSV("invented", "1.0.0", "2026-01-10", silent), "", "nothing_to_read"},
+		"megabytes for a number": {bytes.Replace(good, []byte("6236,114,6,"), []byte("6236,"+strings.Repeat("balo", 500_000)+",6,"), 1), "", "no_number"},
+		"it is not UTF-8":        {broken, "", "not_utf8"},
+		"it is something else":   {[]byte("<html><body>Not found</body></html>"), "", "unknown_format"},
+		"no version anywhere":    {plain, "", ""},
+		"another version":        {good, "&version=2.0", "other_version"},
+		"another day":            {good, "&released_on=2025-01-10", "other_version"},
 	} {
 		id := b.Upload(200, importing(e)+c.query, c.file)["text_version"].(fields)["id"].(string)
 		eventually(t, name, func() bool { return text(b, id)["state"] != "importing" })
@@ -366,6 +433,9 @@ func TestFilesThatCannotBeUsed(t *testing.T) {
 		if v["state"] != "refused" || len(list) == 0 || c.code != "" && list[0].(fields)["code"] != c.code || v["reason"] == "" || v["problem_count"] == 0.0 {
 			t.Errorf("%s: %v", name, v)
 		}
+	}
+	if n := a.Count(`SELECT MAX(length(t)) FROM (SELECT x::TEXT AS t FROM text_versions x UNION ALL SELECT x::TEXT FROM audit_log x) y`); n > 5000 {
+		t.Errorf("a row has %d characters", n)
 	}
 	if n := a.Count(`SELECT COUNT(*) FROM segments`) + a.Count(`SELECT COUNT(*) FROM import_checks`); n != 0 {
 		t.Errorf("%d rows of files that cannot be used", n)
@@ -455,12 +525,12 @@ func TestAnotherWayOfCounting(t *testing.T) {
 func TestNobodyChangesAText(t *testing.T) {
 	a, b, _, e := withEdition(t)
 	id := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1)))
-	change(b, 200, id, "publish", nil)
+	published(b, id)
 	rows := textstest.Whole(2)
 	open := imported(b, e, textstest.CSV("another", "1.0.1", "2026-02-10", rows))
 	waitFor(b, open, "checking")
 
-	whole := `SELECT md5(string_agg(t, '')) FROM (SELECT x::TEXT AS t FROM text_versions x UNION ALL SELECT x::TEXT FROM import_checks x UNION ALL SELECT x::TEXT FROM segments x ORDER BY 1) y`
+	whole := `SELECT md5(string_agg(t, '')) FROM (SELECT x::TEXT AS t FROM text_versions x UNION ALL SELECT x::TEXT FROM import_checks x UNION ALL SELECT x::TEXT FROM surah_comparisons x UNION ALL SELECT x::TEXT FROM segments x ORDER BY 1) y`
 	before := a.Rows(whole)[0][0]
 	for _, sql := range []string{
 		`UPDATE segments SET raw = raw || 'a'`, `UPDATE segments SET raw = raw`, `UPDATE segments SET notes_raw = 'a'`, `UPDATE segments SET notes = '[]'`,
@@ -469,6 +539,13 @@ func TestNobodyChangesAText(t *testing.T) {
 		`INSERT INTO segments SELECT v.id, g.surah_id, g.ayah_from, g.ayah_to, g.raw, g.notes_raw, g.runs, g.notes, g.spoken, g.raw_sha256, g.spoken_sha256, g.spoken_without_added_sha256
 			FROM segments g CROSS JOIN text_versions v WHERE v.state = 'checking' AND g.surah_id = 1 AND g.ayah_from = 1`,
 		`INSERT INTO import_checks (text_version_id, position, kind, pattern, details) SELECT id, 999, 'copy', '', '{}' FROM text_versions`,
+		`INSERT INTO text_versions (edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules, passed_at, segment_count)
+			SELECT edition_id, 'published', 'k', 1, repeat('1', 64), NOW(), '9', NOW(), 1, NOW(), 1 FROM text_versions LIMIT 1`,
+		`INSERT INTO text_versions (edition_id, state, file_key, file_bytes, file_sha256, retrieved_on, version, released_at, rules) SELECT edition_id, 'building', 'k', 1, repeat('1', 64), NOW(), '9', NOW(), 1 FROM text_versions LIMIT 1`,
+		`INSERT INTO text_versions (edition_id, file_key, file_bytes, file_sha256, retrieved_on, version, passed_at) SELECT edition_id, 'k', 1, repeat('1', 64), NOW(), '9', NOW() FROM text_versions LIMIT 1`,
+		`UPDATE text_versions SET rules = 2`, `TRUNCATE surah_comparisons`, `DELETE FROM surah_comparisons`, `UPDATE surah_comparisons SET verdict = NULL`,
+		`UPDATE surah_comparisons SET compared_with = 'another'`, `UPDATE surah_comparisons SET ayahs = '{1,2,3}'`,
+		`INSERT INTO surah_comparisons (text_version_id, surah_id, ayahs) SELECT id, 1, '{1,2,7}' FROM text_versions WHERE state = 'checking'`,
 		`UPDATE text_versions SET file_sha256 = repeat('0', 64)`, `UPDATE text_versions SET version = '2'`, `UPDATE text_versions SET released_at = NOW()`,
 		`UPDATE text_versions SET segments_sha256 = ''`, `UPDATE text_versions SET edition_id = gen_random_uuid()`, `UPDATE text_versions SET rows_sha256 = ''`,
 		`UPDATE text_versions SET state = 'draft' WHERE state = 'published'`, `UPDATE text_versions SET state = 'importing'`, `UPDATE text_versions SET state = 'refused', reason = 'r' WHERE state = 'published'`,
@@ -537,6 +614,14 @@ func TestNobodyChangesAText(t *testing.T) {
 		"an Ayah that there is not":  {"to": "8"},
 	} {
 		if try(row(change)) == nil {
+			t.Errorf("possible: %s", name)
+		}
+	}
+	for name, sql := range map[string]string{
+		"a Surah that is the same from the beginning": `(text_version_id, surah_id, ayahs, verdict, compared_with, compared_at) SELECT $1, 1, '{1,2,7}', 'same', 'x', NOW()`,
+		"the same as one that nobody compared":        `(text_version_id, surah_id, ayahs, verdict, compared_with, compared_at, same_as) SELECT $1, 1, '{1,2,7}', 'same', 'x', NOW(), $1`,
+	} {
+		if _, err := a.Pool.Exec(t.Context(), `INSERT INTO surah_comparisons `+sql, open); err == nil {
 			t.Errorf("possible: %s", name)
 		}
 	}
@@ -685,7 +770,7 @@ func TestATextThatChangedOnTheDisk(t *testing.T) {
 	rows := textstest.Whole(1)
 	textstest.Set(rows, 3, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo[1] [kemi] doru vani tesi moka.", "[1] Lomi dera." })
 	id := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", rows))
-	change(b, 200, id, "publish", nil)
+	published(b, id)
 	var svc *catalog.Service
 	a.Process(fx.Populate(&svc))
 	check := func() string {
@@ -701,19 +786,7 @@ func TestATextThatChangedOnTheDisk(t *testing.T) {
 	}
 	behind := func(sql string) {
 		t.Helper()
-		tx, err := a.Pool.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-		for _, s := range []string{`SET LOCAL session_replication_role = replica`, sql} {
-			if _, err := tx.Exec(t.Context(), s); err != nil {
-				t.Fatalf("%s: %v", s, err)
-			}
-		}
-		if err := tx.Commit(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		withoutTriggers(t, a, sql)
 	}
 	a.Exec(`DROP TABLE IF EXISTS kept_segments`)
 	a.Exec(`CREATE TABLE kept_segments AS SELECT * FROM segments`)
@@ -779,7 +852,8 @@ func TestPublishingAText(t *testing.T) {
 			t.Errorf("missing: %q, want %q", got, want)
 		}
 	}
-	missing("edition.state", "permission.text_display", "source.approval", "translator.enabled")
+	missing("edition.state", "permission.text_display", "source.approval", "text.comparison", "translator.enabled")
+	compared(b, id)
 	b.Send(200, "POST", "/v1/admin/sources/"+s+"/approve", fields{"criteria": met, "reason": "r"})
 	missing("edition.state", "permission.text_display", "translator.enabled")
 	b.Send(200, "POST", "/v1/admin/translators/"+tr+"/enable", nil)
@@ -794,7 +868,7 @@ func TestPublishingAText(t *testing.T) {
 	textstest.Set(rows, 100, 1, func(r *textstest.Ayah) { r.Text += " Kemi." })
 	newer := drafted(b, e, textstest.CSV("invented", "1.0.1", "2026-02-10", rows))
 	missing("permission.text_display")
-	change(b, 200, newer, "publish", nil)
+	published(b, newer)
 	b.Send(200, "POST", "/v1/admin/permission-records/"+latest+"/withdraw", fields{"reason": "r"})
 	permit(b, s, nil)
 	change(b, 200, id, "publish", nil) // two versions, side by side
@@ -812,6 +886,7 @@ func TestPublishingAText(t *testing.T) {
 	other := approvedSource(b, "other-press")
 	shown := newEdition(b, other, "only-shown")
 	id = drafted(b, shown, textstest.CSV("shown", "1.0.0", "2026-01-10", textstest.Whole(2)))
+	compared(b, id)
 	missing("edition.state", "permission.text_display")
 	b.Send(200, "POST", "/v1/admin/editions/"+shown+"/demo", nil)
 	change(b, 200, id, "publish", nil)
@@ -831,7 +906,7 @@ func TestTheNewestText(t *testing.T) {
 	textstest.Set(rows, 3, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo[1] kemi doru vani tesi moka.", "[1] Lomi." })
 	id := drafted(b, e, textstest.CSV("invented", "2.0.0", "2026-03-10", rows))
 	// Imported later, and released earlier: it is the older one.
-	textstest.Set(rows, 2, 5, func(r *textstest.Ayah) { r.Text = "Kemi balo doru vani tesi moka velu." })
+	textstest.Set(rows, 2, 5, func(r *textstest.Ayah) { r.Text, r.Notes = "Kemi balo doru vani tesi moka velu.", "" })
 	textstest.Set(rows, 3, 2, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo[1] kemi doru vani tesi moka.", "[1] Dera." })
 	older := drafted(b, e, textstest.CSV("invented", "1.0.0", "2026-01-10", rows))
 	for _, c := range []struct {
@@ -919,14 +994,34 @@ func TestComparingTwoVersions(t *testing.T) {
 func TestPurgingTakesTheTexts(t *testing.T) {
 	a, b, s, e := withEdition(t)
 	other := newEdition(b, approvedSource(b, "other-press"), "of-another")
-	file := textstest.CSV("invented", "1.0.0", "2026-01-10", textstest.Whole(1))
-	id := drafted(b, e, file)
+	rows := textstest.Whole(1)
+	textstest.Set(rows, 2, 11, func(r *textstest.Ayah) { r.Text, r.Notes = "Balo zorvanik [1 doru vani tesi moka.", "[1] Zorvanik." })
+	file := textstest.CSV("invented", "1.0.0-zorvanik", "2026-01-10", rows)
+	id := imported(b, e, file)
+	waitFor(b, id, "checking")
+	answer(b, 200, findings(b, id, "&kind=identity")[0], fields{"answer": "accept", "reason": "The word zorvanik is theirs."})
+	reading := findings(b, id, "&kind=reading")[0]
+	answer(b, 200, reading, fields{"answer": "read", "runs": []any{
+		fields{"k": "text", "s": "Balo zorvanik "}, fields{"k": "note", "s": "[1"}, fields{"k": "text", "s": " doru vani tesi moka."}}})
+	change(b, 200, id, "complete", nil)
+	waitFor(b, id, "draft")
+	// Files that cannot be used repeat what stands in them.
+	for i, bad := range [][]byte{
+		bytes.Replace(file, []byte("18,2,11,"), []byte("18,zorvanik,11,"), 1),
+		bytes.Replace(file, []byte("Translation of"), []byte("Translation \xE9of"), 1),
+	} {
+		one := b.Upload(200, importing(e)+fmt.Sprint("&version=", i), bad)["text_version"].(fields)["id"].(string)
+		eventually(t, "it cannot be used", func() bool { return text(b, one)["state"] == "refused" })
+	}
+	if left := traces(a, "zorvanik"); left["text_versions"] < 2 || left["segments"] == 0 || left["import_checks"] == 0 {
+		t.Fatalf("this proves nothing: %v", left)
+	}
 	kept := drafted(b, other, textstest.CSV("another", "1.0.0", "2026-01-10", textstest.Whole(2)))
-	change(b, 200, id, "publish", nil)
+	published(b, id)
 	at := "/v1/admin/sources/" + s
 	b.Send(200, "POST", at+"/withdraw", fields{"reason": "They declined."})
-	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 1.0 || fmt.Sprint(show["tables"].([]any)[:3]) !=
-		"[map[effect:deleted rows:6236 table:segments] map[effect:deleted rows:1 table:import_checks] map[effect:deleted rows:1 table:text_versions]]" {
+	if show := b.Send(200, "GET", at+"/purge", nil); show["files"] != 3.0 || fmt.Sprint(show["tables"].([]any)[:4]) !=
+		"[map[effect:deleted rows:114 table:surah_comparisons] map[effect:deleted rows:6236 table:segments] map[effect:deleted rows:2 table:import_checks] map[effect:deleted rows:3 table:text_versions]]" {
 		t.Errorf("what would go: %v", show)
 	}
 	if text(b, id)["state"] != "published" {
@@ -952,6 +1047,12 @@ func TestPurgingTakesTheTexts(t *testing.T) {
 		t.Errorf("%d segments are left", n)
 	}
 	text(b, kept)
+	if left := traces(a, "zorvanik"); len(left) != 0 {
+		t.Errorf("a word of the translation still stands in %v", left)
+	}
+	if n := a.Count(`SELECT COUNT(*) FROM river_job j WHERE to_jsonb(j)::TEXT ILIKE '%zorvanik%'`); n != 0 {
+		t.Errorf("and in %d jobs", n)
+	}
 	files := 0
 	for f, err := range a.JobFiles.List(t.Context(), storage.Private, catalog.TextFiles(uuid.MustParse(e))) {
 		if err != nil {
@@ -991,6 +1092,7 @@ func TestEveryDecisionAboutATextIsToldAndLogged(t *testing.T) {
 		{"answer-text-finding", "/text-findings/" + finding + "/answer", fields{"answer": "accept", "reason": "r"}, ""},
 		{"answer-alike-text-findings", at + "/answers", fields{"kind": "markup", "pattern": markup["pattern"], "count": 1, "reason": "r"}, ""},
 		{"complete-text-check", at + "/complete", nil, "draft"},
+		{"compare-surah-of-text", at + "/surahs/1/comparison", fields{"verdict": "same", "compared_with": "p"}, ""},
 		{"publish-text-version", at + "/publish", nil, ""},
 		{"withdraw-text-version", at + "/withdraw", why, ""},
 		{"refuse-text-version", at + "/refuse", why, ""},
@@ -998,9 +1100,12 @@ func TestEveryDecisionAboutATextIsToldAndLogged(t *testing.T) {
 	if len(steps) != len(decisionsAboutTexts) {
 		t.Errorf("%d steps for %d operations", len(steps), len(decisionsAboutTexts))
 	}
-	everything := `SELECT md5(string_agg(t, '')) FROM (SELECT x::TEXT AS t FROM text_versions x UNION ALL SELECT x::TEXT FROM import_checks x UNION ALL SELECT x::TEXT FROM segments x
+	everything := `SELECT md5(string_agg(t, '')) FROM (SELECT x::TEXT AS t FROM text_versions x UNION ALL SELECT x::TEXT FROM import_checks x UNION ALL SELECT x::TEXT FROM surah_comparisons x UNION ALL SELECT x::TEXT FROM segments x
 		UNION ALL SELECT x::TEXT FROM audit_log x UNION ALL SELECT id::TEXT FROM river_job WHERE kind = 'text_import' ORDER BY 1) y`
 	for _, step := range steps {
+		if step.operation == "publish-text-version" {
+			compared(b, id)
+		}
 		a.StopWorker()
 		before := a.Rows(everything)[0][0]
 		fails.Store(true)

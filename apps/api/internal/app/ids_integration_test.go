@@ -54,6 +54,7 @@ func TestAnIDThatNothingHas(t *testing.T) {
 		"update-bookmark": fields{"note_md": "N"}, "rename-bookmark-category": fields{"name": "N"},
 		"answer-text-finding": fields{"answer": "accept", "reason": "r"}, "refuse-text-version": why, "withdraw-text-version": why,
 		"answer-alike-text-findings": fields{"kind": "markup", "pattern": "p", "count": 1, "reason": "r"},
+		"compare-surah-of-text":      fields{"verdict": "same", "compared_with": "p"},
 	}
 	// What has to be there before anything is looked for.
 	queries := map[string]string{
@@ -112,6 +113,7 @@ func TestAnIDThatNothingHas(t *testing.T) {
 							at = strings.Replace(at, "{"+name+"}", real[name], 1)
 						}
 					}
+					at = strings.Replace(at, "{surah}", "1", 1)
 					paths++
 					at += queries[op.OperationID]
 					if strings.HasPrefix(op.OperationID, "upload-") || op.OperationID == "import-text" {
@@ -129,7 +131,7 @@ func TestAnIDThatNothingHas(t *testing.T) {
 			}
 		}
 	}
-	if paths < 72 || filters < 8 {
+	if paths < 76 || filters < 8 {
 		t.Errorf("only %d paths and %d filters were tried", paths, filters)
 	}
 

@@ -376,6 +376,17 @@ type Surah struct {
 	Bismillah       *string `json:"bismillah"`
 }
 
+type SurahComparison struct {
+	TextVersionID uuid.UUID          `json:"text_version_id"`
+	SurahID       int16              `json:"surah_id"`
+	Ayahs         []int16            `json:"ayahs"`
+	Verdict       *string            `json:"verdict"`
+	ComparedWith  string             `json:"compared_with"`
+	ComparedBy    pgtype.UUID        `json:"compared_by"`
+	ComparedAt    pgtype.Timestamptz `json:"compared_at"`
+	SameAs        pgtype.UUID        `json:"same_as"`
+}
+
 type SurahMeaning struct {
 	SurahID  int16  `json:"surah_id"`
 	Language string `json:"language"`
@@ -396,6 +407,7 @@ type TextVersion struct {
 	ReleasedAt     pgtype.Timestamptz `json:"released_at"`
 	Format         string             `json:"format"`
 	About          []byte             `json:"about"`
+	Rules          int16              `json:"rules"`
 	RowsSha256     string             `json:"rows_sha256"`
 	Problems       []byte             `json:"problems"`
 	ProblemCount   int32              `json:"problem_count"`

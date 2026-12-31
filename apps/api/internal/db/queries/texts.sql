@@ -4,6 +4,7 @@
 SELECT sqlc.embed(v), e.slug AS edition_slug, c.name AS created_by_name, d.name AS decided_by_name,
     (SELECT COUNT(*) FROM import_checks i WHERE i.text_version_id = v.id)::BIGINT AS findings,
     (SELECT COUNT(*) FROM import_checks i WHERE i.text_version_id = v.id AND i.answer IS NULL)::BIGINT AS open_findings,
+    (SELECT COUNT(*) FROM surah_comparisons c WHERE c.text_version_id = v.id AND c.verdict IS NULL)::BIGINT AS surahs_to_compare,
     COUNT(*) OVER () AS total
 FROM text_versions v
 JOIN editions e ON e.id = v.edition_id
@@ -47,7 +48,7 @@ WHERE v.edition_id = @edition_id AND i.kind = 'round_brackets' AND v.passed_at I
 ORDER BY v.released_at DESC, v.created_at DESC LIMIT 1;
 
 -- name: SetTextRead :one
-UPDATE text_versions SET state = @state, version = @version, released_at = sqlc.narg(released_at), format = @format, about = @about, rows_sha256 = @rows_sha256
+UPDATE text_versions SET state = @state, version = @version, released_at = sqlc.narg(released_at), format = @format, about = @about, rules = @rules, rows_sha256 = @rows_sha256
 WHERE id = @id
 RETURNING *;
 
@@ -84,6 +85,7 @@ SELECT id FROM text_versions WHERE state IN ('importing', 'building') ORDER BY c
 SELECT (s.state = 'approved')::BOOLEAN AS source_approved, (NOT t.is_disabled)::BOOLEAN AS translator_enabled, e.state AS edition_state,
     ((e.numbering = 'standard') = (v.mapping_key = ''))::BOOLEAN AS numbering_fits,
     (i.mode = 'demo')::BOOLEAN AS in_demo,
+    ((SELECT COUNT(*) FROM surah_comparisons c WHERE c.text_version_id = v.id AND c.verdict = 'same') = (SELECT COUNT(*) FROM surahs))::BOOLEAN AS compared,
     EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), text_is_latest(v.id, NULL)))::BOOLEAN AS text_display_covered
 FROM text_versions v
 JOIN editions e ON e.id = v.edition_id
@@ -140,7 +142,57 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 SELECT * FROM segments WHERE text_version_id = @text_version_id AND (sqlc.narg(surah_id)::SMALLINT IS NULL OR surah_id = sqlc.narg(surah_id))
 ORDER BY surah_id, ayah_from;
 
+-- What a person compares with the publisher's own page (S81).
+
+-- name: ListSurahsComparedBefore :many
+-- Surahs whose words, as they are read, somebody has compared in another version of the same
+-- Edition. One that was refused does not count, unless it was a comparison that ended it: the
+-- other Surahs were then judged with the publisher's page at hand.
+SELECT DISTINCT ON (c.surah_id) c.surah_id, c.text_version_id, c.compared_with, c.compared_by, c.compared_at
+FROM surah_comparisons c
+JOIN text_versions o ON o.id = c.text_version_id
+WHERE o.edition_id = @edition_id AND o.id <> @id AND c.verdict = 'same' AND c.same_as IS NULL
+  AND (o.state <> 'refused' OR EXISTS (SELECT FROM surah_comparisons n WHERE n.text_version_id = o.id AND n.verdict = 'not_same'))
+  AND NOT EXISTS (
+    SELECT FROM (SELECT * FROM segments g WHERE g.text_version_id = o.id AND g.surah_id = c.surah_id) a
+    FULL JOIN (SELECT * FROM segments g WHERE g.text_version_id = @id AND g.surah_id = c.surah_id) b
+        USING (surah_id, ayah_from, ayah_to, spoken_sha256, spoken_without_added_sha256)
+    WHERE a.text_version_id IS NULL OR b.text_version_id IS NULL)
+ORDER BY c.surah_id, c.compared_at DESC;
+
+-- name: CreateSurahComparisons :copyfrom
+INSERT INTO surah_comparisons (text_version_id, surah_id, ayahs, verdict, compared_with, compared_by, compared_at, same_as)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: ListSurahComparisons :many
+SELECT sqlc.embed(c), u.name AS compared_by_name
+FROM surah_comparisons c
+LEFT JOIN users u ON u.id = c.compared_by AND u.deleted_at IS NULL
+WHERE c.text_version_id = @text_version_id
+ORDER BY c.surah_id;
+
+-- name: JudgeSurah :one
+UPDATE surah_comparisons SET verdict = @verdict::TEXT, compared_with = @compared_with, compared_by = sqlc.narg(compared_by), compared_at = NOW(), same_as = NULL
+WHERE text_version_id = @text_version_id AND surah_id = @surah_id
+RETURNING *;
+
+-- Personal data.
+
+-- name: ForgetTextStaff :exec
+UPDATE text_versions SET created_by = CASE WHEN created_by = @user_id::UUID THEN NULL ELSE created_by END,
+    decided_by = CASE WHEN decided_by = @user_id::UUID THEN NULL ELSE decided_by END
+WHERE created_by = @user_id::UUID OR decided_by = @user_id::UUID;
+
+-- name: ForgetWhoAnswered :exec
+UPDATE import_checks SET answered_by = NULL WHERE answered_by = @user_id::UUID;
+
+-- name: ForgetWhoCompared :exec
+UPDATE surah_comparisons SET compared_by = NULL WHERE compared_by = @user_id::UUID;
+
 -- What a purge of a Source takes.
+
+-- name: DeleteSurahComparisonsOfSource :execrows
+DELETE FROM surah_comparisons c USING text_versions v JOIN editions e ON e.id = v.edition_id WHERE v.id = c.text_version_id AND e.source_id = @source_id;
 
 -- name: AllowTextPurge :exec
 SELECT set_config('qp.purging', @source_id::UUID::TEXT, TRUE);

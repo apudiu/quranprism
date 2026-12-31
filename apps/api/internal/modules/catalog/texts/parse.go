@@ -93,6 +93,7 @@ var (
 	// "[1,2]", "[1.]", "(۱)", "{*}", "<3>". With a number or a sign they may lead to a note.
 	wordless = regexp.MustCompile(`[<` + openers + `]([^\p{L}<>` + openers + closers + `]*)[>` + closers + `]`)
 	signed   = regexp.MustCompile(`[\p{N}` + signs + `]`)
+	halfSign = regexp.MustCompile(`^\s*(\p{Nd}+)`)
 	digits   = regexp.MustCompile(`\p{Nd}+`)
 	// Raised numbers, numbers in circles, stars and the like.
 	raised = regexp.MustCompile(`\p{No}+|[` + signs + `]+`)
@@ -368,6 +369,10 @@ func (r *reading) readBrackets(from int) {
 		p := UnclearPlace{In: "text", Why: "open_bracket", Choices: []string{KindAdded, KindText}, from: s.at, to: s.at + s.len, until: len(r.raw)}
 		at, _ := slices.BinarySearch(signs, s.at)
 		if s.opens {
+			// "[1" is asked about already: its note is not one that nothing leads to.
+			if m := halfSign.FindStringSubmatch(r.raw[s.at+s.len:]); m != nil {
+				r.seen[number(m[1])] = true
+			}
 			if at+1 < len(signs) {
 				p.until = signs[at+1]
 			}

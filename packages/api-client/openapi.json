@@ -58,7 +58,7 @@
         "additionalProperties": false,
         "properties": {
           "choice": {
-            "description": "reading: what every unclear sign is. The other kinds are accepted as they are.",
+            "description": "reading: what every unclear sign is that leaves a choice. The other kinds are accepted as they are.",
             "enum": [
               "text",
               "added",
@@ -561,6 +561,30 @@
         "required": [
           "current_password",
           "new_password"
+        ],
+        "type": "object"
+      },
+      "CompareSurahRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "compared_with": {
+            "description": "The publisher's page or book, so that somebody else could look there again.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "verdict": {
+            "description": "not_same ends the version: a mended file of the publisher is a new one.",
+            "enum": [
+              "same",
+              "not_same"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "compared_with"
         ],
         "type": "object"
       },
@@ -1268,6 +1292,10 @@
             "$ref": "#/components/schemas/AboutFile",
             "description": "identity, version, language: what the file says of itself."
           },
+          "alone": {
+            "description": "reading: this one is never answered together with others.",
+            "type": "boolean"
+          },
           "answers": {
             "description": "What can be answered. None of them is suggested.",
             "items": {
@@ -1326,7 +1354,7 @@
             "type": "array"
           },
           "why": {
-            "description": "joined: same_words, same_beginning, printed_range, sign. language: script, words, named.",
+            "description": "joined: same_words, contained, printed_range, sign, sign_with_notes (the notes beside the sign are in no passage). language: script, words, named. script: no_letter, other_script.",
             "items": {
               "type": "string"
             },
@@ -2778,10 +2806,15 @@
               "$ref": "#/components/schemas/SegmentView"
             },
             "type": "array"
+          },
+          "made": {
+            "description": "False while the findings are not answered: then only what was received is there, one item for each row of the file.",
+            "type": "boolean"
           }
         },
         "required": [
-          "items"
+          "items",
+          "made"
         ],
         "type": "object"
       },
@@ -2805,6 +2838,10 @@
               "$ref": "#/components/schemas/TextNote"
             },
             "type": "array"
+          },
+          "notes_raw": {
+            "description": "As received.",
+            "type": "string"
           },
           "raw": {
             "description": "As received.",
@@ -2832,6 +2869,7 @@
           "ayah_from",
           "ayah_to",
           "raw",
+          "notes_raw",
           "runs",
           "notes",
           "spoken"
@@ -3171,6 +3209,135 @@
         ],
         "type": "object"
       },
+      "SurahOfText": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_count": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "compare": {
+            "description": "The Ayahs to compare: the first, the last, and one for each 50 Ayahs that the server drew by chance.",
+            "items": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "compared_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_with": {
+            "type": "string"
+          },
+          "expected_letters": {
+            "description": "What the Arabic lets expect, as long as this text is as a whole.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "letters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "odd_ayahs": {
+            "description": "Up to ten Ayahs that are clearly shorter or longer than expected: worth a look too.",
+            "items": {
+              "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "same_as": {
+            "description": "The version in which somebody compared these very words. Null: it was this one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_count": {
+            "description": "Fewer than Ayahs where the translator joined some.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stands_out": {
+            "description": "Clearly shorter or longer than expected.",
+            "type": "boolean"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "verdict": {
+            "description": "Null while nobody has compared it.",
+            "enum": [
+              "same",
+              "not_same"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "surah",
+          "ayah_count",
+          "segment_count",
+          "letters",
+          "expected_letters",
+          "stands_out",
+          "odd_ayahs",
+          "compare",
+          "verdict",
+          "compared_with",
+          "compared_by",
+          "compared_by_name",
+          "compared_at",
+          "same_as"
+        ],
+        "type": "object"
+      },
+      "SurahsOfText": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SurahOfText"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "TextChange": {
         "additionalProperties": false,
         "properties": {
@@ -3388,6 +3555,7 @@
               "characters",
               "copy",
               "shifted",
+              "script",
               "length"
             ],
             "type": "string"
@@ -3603,7 +3771,7 @@
             "type": "integer"
           },
           "problems": {
-            "description": "Why the file cannot be used: the first hundred.",
+            "description": "Why the file cannot be used: the first hundred, and in a list the first five.",
             "items": {
               "$ref": "#/components/schemas/FileProblem"
             },
@@ -3646,6 +3814,11 @@
             ],
             "type": "string"
           },
+          "surahs_to_compare": {
+            "description": "How many Surahs somebody still has to compare with the publisher's own page.",
+            "format": "int64",
+            "type": "integer"
+          },
           "version": {
             "description": "The publisher's. Empty until the file is read.",
             "type": "string"
@@ -3666,6 +3839,7 @@
           "has_mapping",
           "findings",
           "open_findings",
+          "surahs_to_compare",
           "problems",
           "problem_count",
           "segment_count",
@@ -3760,14 +3934,21 @@
             "enum": [
               "number_without_note",
               "number_twice",
+              "number_at_word",
               "bare_number",
               "sign",
+              "no_words",
+              "other_brackets",
               "open_bracket",
               "closing_bracket",
               "printed_number",
+              "other_number",
               "note_twice",
+              "note_start",
               "note_inside_line",
               "note_bare_number",
+              "note_without_sign",
+              "note_empty",
               "notes_without_number"
             ],
             "type": "string"
@@ -7808,7 +7989,138 @@
             "bearer": []
           }
         ],
-        "summary": "The text of one Surah",
+        "summary": "The text of one Surah, from the moment the file is read",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/v1/admin/text-versions/{id}/surahs": {
+      "get": {
+        "description": "Needs the permission `translator:view`.",
+        "operationId": "list-surahs-of-text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurahsOfText"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How long each Surah is beside the Arabic, and which Ayahs a person has to compare with the publisher's own page",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/v1/admin/text-versions/{id}/surahs/{surah}/comparison": {
+      "post": {
+        "description": "Needs the permission `edition:import_text`.",
+        "operationId": "compare-surah-of-text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareSurahRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextVersionView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say whether a Surah is the same as the publisher's. Without all 114 a text is not published",
         "tags": [
           "catalog"
         ]

@@ -23,6 +23,9 @@ var (
 	errMappingMissing = httperr.InvalidAs("mapping_missing", "mapping", "this Edition counts its Ayahs in another way than our 6,236: a file is needed that says which of ours each of its Ayahs is (docs/IMPORT-TEXTS.md)")
 	errMappingUnknown = httperr.InvalidAs("mapping_missing", "mapping", "there is no such mapping for this Edition: upload it first")
 	errFindingsOpen   = httperr.New(http.StatusConflict, "findings_open", "something about this text is not answered yet")
+	errUnknownRules   = httperr.New(http.StatusConflict, "unknown_rules", "this text was made by rules that this program does not know, so it cannot be checked")
+	errAnswerAlone    = httperr.New(http.StatusConflict, "answer_alone", "a printed number that is not that of its Ayah is answered by itself, for each Ayah")
+	errNotCompared    = httperr.New(http.StatusConflict, "not_compared", "not every Surah was compared with the publisher's own page or book")
 	errFindingsOther  = httperr.New(http.StatusConflict, "findings_changed", "there are not as many open findings like this as you were shown: look at them again")
 
 	errPurged       = httperr.New(http.StatusConflict, "source_purged", "a purge of this Source was asked for, which is final: begin anew with another one")
@@ -82,9 +85,11 @@ var byConstraint = map[string]*httperr.E{
 	"permission_records_withdrawal_has_a_reason": httperr.Invalid("reason", "a reason is needed"),
 	"permission_scope_same_source":               httperr.Invalid("edition_ids", "this Source has no such Edition"),
 
-	"text_versions_reason":       httperr.Invalid("reason", "a reason is needed"),
-	"import_checks_reason":       httperr.Invalid("reason", "a reason is needed"),
-	"text_versions_are_answered": errFindingsOpen,
+	"text_versions_reason":            httperr.Invalid("reason", "a reason is needed"),
+	"import_checks_reason":            httperr.Invalid("reason", "a reason is needed"),
+	"text_versions_are_answered":      errFindingsOpen,
+	"text_versions_are_compared":      errNotCompared,
+	"surah_comparisons_say_with_what": httperr.Invalid("compared_with", "say with what it was compared"),
 
 	"country_blocks_name_one":        httperr.Invalid("source_id", "name one: a Source or an Edition"),
 	"country_blocks_country":         httperr.Invalid("country", "no country of ISO 3166-1"),

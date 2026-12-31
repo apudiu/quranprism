@@ -103,6 +103,9 @@ func (s *Service) checkStored(ctx context.Context, id uuid.UUID) error {
 
 // wrongInText names everything about a stored text that is not as it was when it was made.
 func wrongInText(ctx context.Context, q *sqlcdb.Queries, v sqlcdb.TextVersion) (wrong []string, err error) {
+	if !texts.KnowsRules(int(v.Rules)) { // of a newer program: that says nothing about the text
+		return nil, errUnknownRules
+	}
 	segments, err := segmentsOf(ctx, q, v.ID, nil)
 	if broken := new(damaged); errors.As(err, &broken) {
 		return []string{broken.what}, nil
@@ -111,7 +114,7 @@ func wrongInText(ctx context.Context, q *sqlcdb.Queries, v sqlcdb.TextVersion) (
 		return nil, err
 	}
 	for _, g := range segments {
-		wrong = append(wrong, texts.Verify(g)...)
+		wrong = append(wrong, texts.Verify(g, int(v.Rules))...)
 	}
 	all, err := quran()
 	if err != nil {

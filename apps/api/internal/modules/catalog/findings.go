@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +25,7 @@ import (
 type TextFindingView struct {
 	ID             uuid.UUID            `json:"id" format:"uuid"`
 	TextVersionID  uuid.UUID            `json:"text_version_id" format:"uuid"`
-	Kind           string               `json:"kind" enum:"identity,version,language,round_brackets,joined,reading,markup,characters,copy,shifted,length"`
+	Kind           string               `json:"kind" enum:"identity,version,language,round_brackets,joined,reading,markup,characters,copy,shifted,script,length"`
 	Pattern        string               `json:"pattern" doc:"The same for findings that are alike."`
 	Surah          *int16               `json:"surah" doc:"Null when it is about the whole file."`
 	AyahFrom       *int16               `json:"ayah_from"`
@@ -193,8 +195,9 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 			return nil, err
 		}
 		return &change{action: "text_finding.answer", subject: "text_finding", id: id, changes: map[string]any{
-			"text_version_id": c.TextVersionID, "kind": c.Kind, "surah": c.SurahID, "ayah_from": c.AyahFrom, "reason": req.Reason,
-			"answer": map[string]any{"from": json.RawMessage(jsonOrNull(c.Answer)), "to": json.RawMessage(answer)},
+			"text_version_id": c.TextVersionID, "kind": c.Kind, "surah": c.SurahID, "ayah_from": c.AyahFrom,
+			// The pieces hold words of the text, and the reason may: both stand with the finding.
+			"answer": req.Answer, "choices": req.Choices, "answer_sha256": moved(fingerprint(c.Answer), fingerprint([]byte(answer))),
 		}}, nil
 	})
 	if err != nil {
@@ -208,11 +211,12 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 	return textFindingView(row), nil
 }
 
-func jsonOrNull(raw []byte) []byte {
+func fingerprint(raw []byte) string {
 	if raw == nil {
-		return []byte("null")
+		return ""
 	}
-	return raw
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 // alike are the kinds where one answer may cover all findings of a pattern. The others ask
@@ -223,7 +227,7 @@ var alike = []string{texts.FindReading, texts.FindMarkup, texts.FindCharacters}
 type AnswerAlikeRequest struct {
 	Kind    string `json:"kind" enum:"reading,markup,characters"`
 	Pattern string `json:"pattern" minLength:"1" maxLength:"400"`
-	Choice  string `json:"choice,omitempty" enum:"text,added,note,label,as_it_is" doc:"reading: what every unclear sign is. The other kinds are accepted as they are."`
+	Choice  string `json:"choice,omitempty" enum:"text,added,note,label,as_it_is" doc:"reading: what every unclear sign is that leaves a choice. The other kinds are accepted as they are."`
 	Count   int    `json:"count" minimum:"1" doc:"How many open findings of this pattern you were shown. If there are others by now, nothing happens."`
 	Reason  string `json:"reason" minLength:"1" maxLength:"2000"`
 }
@@ -249,8 +253,15 @@ func (s *Service) AnswerAlikeTextFindings(ctx context.Context, who audit.Actor, 
 				return nil, err
 			}
 			a := texts.FindingAnswer{Answer: f.Details.Answers[0]}
-			if c.Kind == texts.FindReading {
-				a.Choices = slices.Repeat([]string{req.Choice}, len(f.Details.Places))
+			if f.Details.Alone {
+				return nil, errAnswerAlone
+			}
+			for _, p := range f.Details.Places {
+				choice := req.Choice
+				if len(p.Choices) == 1 { // there is nothing to choose, and whoever names the pattern has seen it
+					choice = p.Choices[0]
+				}
+				a.Choices = append(a.Choices, choice)
 			}
 			answer, err := fits(c, a)
 			if err != nil {
@@ -265,7 +276,7 @@ func (s *Service) AnswerAlikeTextFindings(ctx context.Context, who audit.Actor, 
 			return nil, err
 		}
 		return textChange("text_version.answer", version, map[string]any{
-			"kind": req.Kind, "pattern": req.Pattern, "choice": req.Choice, "count": req.Count, "reason": req.Reason,
+			"kind": req.Kind, "choice": req.Choice, "count": req.Count,
 		}), nil
 	})
 	if err != nil {

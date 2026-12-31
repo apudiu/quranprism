@@ -43,33 +43,34 @@ type TextImport struct {
 
 // TextVersionView is a text version as staff see it.
 type TextVersionView struct {
-	ID            uuid.UUID           `json:"id" format:"uuid"`
-	EditionID     uuid.UUID           `json:"edition_id" format:"uuid"`
-	EditionSlug   string              `json:"edition_slug"`
-	State         string              `json:"state" enum:"importing,checking,building,draft,published,withdrawn,refused" doc:"importing and building: a job is at it, ask again. checking: findings wait for answers."`
-	Version       string              `json:"version" doc:"The publisher's. Empty until the file is read."`
-	ReleasedAt    *time.Time          `json:"released_at" doc:"By the publisher. The newest text is the one released last."`
-	RetrievedOn   string              `json:"retrieved_on" format:"date"`
-	Format        string              `json:"format" doc:"quranenc_csv, quranenc_xml or plain_csv."`
-	About         texts.AboutFile     `json:"about" doc:"What the file says of itself."`
-	FileBytes     int64               `json:"file_bytes"`
-	FileSHA256    string              `json:"file_sha256"`
-	HasMapping    bool                `json:"has_mapping"`
-	Findings      int64               `json:"findings"`
-	OpenFindings  int64               `json:"open_findings"`
-	Problems      []texts.FileProblem `json:"problems" doc:"Why the file cannot be used: the first hundred."`
-	ProblemCount  int32               `json:"problem_count"`
-	SegmentCount  int32               `json:"segment_count"`
-	SHA256        string              `json:"sha256" doc:"Over all segments. Empty until they are there."`
-	PassedAt      *time.Time          `json:"passed_at" doc:"When the import check was done."`
-	CheckedAt     *time.Time          `json:"checked_at" doc:"When all fingerprints were right the last time."`
-	Reason        string              `json:"reason" doc:"Why it was refused or withdrawn."`
-	DecidedBy     *uuid.UUID          `json:"decided_by" format:"uuid" doc:"Who published, refused or withdrew it last. Null: the program, or somebody who is gone."`
-	DecidedByName *string             `json:"decided_by_name"`
-	DecidedAt     *time.Time          `json:"decided_at"`
-	CreatedBy     *uuid.UUID          `json:"created_by" format:"uuid"`
-	CreatedByName *string             `json:"created_by_name"`
-	CreatedAt     time.Time           `json:"created_at"`
+	ID              uuid.UUID           `json:"id" format:"uuid"`
+	EditionID       uuid.UUID           `json:"edition_id" format:"uuid"`
+	EditionSlug     string              `json:"edition_slug"`
+	State           string              `json:"state" enum:"importing,checking,building,draft,published,withdrawn,refused" doc:"importing and building: a job is at it, ask again. checking: findings wait for answers."`
+	Version         string              `json:"version" doc:"The publisher's. Empty until the file is read."`
+	ReleasedAt      *time.Time          `json:"released_at" doc:"By the publisher. The newest text is the one released last."`
+	RetrievedOn     string              `json:"retrieved_on" format:"date"`
+	Format          string              `json:"format" doc:"quranenc_csv, quranenc_xml or plain_csv."`
+	About           texts.AboutFile     `json:"about" doc:"What the file says of itself."`
+	FileBytes       int64               `json:"file_bytes"`
+	FileSHA256      string              `json:"file_sha256"`
+	HasMapping      bool                `json:"has_mapping"`
+	Findings        int64               `json:"findings"`
+	OpenFindings    int64               `json:"open_findings"`
+	SurahsToCompare int64               `json:"surahs_to_compare" doc:"How many Surahs somebody still has to compare with the publisher's own page."`
+	Problems        []texts.FileProblem `json:"problems" doc:"Why the file cannot be used: the first hundred, and in a list the first five."`
+	ProblemCount    int32               `json:"problem_count"`
+	SegmentCount    int32               `json:"segment_count"`
+	SHA256          string              `json:"sha256" doc:"Over all segments. Empty until they are there."`
+	PassedAt        *time.Time          `json:"passed_at" doc:"When the import check was done."`
+	CheckedAt       *time.Time          `json:"checked_at" doc:"When all fingerprints were right the last time."`
+	Reason          string              `json:"reason" doc:"Why it was refused or withdrawn."`
+	DecidedBy       *uuid.UUID          `json:"decided_by" format:"uuid" doc:"Who published, refused or withdrew it last. Null: the program, or somebody who is gone."`
+	DecidedByName   *string             `json:"decided_by_name"`
+	DecidedAt       *time.Time          `json:"decided_at"`
+	CreatedBy       *uuid.UUID          `json:"created_by" format:"uuid"`
+	CreatedByName   *string             `json:"created_by_name"`
+	CreatedAt       time.Time           `json:"created_at"`
 }
 
 func textVersionView(r sqlcdb.ListTextVersionsRow) TextVersionView {
@@ -77,7 +78,7 @@ func textVersionView(r sqlcdb.ListTextVersionsRow) TextVersionView {
 	out := TextVersionView{
 		ID: v.ID, EditionID: v.EditionID, EditionSlug: r.EditionSlug, State: v.State, Version: v.Version, ReleasedAt: timeOrNil(v.ReleasedAt),
 		RetrievedOn: v.RetrievedOn.Time.Format(time.DateOnly), Format: v.Format, FileBytes: v.FileBytes, FileSHA256: v.FileSha256,
-		HasMapping: v.MappingKey != "", Findings: r.Findings, OpenFindings: r.OpenFindings, Problems: []texts.FileProblem{}, ProblemCount: v.ProblemCount,
+		HasMapping: v.MappingKey != "", Findings: r.Findings, OpenFindings: r.OpenFindings, SurahsToCompare: r.SurahsToCompare, Problems: []texts.FileProblem{}, ProblemCount: v.ProblemCount,
 		SegmentCount: v.SegmentCount, SHA256: v.SegmentsSha256, PassedAt: timeOrNil(v.PassedAt), CheckedAt: timeOrNil(v.CheckedAt), Reason: v.Reason,
 		DecidedBy: idOrNil(v.DecidedBy), DecidedByName: r.DecidedByName, DecidedAt: timeOrNil(v.DecidedAt),
 		CreatedBy: idOrNil(v.CreatedBy), CreatedByName: r.CreatedByName, CreatedAt: v.CreatedAt,
@@ -100,6 +101,9 @@ func (s *Service) TextVersions(ctx context.Context, page pagination.Query, f Tex
 		EditionID: orNull(f.EditionID.Ptr()), State: textOrNil(f.State), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
 	items, total := viewed(rows, textVersionView, func(r sqlcdb.ListTextVersionsRow) int64 { return r.Total })
+	for i := range items { // a hundred versions with a hundred problems each are no list any more
+		items[i].Problems = items[i].Problems[:min(5, len(items[i].Problems))]
+	}
 	return items, total, err
 }
 
@@ -204,7 +208,7 @@ func (s *Service) ImportText(ctx context.Context, who audit.Actor, edition uuid.
 		}
 		id = row.ID
 		return textChange("text_version.import", id, map[string]any{
-			"edition": e.Slug, "file_sha256": f.SHA256, "file_bytes": f.Size, "retrieved_on": about.RetrievedOn, "version": p.Version, "mapping": about.Mapping,
+			"edition": e.Slug, "file_sha256": f.SHA256, "file_bytes": f.Size, "retrieved_on": about.RetrievedOn, "mapping": about.Mapping,
 		}), s.goOn(ctx, tx, row)
 	})
 	if err != nil {
@@ -323,6 +327,8 @@ func lockText(ctx context.Context, tx db.Tx, id uuid.UUID) (sqlcdb.TextVersion, 
 	return held(row, err, errTextNotFound)
 }
 
+// textChange is what the audit log keeps. It outlives the purge of a Source, so nothing that
+// stands in the file goes in, not even its version: only places, kinds and fingerprints.
 func textChange(action string, id uuid.UUID, changes map[string]any) *change {
 	return &change{action: action, subject: "text_version", id: id, changes: changes}
 }
@@ -353,7 +359,7 @@ func decideText(ctx context.Context, tx db.Tx, who audit.Actor, v sqlcdb.TextVer
 		if err != nil {
 			return nil, err
 		}
-		changes := map[string]any{"state": moved(v.State, to), "version": v.Version}
+		changes := map[string]any{"state": moved(v.State, to)}
 		if reason != "" {
 			changes["reason"] = reason
 		}
@@ -374,8 +380,8 @@ func (s *Service) WithdrawText(ctx context.Context, who audit.Actor, id uuid.UUI
 }
 
 // PublishText is allowed for a text that is complete and answered, whose fingerprints are all
-// right at this moment, and that we may show (ADM-4, contracts 1). It does not change which
-// version a Surah is served with.
+// right at this moment, that a person has compared Surah by Surah (S81), and that we may show
+// (ADM-4, contracts 1). It does not change which version a Surah is served with.
 func (s *Service) PublishText(ctx context.Context, who audit.Actor, id uuid.UUID) (TextVersionView, error) {
 	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
 		v, err := lockText(ctx, tx, id)
@@ -419,6 +425,7 @@ func mayPublishText(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 		{has.EditionState == published || inDemo, "edition.state", "its Edition is not published"},
 		{has.TranslatorEnabled, "translator.enabled", "its Translator is disabled"},
 		{has.TextDisplayCovered || inDemo, "permission.text_display", "no permission in force allows this text to be shown"},
+		{has.Compared, "text.comparison", "not every Surah was compared with the publisher's own page or book"},
 		{has.NumberingFits, "edition.numbering", "its Edition counts the Ayahs in another way than this text was imported with"},
 	})
 }
@@ -444,6 +451,7 @@ type SegmentView struct {
 	AyahFrom int16            `json:"ayah_from"`
 	AyahTo   int16            `json:"ayah_to"`
 	Raw      string           `json:"raw" doc:"As received."`
+	NotesRaw string           `json:"notes_raw" doc:"As received."`
 	Runs     []texts.TextRun  `json:"runs"`
 	Notes    []texts.TextNote `json:"notes"`
 	Spoken   string           `json:"spoken" doc:"What a narrator reads."`
@@ -452,12 +460,18 @@ type SegmentView struct {
 // SegmentList is the text of one Surah.
 type SegmentList struct {
 	Items []SegmentView `json:"items"`
+	Made  bool          `json:"made" doc:"False while the findings are not answered: then only what was received is there, one item for each row of the file."`
 }
 
-// Segments are those of one Surah.
+// Segments are those of one Surah. Before they are made they are read from the file, so that
+// whoever answers the findings can see the whole text.
 func (s *Service) Segments(ctx context.Context, version uuid.UUID, surah int16) (SegmentList, error) {
-	if _, err := s.TextVersion(ctx, version); err != nil {
+	v, err := s.TextVersion(ctx, version)
+	if err != nil {
 		return SegmentList{}, err
+	}
+	if v.SegmentCount == 0 {
+		return s.received(ctx, v, surah)
 	}
 	list, err := segmentsOf(ctx, s.q, version, &surah)
 	if err != nil {
@@ -467,11 +481,32 @@ func (s *Service) Segments(ctx context.Context, version uuid.UUID, surah int16) 
 	for i, g := range list {
 		out[i] = segmentView(g)
 	}
-	return SegmentList{Items: out}, nil
+	return SegmentList{Items: out, Made: true}, nil
+}
+
+func (s *Service) received(ctx context.Context, v TextVersionView, surah int16) (SegmentList, error) {
+	if v.Format == "" { // it was not read, or could not be
+		return SegmentList{}, stateConflict("a text", v.State)
+	}
+	row, err := s.q.GetTextVersion(ctx, v.ID)
+	if row, err = held(row, err, errTextNotFound); err != nil {
+		return SegmentList{}, err
+	}
+	_, rows, err := s.readText(ctx, row)
+	if err != nil {
+		return SegmentList{}, storeError(err)
+	}
+	out := SegmentList{Items: []SegmentView{}}
+	for _, r := range rows {
+		if r.Surah == surah {
+			out.Items = append(out.Items, SegmentView{Surah: surah, AyahFrom: r.Ayah, AyahTo: r.To, Raw: r.Text, NotesRaw: r.Notes, Runs: []texts.TextRun{}, Notes: []texts.TextNote{}})
+		}
+	}
+	return out, nil
 }
 
 func segmentView(g texts.Segment) SegmentView {
-	return SegmentView{Surah: g.Surah, AyahFrom: g.From, AyahTo: g.To, Raw: g.Raw, Runs: g.Runs, Notes: g.Notes, Spoken: g.Spoken}
+	return SegmentView{Surah: g.Surah, AyahFrom: g.From, AyahTo: g.To, Raw: g.Raw, NotesRaw: g.NotesRaw, Runs: g.Runs, Notes: g.Notes, Spoken: g.Spoken}
 }
 
 func segmentsOf(ctx context.Context, q *sqlcdb.Queries, version uuid.UUID, surah *int16) ([]texts.Segment, error) {

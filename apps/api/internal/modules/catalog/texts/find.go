@@ -73,6 +73,17 @@ type ReceivedText struct {
 
 func textOf(r Row) ReceivedText { return ReceivedText{r.Surah, r.Ayah, r.To, r.Text, r.Notes} }
 
+// Sample are a few Ayahs that people know, for the question whether this is the right text.
+func Sample(rows []Row) (out []ReceivedText) {
+	known := []Key{{1, 1}, {1, 5}, {2, 255}, {36, 1}, {112, 1}, {114, 1}}
+	for _, r := range rows {
+		if slices.Contains(known, r.Key) {
+			out = append(out, textOf(r))
+		}
+	}
+	return out
+}
+
 // sampleCount is how many Ayahs stand for a question about the whole file.
 const sampleCount = 10
 

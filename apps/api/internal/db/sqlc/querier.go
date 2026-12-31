@@ -12,7 +12,6 @@ import (
 
 type Querier interface {
 	AddEditionsToScope(ctx context.Context, arg AddEditionsToScopeParams) error
-	// What a purge of a Source takes.
 	AllowTextPurge(ctx context.Context, sourceID uuid.UUID) error
 	AnswerImportChecks(ctx context.Context, arg AnswerImportChecksParams) (int64, error)
 	AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, error)
@@ -69,6 +68,7 @@ type Querier interface {
 	// Segments.
 	CreateSegments(ctx context.Context, arg []CreateSegmentsParams) (int64, error)
 	CreateSource(ctx context.Context, arg CreateSourceParams) (Source, error)
+	CreateSurahComparisons(ctx context.Context, arg []CreateSurahComparisonsParams) (int64, error)
 	CreateSurahs(ctx context.Context, arg []CreateSurahsParams) (int64, error)
 	CreateTextVersion(ctx context.Context, arg CreateTextVersionParams) (TextVersion, error)
 	CreateTranslator(ctx context.Context, arg CreateTranslatorParams) (Translator, error)
@@ -107,6 +107,8 @@ type Querier interface {
 	DeleteSajdahNote(ctx context.Context, arg DeleteSajdahNoteParams) (int64, error)
 	DeleteSegmentsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteSessionsOfUser(ctx context.Context, userID uuid.UUID) error
+	// What a purge of a Source takes.
+	DeleteSurahComparisonsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
 	DeleteTextVersionsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error)
 	DeleteUnsubscribesOfUser(ctx context.Context, userID uuid.UUID) error
@@ -125,6 +127,10 @@ type Querier interface {
 	ForgetNotificationActor(ctx context.Context, userID uuid.UUID) error
 	ForgetPermissionStaff(ctx context.Context, userID uuid.UUID) error
 	ForgetSourceDecider(ctx context.Context, dollar_1 uuid.UUID) error
+	// Personal data.
+	ForgetTextStaff(ctx context.Context, userID uuid.UUID) error
+	ForgetWhoAnswered(ctx context.Context, userID uuid.UUID) error
+	ForgetWhoCompared(ctx context.Context, userID uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
 	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
@@ -171,6 +177,7 @@ type Querier interface {
 	IsArabicServed(ctx context.Context) (bool, error)
 	IsTextLatest(ctx context.Context, arg IsTextLatestParams) (bool, error)
 	JoinUserToGroup(ctx context.Context, arg JoinUserToGroupParams) error
+	JudgeSurah(ctx context.Context, arg JudgeSurahParams) (SurahComparison, error)
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
 	LimitLockWait(ctx context.Context, wait string) error
@@ -226,7 +233,13 @@ type Querier interface {
 	ListStoredMeanings(ctx context.Context) ([]SurahMeaning, error)
 	ListStoredSajdahNotes(ctx context.Context) ([]SajdahNote, error)
 	ListStoredSurahs(ctx context.Context) ([]Surah, error)
+	ListSurahComparisons(ctx context.Context, textVersionID uuid.UUID) ([]ListSurahComparisonsRow, error)
 	ListSurahs(ctx context.Context, language string) ([]ListSurahsRow, error)
+	// What a person compares with the publisher's own page (S81).
+	// Surahs whose words, as they are read, somebody has compared in another version of the same
+	// Edition. One that was refused does not count, unless it was a comparison that ended it: the
+	// other Surahs were then judged with the publisher's page at hand.
+	ListSurahsComparedBefore(ctx context.Context, arg ListSurahsComparedBeforeParams) ([]ListSurahsComparedBeforeRow, error)
 	// The texts of the Editions. The module catalog owns them.
 	ListTextVersions(ctx context.Context, arg ListTextVersionsParams) ([]ListTextVersionsRow, error)
 	ListTextsToCheck(ctx context.Context) ([]uuid.UUID, error)

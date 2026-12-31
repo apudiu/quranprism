@@ -13,11 +13,9 @@ import (
 )
 
 const allowTextPurge = `-- name: AllowTextPurge :exec
-
 SELECT set_config('qp.purging', $1::UUID::TEXT, TRUE)
 `
 
-// What a purge of a Source takes.
 func (q *Queries) AllowTextPurge(ctx context.Context, sourceID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, allowTextPurge, sourceID)
 	return err
@@ -115,10 +113,21 @@ type CreateSegmentsParams struct {
 	SpokenWithoutAddedSha256 string    `json:"spoken_without_added_sha256"`
 }
 
+type CreateSurahComparisonsParams struct {
+	TextVersionID uuid.UUID          `json:"text_version_id"`
+	SurahID       int16              `json:"surah_id"`
+	Ayahs         []int16            `json:"ayahs"`
+	Verdict       *string            `json:"verdict"`
+	ComparedWith  string             `json:"compared_with"`
+	ComparedBy    pgtype.UUID        `json:"compared_by"`
+	ComparedAt    pgtype.Timestamptz `json:"compared_at"`
+	SameAs        pgtype.UUID        `json:"same_as"`
+}
+
 const createTextVersion = `-- name: CreateTextVersion :one
 INSERT INTO text_versions (edition_id, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 type CreateTextVersionParams struct {
@@ -159,6 +168,7 @@ func (q *Queries) CreateTextVersion(ctx context.Context, arg CreateTextVersionPa
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -178,7 +188,7 @@ func (q *Queries) CreateTextVersion(ctx context.Context, arg CreateTextVersionPa
 const decideTextVersion = `-- name: DecideTextVersion :one
 UPDATE text_versions SET state = $1, reason = $2, decided_by = $3, decided_at = NOW()
 WHERE id = $4
-RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 type DecideTextVersionParams struct {
@@ -209,6 +219,7 @@ func (q *Queries) DecideTextVersion(ctx context.Context, arg DecideTextVersionPa
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -249,6 +260,20 @@ func (q *Queries) DeleteSegmentsOfSource(ctx context.Context, sourceID uuid.UUID
 	return result.RowsAffected(), nil
 }
 
+const deleteSurahComparisonsOfSource = `-- name: DeleteSurahComparisonsOfSource :execrows
+
+DELETE FROM surah_comparisons c USING text_versions v JOIN editions e ON e.id = v.edition_id WHERE v.id = c.text_version_id AND e.source_id = $1
+`
+
+// What a purge of a Source takes.
+func (q *Queries) DeleteSurahComparisonsOfSource(ctx context.Context, sourceID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSurahComparisonsOfSource, sourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteTextVersionsOfSource = `-- name: DeleteTextVersionsOfSource :execrows
 DELETE FROM text_versions v USING editions e WHERE e.id = v.edition_id AND e.source_id = $1
 `
@@ -262,7 +287,7 @@ func (q *Queries) DeleteTextVersionsOfSource(ctx context.Context, sourceID uuid.
 }
 
 const findTextFile = `-- name: FindTextFile :many
-SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE edition_id = $1 AND file_sha256 = $2 AND state <> 'refused'
+SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE edition_id = $1 AND file_sha256 = $2 AND state <> 'refused'
 `
 
 type FindTextFileParams struct {
@@ -292,6 +317,7 @@ func (q *Queries) FindTextFile(ctx context.Context, arg FindTextFileParams) ([]T
 			&i.ReleasedAt,
 			&i.Format,
 			&i.About,
+			&i.Rules,
 			&i.RowsSha256,
 			&i.Problems,
 			&i.ProblemCount,
@@ -313,6 +339,37 @@ func (q *Queries) FindTextFile(ctx context.Context, arg FindTextFileParams) ([]T
 		return nil, err
 	}
 	return items, nil
+}
+
+const forgetTextStaff = `-- name: ForgetTextStaff :exec
+
+UPDATE text_versions SET created_by = CASE WHEN created_by = $1::UUID THEN NULL ELSE created_by END,
+    decided_by = CASE WHEN decided_by = $1::UUID THEN NULL ELSE decided_by END
+WHERE created_by = $1::UUID OR decided_by = $1::UUID
+`
+
+// Personal data.
+func (q *Queries) ForgetTextStaff(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetTextStaff, userID)
+	return err
+}
+
+const forgetWhoAnswered = `-- name: ForgetWhoAnswered :exec
+UPDATE import_checks SET answered_by = NULL WHERE answered_by = $1::UUID
+`
+
+func (q *Queries) ForgetWhoAnswered(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetWhoAnswered, userID)
+	return err
+}
+
+const forgetWhoCompared = `-- name: ForgetWhoCompared :exec
+UPDATE surah_comparisons SET compared_by = NULL WHERE compared_by = $1::UUID
+`
+
+func (q *Queries) ForgetWhoCompared(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetWhoCompared, userID)
+	return err
 }
 
 const getEarlierRoundAnswer = `-- name: GetEarlierRoundAnswer :many
@@ -398,6 +455,7 @@ const getTextStanding = `-- name: GetTextStanding :one
 SELECT (s.state = 'approved')::BOOLEAN AS source_approved, (NOT t.is_disabled)::BOOLEAN AS translator_enabled, e.state AS edition_state,
     ((e.numbering = 'standard') = (v.mapping_key = ''))::BOOLEAN AS numbering_fits,
     (i.mode = 'demo')::BOOLEAN AS in_demo,
+    ((SELECT COUNT(*) FROM surah_comparisons c WHERE c.text_version_id = v.id AND c.verdict = 'same') = (SELECT COUNT(*) FROM surahs))::BOOLEAN AS compared,
     EXISTS (SELECT FROM permissions_for('text_display', e.source_id, e.id, NULL, catalog_today(), text_is_latest(v.id, NULL)))::BOOLEAN AS text_display_covered
 FROM text_versions v
 JOIN editions e ON e.id = v.edition_id
@@ -413,6 +471,7 @@ type GetTextStandingRow struct {
 	EditionState       string `json:"edition_state"`
 	NumberingFits      bool   `json:"numbering_fits"`
 	InDemo             bool   `json:"in_demo"`
+	Compared           bool   `json:"compared"`
 	TextDisplayCovered bool   `json:"text_display_covered"`
 }
 
@@ -426,13 +485,14 @@ func (q *Queries) GetTextStanding(ctx context.Context, id uuid.UUID) (GetTextSta
 		&i.EditionState,
 		&i.NumberingFits,
 		&i.InDemo,
+		&i.Compared,
 		&i.TextDisplayCovered,
 	)
 	return i, err
 }
 
 const getTextVersion = `-- name: GetTextVersion :one
-SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE id = $1
+SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE id = $1
 `
 
 func (q *Queries) GetTextVersion(ctx context.Context, id uuid.UUID) (TextVersion, error) {
@@ -451,6 +511,7 @@ func (q *Queries) GetTextVersion(ctx context.Context, id uuid.UUID) (TextVersion
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -481,6 +542,42 @@ func (q *Queries) IsTextLatest(ctx context.Context, arg IsTextLatestParams) (boo
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const judgeSurah = `-- name: JudgeSurah :one
+UPDATE surah_comparisons SET verdict = $1::TEXT, compared_with = $2, compared_by = $3, compared_at = NOW(), same_as = NULL
+WHERE text_version_id = $4 AND surah_id = $5
+RETURNING text_version_id, surah_id, ayahs, verdict, compared_with, compared_by, compared_at, same_as
+`
+
+type JudgeSurahParams struct {
+	Verdict       string      `json:"verdict"`
+	ComparedWith  string      `json:"compared_with"`
+	ComparedBy    pgtype.UUID `json:"compared_by"`
+	TextVersionID uuid.UUID   `json:"text_version_id"`
+	SurahID       int16       `json:"surah_id"`
+}
+
+func (q *Queries) JudgeSurah(ctx context.Context, arg JudgeSurahParams) (SurahComparison, error) {
+	row := q.db.QueryRow(ctx, judgeSurah,
+		arg.Verdict,
+		arg.ComparedWith,
+		arg.ComparedBy,
+		arg.TextVersionID,
+		arg.SurahID,
+	)
+	var i SurahComparison
+	err := row.Scan(
+		&i.TextVersionID,
+		&i.SurahID,
+		&i.Ayahs,
+		&i.Verdict,
+		&i.ComparedWith,
+		&i.ComparedBy,
+		&i.ComparedAt,
+		&i.SameAs,
+	)
+	return i, err
 }
 
 const listAllImportChecks = `-- name: ListAllImportChecks :many
@@ -692,11 +789,113 @@ func (q *Queries) ListSegments(ctx context.Context, arg ListSegmentsParams) ([]S
 	return items, nil
 }
 
+const listSurahComparisons = `-- name: ListSurahComparisons :many
+SELECT c.text_version_id, c.surah_id, c.ayahs, c.verdict, c.compared_with, c.compared_by, c.compared_at, c.same_as, u.name AS compared_by_name
+FROM surah_comparisons c
+LEFT JOIN users u ON u.id = c.compared_by AND u.deleted_at IS NULL
+WHERE c.text_version_id = $1
+ORDER BY c.surah_id
+`
+
+type ListSurahComparisonsRow struct {
+	SurahComparison SurahComparison `json:"surah_comparison"`
+	ComparedByName  *string         `json:"compared_by_name"`
+}
+
+func (q *Queries) ListSurahComparisons(ctx context.Context, textVersionID uuid.UUID) ([]ListSurahComparisonsRow, error) {
+	rows, err := q.db.Query(ctx, listSurahComparisons, textVersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSurahComparisonsRow{}
+	for rows.Next() {
+		var i ListSurahComparisonsRow
+		if err := rows.Scan(
+			&i.SurahComparison.TextVersionID,
+			&i.SurahComparison.SurahID,
+			&i.SurahComparison.Ayahs,
+			&i.SurahComparison.Verdict,
+			&i.SurahComparison.ComparedWith,
+			&i.SurahComparison.ComparedBy,
+			&i.SurahComparison.ComparedAt,
+			&i.SurahComparison.SameAs,
+			&i.ComparedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSurahsComparedBefore = `-- name: ListSurahsComparedBefore :many
+
+SELECT DISTINCT ON (c.surah_id) c.surah_id, c.text_version_id, c.compared_with, c.compared_by, c.compared_at
+FROM surah_comparisons c
+JOIN text_versions o ON o.id = c.text_version_id
+WHERE o.edition_id = $1 AND o.id <> $2 AND c.verdict = 'same' AND c.same_as IS NULL
+  AND (o.state <> 'refused' OR EXISTS (SELECT FROM surah_comparisons n WHERE n.text_version_id = o.id AND n.verdict = 'not_same'))
+  AND NOT EXISTS (
+    SELECT FROM (SELECT text_version_id, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256 FROM segments g WHERE g.text_version_id = o.id AND g.surah_id = c.surah_id) a
+    FULL JOIN (SELECT text_version_id, surah_id, ayah_from, ayah_to, raw, notes_raw, runs, notes, spoken, raw_sha256, spoken_sha256, spoken_without_added_sha256 FROM segments g WHERE g.text_version_id = $2 AND g.surah_id = c.surah_id) b
+        USING (surah_id, ayah_from, ayah_to, spoken_sha256, spoken_without_added_sha256)
+    WHERE a.text_version_id IS NULL OR b.text_version_id IS NULL)
+ORDER BY c.surah_id, c.compared_at DESC
+`
+
+type ListSurahsComparedBeforeParams struct {
+	EditionID uuid.UUID `json:"edition_id"`
+	ID        uuid.UUID `json:"id"`
+}
+
+type ListSurahsComparedBeforeRow struct {
+	SurahID       int16              `json:"surah_id"`
+	TextVersionID uuid.UUID          `json:"text_version_id"`
+	ComparedWith  string             `json:"compared_with"`
+	ComparedBy    pgtype.UUID        `json:"compared_by"`
+	ComparedAt    pgtype.Timestamptz `json:"compared_at"`
+}
+
+// What a person compares with the publisher's own page (S81).
+// Surahs whose words, as they are read, somebody has compared in another version of the same
+// Edition. One that was refused does not count, unless it was a comparison that ended it: the
+// other Surahs were then judged with the publisher's page at hand.
+func (q *Queries) ListSurahsComparedBefore(ctx context.Context, arg ListSurahsComparedBeforeParams) ([]ListSurahsComparedBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listSurahsComparedBefore, arg.EditionID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSurahsComparedBeforeRow{}
+	for rows.Next() {
+		var i ListSurahsComparedBeforeRow
+		if err := rows.Scan(
+			&i.SurahID,
+			&i.TextVersionID,
+			&i.ComparedWith,
+			&i.ComparedBy,
+			&i.ComparedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTextVersions = `-- name: ListTextVersions :many
 
-SELECT v.id, v.edition_id, v.state, v.file_key, v.file_bytes, v.file_sha256, v.mapping_key, v.retrieved_on, v.version, v.released_at, v.format, v.about, v.rows_sha256, v.problems, v.problem_count, v.segment_count, v.segments_sha256, v.passed_at, v.reason, v.decided_by, v.decided_at, v.checked_at, v.created_by, v.created_at, e.slug AS edition_slug, c.name AS created_by_name, d.name AS decided_by_name,
+SELECT v.id, v.edition_id, v.state, v.file_key, v.file_bytes, v.file_sha256, v.mapping_key, v.retrieved_on, v.version, v.released_at, v.format, v.about, v.rules, v.rows_sha256, v.problems, v.problem_count, v.segment_count, v.segments_sha256, v.passed_at, v.reason, v.decided_by, v.decided_at, v.checked_at, v.created_by, v.created_at, e.slug AS edition_slug, c.name AS created_by_name, d.name AS decided_by_name,
     (SELECT COUNT(*) FROM import_checks i WHERE i.text_version_id = v.id)::BIGINT AS findings,
     (SELECT COUNT(*) FROM import_checks i WHERE i.text_version_id = v.id AND i.answer IS NULL)::BIGINT AS open_findings,
+    (SELECT COUNT(*) FROM surah_comparisons c WHERE c.text_version_id = v.id AND c.verdict IS NULL)::BIGINT AS surahs_to_compare,
     COUNT(*) OVER () AS total
 FROM text_versions v
 JOIN editions e ON e.id = v.edition_id
@@ -718,13 +917,14 @@ type ListTextVersionsParams struct {
 }
 
 type ListTextVersionsRow struct {
-	TextVersion   TextVersion `json:"text_version"`
-	EditionSlug   string      `json:"edition_slug"`
-	CreatedByName *string     `json:"created_by_name"`
-	DecidedByName *string     `json:"decided_by_name"`
-	Findings      int64       `json:"findings"`
-	OpenFindings  int64       `json:"open_findings"`
-	Total         int64       `json:"total"`
+	TextVersion     TextVersion `json:"text_version"`
+	EditionSlug     string      `json:"edition_slug"`
+	CreatedByName   *string     `json:"created_by_name"`
+	DecidedByName   *string     `json:"decided_by_name"`
+	Findings        int64       `json:"findings"`
+	OpenFindings    int64       `json:"open_findings"`
+	SurahsToCompare int64       `json:"surahs_to_compare"`
+	Total           int64       `json:"total"`
 }
 
 // The texts of the Editions. The module catalog owns them.
@@ -756,6 +956,7 @@ func (q *Queries) ListTextVersions(ctx context.Context, arg ListTextVersionsPara
 			&i.TextVersion.ReleasedAt,
 			&i.TextVersion.Format,
 			&i.TextVersion.About,
+			&i.TextVersion.Rules,
 			&i.TextVersion.RowsSha256,
 			&i.TextVersion.Problems,
 			&i.TextVersion.ProblemCount,
@@ -773,6 +974,7 @@ func (q *Queries) ListTextVersions(ctx context.Context, arg ListTextVersionsPara
 			&i.DecidedByName,
 			&i.Findings,
 			&i.OpenFindings,
+			&i.SurahsToCompare,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -835,7 +1037,7 @@ func (q *Queries) ListUnfinishedTexts(ctx context.Context) ([]uuid.UUID, error) 
 }
 
 const lockTextVersion = `-- name: LockTextVersion :one
-SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE id = $1 FOR UPDATE
+SELECT id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at FROM text_versions WHERE id = $1 FOR UPDATE
 `
 
 // After the row of its Source, always.
@@ -855,6 +1057,7 @@ func (q *Queries) LockTextVersion(ctx context.Context, id uuid.UUID) (TextVersio
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -881,7 +1084,7 @@ func (q *Queries) MarkTextChecked(ctx context.Context, id uuid.UUID) error {
 }
 
 const setTextBuilding = `-- name: SetTextBuilding :one
-UPDATE text_versions SET state = 'building' WHERE id = $1 RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+UPDATE text_versions SET state = 'building' WHERE id = $1 RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 func (q *Queries) SetTextBuilding(ctx context.Context, id uuid.UUID) (TextVersion, error) {
@@ -900,6 +1103,7 @@ func (q *Queries) SetTextBuilding(ctx context.Context, id uuid.UUID) (TextVersio
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -919,7 +1123,7 @@ func (q *Queries) SetTextBuilding(ctx context.Context, id uuid.UUID) (TextVersio
 const setTextBuilt = `-- name: SetTextBuilt :one
 UPDATE text_versions SET state = 'draft', segment_count = $1, segments_sha256 = $2, passed_at = NOW(), checked_at = NOW()
 WHERE id = $3
-RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 type SetTextBuiltParams struct {
@@ -944,6 +1148,7 @@ func (q *Queries) SetTextBuilt(ctx context.Context, arg SetTextBuiltParams) (Tex
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -961,9 +1166,9 @@ func (q *Queries) SetTextBuilt(ctx context.Context, arg SetTextBuiltParams) (Tex
 }
 
 const setTextRead = `-- name: SetTextRead :one
-UPDATE text_versions SET state = $1, version = $2, released_at = $3, format = $4, about = $5, rows_sha256 = $6
-WHERE id = $7
-RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+UPDATE text_versions SET state = $1, version = $2, released_at = $3, format = $4, about = $5, rules = $6, rows_sha256 = $7
+WHERE id = $8
+RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 type SetTextReadParams struct {
@@ -972,6 +1177,7 @@ type SetTextReadParams struct {
 	ReleasedAt pgtype.Timestamptz `json:"released_at"`
 	Format     string             `json:"format"`
 	About      []byte             `json:"about"`
+	Rules      int16              `json:"rules"`
 	RowsSha256 string             `json:"rows_sha256"`
 	ID         uuid.UUID          `json:"id"`
 }
@@ -983,6 +1189,7 @@ func (q *Queries) SetTextRead(ctx context.Context, arg SetTextReadParams) (TextV
 		arg.ReleasedAt,
 		arg.Format,
 		arg.About,
+		arg.Rules,
 		arg.RowsSha256,
 		arg.ID,
 	)
@@ -1000,6 +1207,7 @@ func (q *Queries) SetTextRead(ctx context.Context, arg SetTextReadParams) (TextV
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,
@@ -1019,7 +1227,7 @@ func (q *Queries) SetTextRead(ctx context.Context, arg SetTextReadParams) (TextV
 const setTextUnusable = `-- name: SetTextUnusable :one
 UPDATE text_versions SET state = 'refused', reason = $1, problems = $2, problem_count = $3, decided_by = NULL, decided_at = NOW()
 WHERE id = $4
-RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
+RETURNING id, edition_id, state, file_key, file_bytes, file_sha256, mapping_key, retrieved_on, version, released_at, format, about, rules, rows_sha256, problems, problem_count, segment_count, segments_sha256, passed_at, reason, decided_by, decided_at, checked_at, created_by, created_at
 `
 
 type SetTextUnusableParams struct {
@@ -1050,6 +1258,7 @@ func (q *Queries) SetTextUnusable(ctx context.Context, arg SetTextUnusableParams
 		&i.ReleasedAt,
 		&i.Format,
 		&i.About,
+		&i.Rules,
 		&i.RowsSha256,
 		&i.Problems,
 		&i.ProblemCount,

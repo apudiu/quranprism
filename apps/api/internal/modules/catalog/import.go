@@ -66,17 +66,46 @@ type TextImportArgs struct {
 // Kind names the job in the queue.
 func (TextImportArgs) Kind() string { return "text_import" }
 
+// importAttempts take more than an hour, which is longer than the store is away for.
+const importAttempts = 8
+
+// InsertOpts satisfies river.JobArgsWithInsertOpts.
+func (TextImportArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: importAttempts}
+}
+
 type textImportWorker struct {
 	river.WorkerDefaults[TextImportArgs]
 	svc *Service
 }
 
 func (w *textImportWorker) Work(ctx context.Context, job *river.Job[TextImportArgs]) error {
-	err := w.svc.importText(ctx, job.Args.TextVersionID)
+	err := w.svc.importSafely(ctx, job.Args.TextVersionID)
 	if errors.Is(err, errTextNotFound) || errors.Is(err, errPurged) {
 		return river.JobCancel(err)
 	}
-	return err
+	if err == nil || job.Attempt < job.MaxAttempts {
+		return err
+	}
+	// Nobody may wait for something that does not come.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	v, readErr := w.svc.q.GetTextVersion(ctx, job.Args.TextVersionID)
+	if readErr != nil {
+		return errors.Join(err, readErr)
+	}
+	return errors.Join(err, w.svc.refuseFile(ctx, v, refusal("import_failed",
+		"the import failed %d times, the last time on %s: the log of the program says why. Import the file again when that is put right", job.Attempt, time.Now().UTC().Format(time.DateTime))))
+}
+
+// importSafely makes an error of a panic, so that the last attempt can still say so.
+func (s *Service) importSafely(ctx context.Context, id uuid.UUID) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("catalog: import of the text %s: %v", id, p)
+		}
+	}()
+	return s.importText(ctx, id)
 }
 
 func (s *Service) importText(ctx context.Context, id uuid.UUID) error {
@@ -131,8 +160,10 @@ func (s *Service) readText(ctx context.Context, v sqlcdb.TextVersion) (*texts.Fi
 			return nil, nil, err
 		}
 	}
-	rows, err = texts.Match(rows, q)
-	return file, rows, err
+	if rows, err = texts.Match(rows, q); err != nil {
+		return nil, nil, err
+	}
+	return file, rows, texts.Readable(rows)
 }
 
 func (s *Service) original(ctx context.Context, key string, limit int64) ([]byte, error) {
@@ -165,7 +196,7 @@ func refuseFile(ctx context.Context, tx db.Tx, v sqlcdb.TextVersion, no *texts.R
 		ID: v.ID, Reason: "the file cannot be used: " + no.Problems[0].Message, Problems: problems, ProblemCount: int32(no.Count),
 	})
 	return textChange("text_version.unusable", v.ID, map[string]any{
-		"state": moved(v.State, refused), "first_problem": no.Problems[0], "problem_count": no.Count,
+		"state": moved(v.State, refused), "problem": no.Problems[0].Code, "line": no.Problems[0].Line, "ayah": no.Problems[0].Ayah, "problem_count": no.Count,
 	}), err
 }
 
@@ -250,7 +281,7 @@ func (s *Service) checkText(ctx context.Context, v sqlcdb.TextVersion, file *tex
 				return refuseFile(ctx, tx, now, refusal("same_text", "every text and note in it is that of version %s, which is there already", o.Version))
 			}
 		}
-		found = append(aboutTheVersion(edition, file.About, version, others), found...)
+		found = append(aboutTheVersion(edition, file.About, version, others, rows), found...)
 		if len(found) > maxFindings {
 			return refuseFile(ctx, tx, now, refusal("too_many_findings", "%d places are unclear, which is more than anybody can check", len(found)))
 		}
@@ -265,13 +296,13 @@ func (s *Service) checkText(ctx context.Context, v sqlcdb.TextVersion, file *tex
 			return nil, err
 		}
 		row, err := tx.SetTextRead(ctx, sqlcdb.SetTextReadParams{
-			ID: v.ID, State: next, Version: version, ReleasedAt: pgtype.Timestamptz{Time: released, Valid: true}, Format: file.Format, About: about, RowsSha256: sum,
+			ID: v.ID, State: next, Version: version, ReleasedAt: pgtype.Timestamptz{Time: released, Valid: true}, Format: file.Format, About: about, Rules: texts.Rules, RowsSha256: sum,
 		})
 		if err != nil {
 			return nil, err
 		}
 		return textChange("text_version.check", v.ID, map[string]any{
-			"state": moved(importing, next), "version": version, "released_at": released, "format": file.Format, "rows_sha256": sum, "findings": len(found),
+			"state": moved(importing, next), "released_at": released, "format": file.Format, "rules": texts.Rules, "rows_sha256": sum, "findings": len(found),
 		}), s.goOn(ctx, tx, row)
 	})
 	return err
@@ -279,7 +310,7 @@ func (s *Service) checkText(ctx context.Context, v sqlcdb.TextVersion, file *tex
 
 // aboutTheVersion asks whether this is the text that the Edition stands for: nothing would be
 // worse than the words of one translator under the name of another.
-func aboutTheVersion(e EditionView, about texts.AboutFile, version string, others []sqlcdb.ListOtherTextVersionsRow) (found []texts.Finding) {
+func aboutTheVersion(e EditionView, about texts.AboutFile, version string, others []sqlcdb.ListOtherTextVersionsRow, rows []texts.Row) (found []texts.Finding) {
 	known := false
 	var elsewhere, same []string
 	for _, o := range others {
@@ -298,7 +329,7 @@ func aboutTheVersion(e EditionView, about texts.AboutFile, version string, other
 	}
 	if !known || len(elsewhere) > 0 {
 		found = append(found, texts.Finding{Kind: texts.FindIdentity, Details: texts.FindingDetails{
-			Answers: []string{texts.AnswerAccept}, About: &about, Expected: e.Title + ", " + e.TranslatorName, Others: elsewhere,
+			Answers: []string{texts.AnswerAccept}, About: &about, Expected: e.Title + ", " + e.TranslatorName, Others: elsewhere, Texts: texts.Sample(rows),
 		}})
 	}
 	if len(same) > 0 {
@@ -341,11 +372,11 @@ func (s *Service) buildText(ctx context.Context, v sqlcdb.TextVersion, rows []te
 			return nil, err
 		}
 		segments, err := texts.Build(rows, answers, q)
-		if errors.Is(err, texts.ErrOtherRules) {
+		if now.Rules != texts.Rules || errors.Is(err, texts.ErrOtherRules) {
 			return refuseFile(ctx, tx, now, refusal("read_differently", "this program reads the file in another way than when its questions were asked: import it again"))
 		}
-		if err != nil {
-			return nil, err
+		if err != nil { // the same file and the same answers will not make a text the next time either
+			return refuseFile(ctx, tx, now, refusal("cannot_be_made", "with these answers it makes no text: %s", err.Error()))
 		}
 		params := make([]sqlcdb.CreateSegmentsParams, len(segments))
 		for i, g := range segments {
@@ -365,6 +396,10 @@ func (s *Service) buildText(ctx context.Context, v sqlcdb.TextVersion, rows []te
 		if _, err := tx.CreateSegments(ctx, params); err != nil {
 			return nil, fmt.Errorf("catalog: write the segments: %w", err)
 		}
+		open, err := toCompare(ctx, tx, now, q)
+		if err != nil {
+			return nil, err
+		}
 		row, err := tx.SetTextBuilt(ctx, sqlcdb.SetTextBuiltParams{ID: v.ID, SegmentCount: int32(len(segments)), SegmentsSha256: texts.Whole(segments)})
 		if err != nil {
 			return nil, err
@@ -378,7 +413,7 @@ func (s *Service) buildText(ctx context.Context, v sqlcdb.TextVersion, rows []te
 			return nil, fmt.Errorf("catalog: the segments are not what was written: %s", summary(wrong))
 		}
 		return textChange("text_version.build", v.ID, map[string]any{
-			"state": moved(building, draft), "segments": len(segments), "segments_sha256": row.SegmentsSha256,
+			"state": moved(building, draft), "segments": len(segments), "segments_sha256": row.SegmentsSha256, "surahs_to_compare": open,
 		}), nil
 	})
 }

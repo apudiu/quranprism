@@ -130,6 +130,11 @@ type (
 		IDInput
 		Surah int16 `query:"surah" required:"true" minimum:"1" maximum:"114"`
 	}
+	compareSurahInput struct {
+		IDInput
+		Surah int16 `path:"surah" minimum:"1" maximum:"114"`
+		Body  CompareSurahRequest
+	}
 	comparedWith struct {
 		IDInput
 		Before uuid.UUID `query:"before" required:"true" format:"uuid" doc:"The version to compare with, of the same Edition."`
@@ -306,7 +311,7 @@ func (h *Handler) registerTexts(api huma.API, op func(permission, id, method, pa
 	huma.Register(api, op("translator:view", "get-text-version", get, "/text-versions/{id}", "One text version, and how far its import is", ok), byID(s.TextVersion))
 	huma.Register(api, op("edition:import_text", "get-text-file", get, "/text-versions/{id}/file",
 		"An address of the file as it was received, for five minutes", ok), byID(s.OriginalOf))
-	huma.Register(api, op("translator:view", "list-text-segments", get, "/text-versions/{id}/segments", "The text of one Surah", ok),
+	huma.Register(api, op("translator:view", "list-text-segments", get, "/text-versions/{id}/segments", "The text of one Surah, from the moment the file is read", ok),
 		reads(func(ctx context.Context, in *surahInput) (SegmentList, error) {
 			return s.Segments(ctx, in.ID, in.Surah)
 		}))
@@ -325,6 +330,14 @@ func (h *Handler) registerTexts(api huma.API, op func(permission, id, method, pa
 		"End the questions and make the text from the answers", ok), changesByID(s.CompleteTextCheck))
 	huma.Register(api, op("edition:import_text", "refuse-text-version", post, "/text-versions/{id}/refuse",
 		"Refuse a text that is not used, so that its file can be imported anew", ok), because(s.RefuseText))
+
+	huma.Register(api, op("translator:view", "list-surahs-of-text", get, "/text-versions/{id}/surahs",
+		"How long each Surah is beside the Arabic, and which Ayahs a person has to compare with the publisher's own page", ok), byID(s.Surahs))
+	huma.Register(api, op("edition:import_text", "compare-surah-of-text", post, "/text-versions/{id}/surahs/{surah}/comparison",
+		"Say whether a Surah is the same as the publisher's. Without all 114 a text is not published", ok),
+		writes(func(ctx context.Context, who audit.Actor, in *compareSurahInput) (TextVersionView, error) {
+			return s.CompareSurah(ctx, who, in.ID, in.Surah, in.Body)
+		}))
 
 	huma.Register(api, op("edition:publish", "publish-text-version", post, "/text-versions/{id}/publish",
 		"Publish a text, or learn all that is missing", ok), changesByID(s.PublishText))

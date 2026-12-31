@@ -37,6 +37,7 @@ type hanging struct {
 // such a table adds it here**, before what it refers to; TestEveryTableOfASourceIsPurged
 // finds what is missing.
 var hangsOnSource = []hanging{
+	{"surah_comparisons", "deleted", purgeTexts((*sqlcdb.Queries).DeleteSurahComparisonsOfSource)},
 	{"segments", "deleted", purgeTexts((*sqlcdb.Queries).DeleteSegmentsOfSource)},
 	{"import_checks", "deleted", purgeTexts((*sqlcdb.Queries).DeleteImportChecksOfSource)},
 	{"text_versions", "deleted", purgeTexts((*sqlcdb.Queries).DeleteTextVersionsOfSource)},
