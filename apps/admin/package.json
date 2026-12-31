@@ -6,13 +6,14 @@
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
-    "start": "bun --bun dist/server/node.js",
+    "start": "bun --bun dist/server/start.js",
     "typecheck": "bun --bun tsc --noEmit",
     "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
     "test": "bun --bun vitest run"
   },
   "dependencies": {
     "@qp/api-client": "workspace:*",
+    "@qp/app": "workspace:*",
     "@qp/ui": "workspace:*",
     "@solidjs/meta": "catalog:",
     "@solidjs/router": "catalog:",

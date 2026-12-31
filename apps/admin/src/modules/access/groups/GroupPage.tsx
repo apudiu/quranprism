@@ -1,4 +1,5 @@
 import { deleteGroup, getGroup, type GroupView } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { Button, DateText, Definition, DefinitionList, Section } from "@qp/ui/foundation";
 import type { PageAction } from "@qp/ui/foundation";
@@ -11,7 +12,6 @@ import { Loaded, isGone } from "~/components/Loaded";
 import { Page } from "~/components/Page";
 import { useMay } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
 
 import { GroupForm } from "./GroupForm";
 import { Members } from "./Members";

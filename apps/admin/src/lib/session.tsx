@@ -4,6 +4,10 @@
  * when it changes.
  */
 import { ApiError, configure, logIn, logOut, restoreSession, setAccessToken } from "@qp/api-client";
+import { inTime } from "@qp/app/in-time";
+import { hidePage, replacePage } from "@qp/app/page";
+import { isDisabled, whenDisabled } from "@qp/app/query";
+import { SessionStateContext, type SessionState } from "@qp/app/session-state";
 import { atRiskIn } from "@qp/ui/overlay";
 import type { JSX } from "@solidjs/web";
 import { useQueryClient } from "@tanstack/solid-query";
@@ -17,13 +21,7 @@ import {
 } from "solid-js";
 
 import { forgetEnded, noteEnded } from "~/lib/ended";
-import { inTime } from "~/lib/in-time";
-import { hidePage, replacePage } from "~/lib/page";
 import { LOGIN, isPublicPath, loginPath } from "~/lib/paths";
-import { isDisabled, whenDisabled } from "~/lib/query";
-
-/** "unknown" until the cookie was tried; "unreachable" when nobody answered: it may be good. */
-export type SessionState = "unknown" | "signed-in" | "signed-out" | "unreachable";
 
 interface SessionContextValue {
   state: Accessor<SessionState>;
@@ -278,7 +276,11 @@ export function SessionProvider(props: { children: JSX.Element }): JSX.Element {
     },
   };
 
-  return <SessionContext value={value}>{props.children}</SessionContext>;
+  return (
+    <SessionContext value={value}>
+      <SessionStateContext value={state}>{props.children}</SessionStateContext>
+    </SessionContext>
+  );
 }
 
 export function useSession(): SessionContextValue {

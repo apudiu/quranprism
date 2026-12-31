@@ -1,3 +1,5 @@
+import { useKeyboard } from "@qp/app/keyboard";
+import { toHeading, useMenu } from "@qp/app/menu";
 import { IconButton } from "@qp/ui/foundation";
 import { Menu } from "@qp/ui/icons";
 import type { JSX } from "@solidjs/web";
@@ -11,8 +13,6 @@ import { ShellNotice } from "~/components/shell/ShellNotice";
 import { Brand, Sidebar } from "~/components/shell/Sidebar";
 import { TabBar } from "~/components/shell/TabBar";
 import { t } from "~/lib/i18n";
-import { useKeyboard } from "~/lib/keyboard";
-import { toHeading, useMenu } from "~/lib/menu";
 import { useCurrent, useNavigation } from "~/lib/navigation";
 
 /**

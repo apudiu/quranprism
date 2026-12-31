@@ -1,11 +1,11 @@
 import { listGroups } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { createRouter } from "@solidjs/router";
 import { lazy } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { gate } from "~/components/Gate";
 import { Page } from "~/components/Page";
-import { useApiQuery } from "~/lib/api-query";
 import {
   fakeBrowser,
   listOf,

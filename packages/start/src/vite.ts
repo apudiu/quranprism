@@ -79,7 +79,7 @@ export function staticApp(options: {
             ssr: join(import.meta.dirname, "server.ts"),
             outDir: join(root, "dist/server"),
             // The name that the image starts.
-            rolldownOptions: { output: { entryFileNames: "node.js" } },
+            rolldownOptions: { output: { entryFileNames: "start.js" } },
           },
         });
       },

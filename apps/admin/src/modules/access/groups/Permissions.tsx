@@ -5,6 +5,7 @@ import {
   type GroupView,
   type PermissionView,
 } from "@qp/api-client";
+import { useApiQuery } from "@qp/app/api-query";
 import { createTranslator } from "@qp/ui";
 import { Switch } from "@qp/ui/form";
 import type { JSX } from "@solidjs/web";
@@ -14,7 +15,6 @@ import { ErrorNotice } from "~/components/ErrorNotice";
 import { Loaded } from "~/components/Loaded";
 import { useMay } from "~/lib/account";
 import { useApiMutation } from "~/lib/api-mutation";
-import { useApiQuery } from "~/lib/api-query";
 import { LARGEST_PAGE, allOf } from "~/lib/pages";
 
 import { words } from "./messages.en";

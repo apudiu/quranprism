@@ -14,6 +14,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@qp/api-client": "workspace:*",
+        "@qp/app": "workspace:*",
         "@qp/ui": "workspace:*",
         "@solidjs/meta": "catalog:",
         "@solidjs/router": "catalog:",
@@ -42,7 +43,9 @@
       "name": "@qp/web",
       "version": "0.0.0",
       "dependencies": {
+        "@fontsource-variable/noto-sans-sc": "catalog:",
         "@qp/api-client": "workspace:*",
+        "@qp/app": "workspace:*",
         "@qp/ui": "workspace:*",
         "@solidjs/meta": "catalog:",
         "@solidjs/router": "catalog:",
@@ -56,10 +59,12 @@
         "@solidjs/vite-plugin": "catalog:",
         "@tailwindcss/vite": "catalog:",
         "@testing-library/jest-dom": "catalog:",
+        "@types/bun": "catalog:",
         "filesystem-routing": "catalog:",
         "jsdom": "catalog:",
         "oxlint": "catalog:",
         "oxlint-tsgolint": "catalog:",
+        "playwright-core": "catalog:",
         "tailwindcss": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:",
@@ -76,6 +81,33 @@
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/app": {
+      "name": "@qp/app",
+      "version": "0.0.0",
+      "dependencies": {
+        "@qp/api-client": "workspace:*",
+        "@qp/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@solidjs/router": "catalog:",
+        "@solidjs/vite-plugin": "catalog:",
+        "@solidjs/web": "catalog:",
+        "@tanstack/solid-query": "catalog:",
+        "jsdom": "catalog:",
+        "oxlint": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "solid-js": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "@solidjs/router": "^2.0.0",
+        "@solidjs/web": "^2.0.0",
+        "@tanstack/solid-query": "*",
+        "solid-js": "^2.0.0",
       },
     },
     "packages/player": {
@@ -130,6 +162,7 @@
     },
   },
   "catalog": {
+    "@fontsource-variable/noto-sans-sc": "6.0.1",
     "@kobalte/core": "2.2.0",
     "@lucide/solid": "1.97.0",
     "@solid-primitives/i18n": "3.0.2",
@@ -151,6 +184,7 @@
     "oxfmt": "0.85.0",
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
+    "playwright-core": "1.66.1",
     "solid-js": "2.0.6",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
@@ -236,6 +270,8 @@
     "@floating-ui/dom": ["@floating-ui/dom@1.8.1", "", { "dependencies": { "@floating-ui/core": "^1.8.1", "@floating-ui/utils": "^0.2.13" } }, "sha512-KNnegGZCJPfvsRRI8EdkX2iV2VLeUgpRg2H7kN4a7YlYLHP1bT3KtN9PDMVdHRbKVSNiZTtyo+fLuVWFJ+RvxQ=="],
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
+
+    "@fontsource-variable/noto-sans-sc": ["@fontsource-variable/noto-sans-sc@6.0.1", "", {}, "sha512-r0MRzKz3oF4+Owc1/Pc5mI6H/gMBL/TW8qWmdqhiSPuXmS1F+t4lAz5VpuXD9y/F7BOvqAglnDIK8JY+KOrJlA=="],
 
     "@internationalized/number": ["@internationalized/number@3.6.10", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-3O/Lxb+GVotSWoHnDdAAMk1EZGvONa7hAKr+YCCMsSjpfbCg0Z7Yx1QrQueTCfJR+unaIBQ+yJqrN53WNPwyfA=="],
 
@@ -424,6 +460,8 @@
     "@qp/admin": ["@qp/admin@workspace:apps/admin"],
 
     "@qp/api-client": ["@qp/api-client@workspace:packages/api-client"],
+
+    "@qp/app": ["@qp/app@workspace:packages/app"],
 
     "@qp/player": ["@qp/player@workspace:packages/player"],
 
@@ -878,6 +916,8 @@
     "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
 
     "picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
+
+    "playwright-core": ["playwright-core@1.66.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg=="],
 
     "postcss": ["postcss@8.5.35", "", { "dependencies": { "nanoid": "^3.3.20", "picocolors": "^1.1.1", "source-map-js": "^1.3.0" } }, "sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA=="],
 

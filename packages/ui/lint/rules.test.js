@@ -47,8 +47,6 @@ it("leaves src/lib its tools, except solid-query's hooks", async () => {
   expect(await problems(code, {}, "src/lib/session.tsx")).toEqual([]);
   const hook = `import { useMutation } from "@tanstack/solid-query"; useMutation();`;
   expect(await problems(hook, {}, "src/lib/account.ts")).toEqual(["no-restricted-imports"]);
-  const query = `import { useQuery } from "@tanstack/solid-query"; useQuery();`;
-  expect(await problems(query, {}, "src/lib/api-query.ts")).toEqual([]);
 });
 
 it("allows the provider at the root of the app", async () => {

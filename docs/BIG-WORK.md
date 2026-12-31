@@ -47,7 +47,9 @@ them; a finished slice waits for a free place before its review, and reviews go 
    `sqlc diff`, OpenAPI comparison, unit and all integration tests; for screens lint, types, tests, both builds, and,
    once they exist, page weights and all journeys.
 6. **Merge** only if every result is green **and** was made on exactly the code that is merged. A script checks both, not
-   the eye (`trymerge.sh`, `rerun.sh`, `webfull.sh`, `mergegreen.sh`). Then push, log, and delete the worktree and the branch.
+   the eye (`trymerge.sh`, `rerun.sh`, `webfull.sh`, `mergegreen.sh`). Then push and log.
+7. **Clean up at once** (W11), before the next slice starts: `tools/big-work/cleanup.sh BRANCH... COMPOSE_PROJECT...` removes the worktrees and
+   branches of builder and reviewer, their stacks with volumes and images, old backups, and build cache nobody uses. It refuses what is not merged.
 
 A test that fails once is not run again until it is green: first find out why. A check that did not run at all is repeated,
 and the log says so.
@@ -93,6 +95,8 @@ The work goes on by itself after every reset, without the product owner having t
 - Heavy runs (all integration tests, all journeys, load tests) wait in a queue with a few places (`heavy.sh`); one place is the
   coordinator's.
 - Guards watch memory and disk (`memguard.py`, `diskguard.sh`). A cache is never deleted while a build runs.
+- **Whoever made it removes it, as soon as it is no longer needed** (W11): a stack when its tests are done, images after the look at them, scratch files
+  with the report. A report names what was left and why. What belongs to other projects is never removed without the owner's word.
 - Everybody stops only what they started, by its id, and takes another port when one is in use.
 
 ## What a brief says
@@ -108,5 +112,5 @@ how to see them, then what was not checked, and keeps what was seen apart from w
 
 1. Walk through the whole product in the browser as a guest, a listener and every staff role, with fresh data.
 2. Review the whole branch once more.
-3. Clean up: branches, worktrees, backups, caches, plans.
+3. Clean up what is left: the last worktrees, all backups, the work area with its cache, plans.
 4. Tell the product owner: what works, how to try it, every decision taken for them, and what still needs a person.

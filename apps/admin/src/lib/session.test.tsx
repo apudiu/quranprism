@@ -1,15 +1,15 @@
 import { getMe, restoreSession, setAccessToken } from "@qp/api-client";
+import { replacePage } from "@qp/app/page";
 import { Show } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useMe } from "~/lib/account";
 import { ended, forgetEnded, noteEnded, recallEnded } from "~/lib/ended";
-import { replacePage } from "~/lib/page";
 import { useSession } from "~/lib/session";
 import { fakeBrowser, openTab, signedInAs, until, type FakeAPI, type Tab } from "~/lib/testing";
 
-vi.mock("~/lib/page", async (original) => ({
-  ...(await original<typeof import("~/lib/page")>()),
+vi.mock("@qp/app/page", async (original) => ({
+  ...(await original<typeof import("@qp/app/page")>()),
   replacePage: vi.fn(),
 }));
 

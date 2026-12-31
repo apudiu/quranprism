@@ -6,11 +6,11 @@ export { operations } from "./api-calls.js";
 
 const SOURCE = ["src/**/*.{ts,tsx}"];
 const TESTS = ["src/**/*.test.{ts,tsx}", "src/lib/testing*.tsx"];
-/** Where an app keeps its session and its query wrappers. */
+/** Where an app keeps its session. */
 const LIB = ["src/lib/**"];
 
 const THROUGH_HOOKS =
-  "Read through useApiQuery or useApiInfiniteQuery (src/lib/api-query.ts), and save through useApiMutation (src/lib/api-mutation.ts).";
+  "Read through useApiQuery or useApiInfiniteQuery (@qp/app/api-query), and save through useApiMutation (@qp/app/api-mutation, in the admin app ~/lib/api-mutation).";
 const SESSION =
   "Sign in and out through the session of the app (src/lib): whoever else sets the token leaves the page with the answers of somebody else.";
 
@@ -121,6 +121,7 @@ export default {
       rules: {
         "qp/no-bare-form": "error",
         "qp/no-bare-note": "error",
+        "qp/no-tests-in-glob": "error",
         "qp/form-record": "error",
         "qp/spacing-steps": "error",
         "qp/logical-sides": "error",
@@ -129,9 +130,8 @@ export default {
     },
     { files: SOURCE, rules: { "qp/ui-imports": "error", "qp/area-imports": "error" } },
     {
-      // The wrappers themselves. api-query.ts explains why a bare query breaks the page.
+      // The query wrappers are in packages/app; api-query.ts there explains why a bare query breaks the page.
       files: LIB,
-      excludeFiles: ["src/lib/api-query.ts"],
       rules: {
         "no-restricted-imports": [
           "error",
@@ -198,7 +198,7 @@ export default {
   ],
 };
 
-/** Only for an app that has the query wrappers in src/lib. */
+/** Only for an app, which has a session. */
 export const apiCallsThroughHooks = {
   files: SOURCE,
   excludeFiles: TESTS,
