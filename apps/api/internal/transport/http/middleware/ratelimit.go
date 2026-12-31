@@ -50,7 +50,7 @@ func RateLimit(rdb *redis.Client, log *slog.Logger, scope string, limit int, win
 				next.ServeHTTP(w, r)
 				return
 			}
-			if err := take(r.Context(), rdb, log, scope, k, limit, window); err != nil {
+			if err := take(r.Context(), rdb, log.With("key", k), scope, k, limit, window); err != nil {
 				refuse(w, r, log, err)
 				return
 			}
@@ -62,7 +62,8 @@ func RateLimit(rdb *redis.Client, log *slog.Logger, scope string, limit int, win
 // bucket is the key in Redis.
 func bucket(scope, key string) string { return "ratelimit:" + scope + ":" + key }
 
-// take counts one request, and answers with a 429 when it is one too many.
+// take counts one request, and answers with a 429 when it is one too many. Whose limit it is, the
+// caller gives to the log, or does not.
 func take(ctx context.Context, rdb *redis.Client, log *slog.Logger, scope, key string, limit int, window time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
@@ -73,11 +74,11 @@ func take(ctx context.Context, rdb *redis.Client, log *slog.Logger, scope, key s
 	if err != nil {
 		// Failing open is the right call: a Redis blip should not
 		// take down auth. Log loudly so the on-call sees it.
-		log.Warn("rate limit redis err — failing open", "scope", scope, "key", key, "err", err)
+		log.Warn("rate limit redis err — failing open", "scope", scope, "err", err)
 		return nil
 	}
 	if res[0] > int64(limit) {
-		log.Warn("rate limit exceeded", "scope", scope, "key", key, "count", res[0], "limit", limit)
+		log.Warn("rate limit exceeded", "scope", scope, "count", res[0], "limit", limit)
 		return httperr.TooManyRequests("rate_limited", "too many requests; try again later", time.Duration(res[1])*time.Millisecond)
 	}
 	return nil

@@ -29,7 +29,7 @@ const (
 	// So long after the erasing somebody should have a look.
 	overdue = 3 * 24 * time.Hour
 	// A running job cannot be deleted. It finds nobody and ends by itself.
-	untilItEnds = 30 * time.Second
+	untilItEnds = 5 * time.Second
 )
 
 // eraseDue erases everybody whose 30 days are over, each in a transaction of their own. Who

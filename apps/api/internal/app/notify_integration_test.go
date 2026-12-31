@@ -23,6 +23,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage/storagetest"
 )
 
 const inbox = "/v1/me/notifications"
@@ -1113,6 +1114,7 @@ func TestJobsHoldNoContent(t *testing.T) {
 }
 
 func TestCleaningTheInbox(t *testing.T) {
+	storagetest.Env(t)
 	a, p := startPost(t)
 	_, bobID := join(a, "bob@b.test", "Bob")
 	for name, times := range map[string][2]string{

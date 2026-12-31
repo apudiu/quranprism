@@ -58,15 +58,20 @@ type exportWorker struct {
 
 func (w *exportWorker) Timeout(*river.Job[exportArgs]) time.Duration { return long }
 
-func (w *exportWorker) Work(ctx context.Context, job *river.Job[exportArgs]) error {
-	err := w.s.makeExport(ctx, job.Args.ExportID)
-	if err == nil || job.Attempt < job.MaxAttempts || errors.Is(ctx.Err(), context.Canceled) { // the worker stops: tried again
-		return err
-	}
-	w.s.log.ErrorContext(ctx, "a copy of somebody's data could not be made", "export_id", job.Args.ExportID, "err", err)
-	noting, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	return errors.Join(err, w.s.giveUp(noting, job.Args.ExportID))
+func (w *exportWorker) Work(ctx context.Context, job *river.Job[exportArgs]) (err error) {
+	ended := false
+	defer func() { // also after a panic, which goes on from here
+		if ended && err == nil || job.Attempt < job.MaxAttempts || errors.Is(ctx.Err(), context.Canceled) { // the worker stops: tried again
+			return
+		}
+		w.s.log.ErrorContext(ctx, "a copy of somebody's data could not be made", "export_id", job.Args.ExportID, "err", err)
+		noting, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		err = errors.Join(err, w.s.giveUp(noting, job.Args.ExportID))
+	}()
+	err = w.s.makeExport(ctx, job.Args.ExportID)
+	ended = true
+	return err
 }
 
 // worker is for jobs that are one call.

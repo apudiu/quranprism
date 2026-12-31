@@ -34,9 +34,9 @@ import (
 func textOf(a *apptest.App) *content.Service { return textLoggingTo(a, &logged{}) }
 
 // startWithText is the API with a freshly ingested text.
-func startWithText(t *testing.T) *apptest.App {
+func startWithText(t *testing.T, options ...fx.Option) *apptest.App {
 	t.Helper()
-	a := apptest.Start(t)
+	a := apptest.Start(t, options...)
 	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
 	done, err := textOf(a).Ingest(t.Context())
 	if err != nil {
