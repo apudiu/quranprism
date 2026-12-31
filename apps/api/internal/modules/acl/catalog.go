@@ -18,12 +18,29 @@ package acl
 var PermissionCatalog = []Permission{
 	{Name: "audit_log:view", Subject: "audit_log", Action: "view", Description: "Read audit log entries"},
 
+	{Name: "edition:publish", Subject: "edition", Action: "publish", Description: "Publish an Edition, or show it in the demo"},
+
 	{Name: "group:create", Subject: "group", Action: "create", Description: "Create a new group"},
 	{Name: "group:delete", Subject: "group", Action: "delete", Description: "Delete a group"},
 	{Name: "group:update", Subject: "group", Action: "update", Description: "Update a group (name/description, member list, permission set)"},
 	{Name: "group:view", Subject: "group", Action: "view", Description: "List or view a group's details"},
 
+	{Name: "language:create", Subject: "language", Action: "create", Description: "Add a Language"},
+	{Name: "language:disable", Subject: "language", Action: "disable", Description: "Take a Language out of lists and new choices, or put it back"},
+	{Name: "language:update", Subject: "language", Action: "update", Description: "Change the names and the direction of a Language"},
+	{Name: "language:view", Subject: "language", Action: "view", Description: "List Languages, also disabled ones"},
+
 	{Name: "permission:view", Subject: "permission", Action: "view", Description: "List or view permission catalog entries"},
+
+	{Name: "source:create", Subject: "source", Action: "create", Description: "Propose a Source"},
+	{Name: "source:purge", Subject: "source", Action: "purge", Description: "Delete the texts and recordings of a Source for good"},
+	{Name: "source:update", Subject: "source", Action: "update", Description: "Change and decide about Sources, write down their permissions, read the documents, block countries"},
+	{Name: "source:view", Subject: "source", Action: "view", Description: "List or view Sources, their permissions and country blocks"},
+
+	{Name: "translator:create", Subject: "translator", Action: "create", Description: "Add Translators and Editions"},
+	{Name: "translator:disable", Subject: "translator", Action: "disable", Description: "Take Translators and Editions out, or put them back"},
+	{Name: "translator:update", Subject: "translator", Action: "update", Description: "Change Translators and Editions"},
+	{Name: "translator:view", Subject: "translator", Action: "view", Description: "List or view Translators and Editions"},
 
 	{Name: "user:disable", Subject: "user", Action: "disable", Description: "Disable an account or enable it again"},
 	{Name: "user:view", Subject: "user", Action: "view", Description: "List or view user records"},

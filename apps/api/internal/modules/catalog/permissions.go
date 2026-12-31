@@ -1,0 +1,215 @@
+package catalog
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
+	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
+)
+
+// CreatePermissionRecordRequest writes down what a Source allows (SRC-4). Everything that
+// makes a permission wide has to be said: nothing is worldwide, or for the whole Source, or
+// without an end, because a field was forgotten.
+type CreatePermissionRecordRequest struct {
+	FollowsID             uuid.UUID   `json:"follows_id,omitempty" format:"uuid" doc:"The record that this one changes or renews. That one ends on the day before this one begins, and does not come back."`
+	Uses                  []string    `json:"uses" minItems:"1" uniqueItems:"true" enum:"text_display,recording,audio_hosting,audio_streaming,storage"`
+	WholeSource           bool        `json:"whole_source" doc:"For everything of this Source, also what comes later. Else edition_ids says for what."`
+	EditionIDs            []uuid.UUID `json:"edition_ids,omitempty" maxItems:"100" uniqueItems:"true"`
+	Worldwide             bool        `json:"worldwide" doc:"Else countries says where."`
+	Countries             []string    `json:"countries,omitempty" uniqueItems:"true" doc:"ISO 3166-1, in capital letters."`
+	ValidFrom             string      `json:"valid_from" format:"date" doc:"The first day. All days are those of UTC."`
+	ValidUntil            *string     `json:"valid_until" format:"date" doc:"The last day, which still counts as a whole. Null when the permission has no end."`
+	Credit                string      `json:"credit" maxLength:"2000" doc:"The wording that the publisher asks for."`
+	UpdateDuties          string      `json:"update_duties,omitempty" maxLength:"2000" doc:"What we promised to do when the publisher changes something."`
+	OnlyWhileTextIsLatest bool        `json:"only_while_text_is_latest" doc:"The publisher forbids keeping an older text: what was read from one is offered only while its words are those of the newest."`
+	Document              string      `json:"document" maxLength:"80" doc:"The permission itself, as upload-permission-document called it."`
+	DocumentName          string      `json:"document_name" maxLength:"200" example:"Letter of 2026-12-01.pdf"`
+}
+
+// PermissionRecordView is a permission as staff see it.
+type PermissionRecordView struct {
+	ID                    uuid.UUID   `json:"id" format:"uuid"`
+	SourceID              uuid.UUID   `json:"source_id" format:"uuid"`
+	SourceSlug            string      `json:"source_slug"`
+	FollowsID             *uuid.UUID  `json:"follows_id" format:"uuid"`
+	FollowedByID          *uuid.UUID  `json:"followed_by_id" format:"uuid"`
+	Uses                  []string    `json:"uses" enum:"text_display,recording,audio_hosting,audio_streaming,storage"`
+	WholeSource           bool        `json:"whole_source"`
+	EditionIDs            []uuid.UUID `json:"edition_ids"`
+	Worldwide             bool        `json:"worldwide"`
+	Countries             []string    `json:"countries"`
+	ValidFrom             string      `json:"valid_from" format:"date"`
+	ValidUntil            *string     `json:"valid_until" format:"date"`
+	Status                string      `json:"status" enum:"in_force,not_yet,ended,replaced,withdrawn" doc:"Today, in UTC. Only what is in force allows anything."`
+	DaysLeft              *int32      `json:"days_left" doc:"Until its last day. Null when it has no end, or the next one takes over without a day between them."`
+	Credit                string      `json:"credit"`
+	UpdateDuties          string      `json:"update_duties"`
+	OnlyWhileTextIsLatest bool        `json:"only_while_text_is_latest"`
+	DocumentName          string      `json:"document_name"`
+	DocumentType          string      `json:"document_type"`
+	DocumentBytes         int64       `json:"document_bytes"`
+	DocumentSHA256        string      `json:"document_sha256"`
+	CreatedBy             *uuid.UUID  `json:"created_by" format:"uuid"`
+	CreatedByName         *string     `json:"created_by_name"`
+	CreatedAt             time.Time   `json:"created_at"`
+	WithdrawnAt           *time.Time  `json:"withdrawn_at"`
+	WithdrawnReason       string      `json:"withdrawn_reason"`
+	WithdrawnBy           *uuid.UUID  `json:"withdrawn_by" format:"uuid"`
+	WithdrawnByName       *string     `json:"withdrawn_by_name"`
+}
+
+func permissionRecordView(r sqlcdb.ListPermissionRecordsRow) PermissionRecordView {
+	p := r.PermissionRecordList
+	return PermissionRecordView{
+		ID: p.ID, SourceID: p.SourceID, SourceSlug: r.SourceSlug, FollowsID: idOrNil(p.FollowsID), FollowedByID: idOrNil(p.FollowedByID),
+		Uses: p.Uses, WholeSource: p.WholeSource, EditionIDs: p.EditionIds, Worldwide: p.Worldwide, Countries: p.Countries,
+		ValidFrom: p.ValidFrom.Time.Format(time.DateOnly), ValidUntil: dayOrNil(p.ValidUntil), Status: p.Status, DaysLeft: p.DaysLeft,
+		Credit: p.Credit, UpdateDuties: p.UpdateDuties, OnlyWhileTextIsLatest: p.OnlyWhileTextIsLatest,
+		DocumentName: p.DocumentName, DocumentType: p.DocumentType, DocumentBytes: p.DocumentBytes, DocumentSHA256: p.DocumentSha256,
+		CreatedBy: idOrNil(p.CreatedBy), CreatedByName: r.CreatedByName, CreatedAt: p.CreatedAt,
+		WithdrawnAt: timeOrNil(p.WithdrawnAt), WithdrawnReason: p.WithdrawnReason, WithdrawnBy: idOrNil(p.WithdrawnBy), WithdrawnByName: r.WithdrawnByName,
+	}
+}
+
+func dayOrNil(d pgtype.Date) *string {
+	if !d.Valid {
+		return nil
+	}
+	day := d.Time.Format(time.DateOnly)
+	return &day
+}
+
+// PermissionRecordFilter narrows the list.
+type PermissionRecordFilter struct {
+	SourceID     uuid.UUID `query:"source_id" format:"uuid"`
+	EditionID    uuid.UUID `query:"edition_id" format:"uuid" doc:"Those that name this Edition, or are for its whole Source."`
+	Status       string    `query:"status" enum:"in_force,not_yet,ended,replaced,withdrawn"`
+	EndingWithin int32     `query:"ending_within" minimum:"0" maximum:"3650" doc:"Those that end within so many days and that no other one takes over from. 0 for all."`
+}
+
+// PermissionRecords lists them, the one that ends first at the top.
+func (s *Service) PermissionRecords(ctx context.Context, page pagination.Query, f PermissionRecordFilter) ([]PermissionRecordView, int64, error) {
+	p := sqlcdb.ListPermissionRecordsParams{
+		SourceID: known(f.SourceID), EditionID: known(f.EditionID), Status: textOrNil(f.Status),
+		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
+	}
+	if f.EndingWithin > 0 {
+		p.EndingWithin = &f.EndingWithin
+	}
+	rows, err := s.q.ListPermissionRecords(ctx, p)
+	items, total := viewed(rows, permissionRecordView, func(r sqlcdb.ListPermissionRecordsRow) int64 { return r.Total })
+	return items, total, err
+}
+
+// PermissionRecord is one of them.
+func (s *Service) PermissionRecord(ctx context.Context, id uuid.UUID) (PermissionRecordView, error) {
+	rows, err := s.q.ListPermissionRecords(ctx, sqlcdb.ListPermissionRecordsParams{ID: known(id), PageLimit: 1})
+	row, err := found(rows, err, errRecordNotFound)
+	if err != nil {
+		return PermissionRecordView{}, err
+	}
+	return permissionRecordView(row), nil
+}
+
+func dayOf(field, s string) (pgtype.Date, error) {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil || t.Year() < 1000 {
+		return pgtype.Date{}, httperr.Invalid(field, "a day is needed, such as 2026-12-31")
+	}
+	return pgtype.Date{Time: t, Valid: true}, nil
+}
+
+// CreatePermissionRecord writes a record and its scope at once. Neither changes afterwards.
+func (s *Service) CreatePermissionRecord(ctx context.Context, who audit.Actor, source uuid.UUID, req CreatePermissionRecordRequest) (PermissionRecordView, error) {
+	// The same id has several spellings, and could stand there twice.
+	slices.SortFunc(req.EditionIDs, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	req.EditionIDs = slices.Compact(req.EditionIDs)
+	if req.WholeSource != (len(req.EditionIDs) == 0) {
+		return PermissionRecordView{}, httperr.Invalid("edition_ids", "either whole_source is true, or the Editions are named")
+	}
+	p := sqlcdb.CreatePermissionRecordParams{
+		SourceID: source, FollowsID: known(req.FollowsID), Uses: slices.Sorted(slices.Values(req.Uses)), WholeSource: req.WholeSource,
+		Worldwide: req.Worldwide, Countries: slices.Sorted(slices.Values(req.Countries)),
+		OnlyWhileTextIsLatest: req.OnlyWhileTextIsLatest, CreatedBy: actorID(who),
+	}
+	if p.Countries == nil {
+		p.Countries = []string{}
+	}
+	put(&p.Credit, &req.Credit)
+	put(&p.UpdateDuties, &req.UpdateDuties)
+	put(&p.DocumentName, &req.DocumentName)
+	var err error
+	if p.ValidFrom, err = dayOf("valid_from", req.ValidFrom); err != nil {
+		return PermissionRecordView{}, err
+	}
+	if req.ValidUntil != nil {
+		if p.ValidUntil, err = dayOf("valid_until", *req.ValidUntil); err != nil {
+			return PermissionRecordView{}, err
+		}
+	}
+	if _, err := s.Source(ctx, source); err != nil {
+		return PermissionRecordView{}, err
+	}
+	doc, err := s.document(ctx, source, req.Document)
+	if err != nil {
+		return PermissionRecordView{}, err
+	}
+	p.DocumentKey, p.DocumentType, p.DocumentBytes, p.DocumentSha256 = doc.Key, doc.ContentType, doc.Size, doc.SHA256
+
+	var id uuid.UUID
+	err = s.write(ctx, who, func(tx db.Tx) (*change, error) {
+		if err := openSource(ctx, tx, source, errSourceNotFound); err != nil {
+			return nil, err
+		}
+		row, err := tx.CreatePermissionRecord(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		id = row.ID
+		c, err := changed("permission_record.create", "permission_record", id, nil, row)
+		if err != nil || req.WholeSource {
+			return c, err
+		}
+		c.changes["edition_ids"] = map[string]any{"from": nil, "to": req.EditionIDs}
+		return c, tx.AddEditionsToScope(ctx, sqlcdb.AddEditionsToScopeParams{RecordID: id, SourceID: source, EditionIds: req.EditionIDs})
+	})
+	if err != nil {
+		return PermissionRecordView{}, err
+	}
+	return s.PermissionRecord(ctx, id)
+}
+
+// WithdrawPermissionRecord ends a permission at once and for good (SRC-10). One that ends
+// on a later day is followed by a record that says so.
+func (s *Service) WithdrawPermissionRecord(ctx context.Context, who audit.Actor, id uuid.UUID, reason string) (PermissionRecordView, error) {
+	p := sqlcdb.WithdrawPermissionRecordParams{ID: id, WithdrawnBy: actorID(who)}
+	put(&p.Reason, &reason)
+	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+		before, err := tx.GetPermissionRecord(ctx, id)
+		if before, err = held(before, err, errRecordNotFound); err != nil {
+			return nil, err
+		}
+		if _, err := tx.LockSource(ctx, before.SourceID); err != nil {
+			return nil, fmt.Errorf("catalog: lock source: %w", err)
+		}
+		after, err := tx.WithdrawPermissionRecord(ctx, p)
+		if after, err = held(after, err, errWithdrawn); err != nil {
+			return nil, err
+		}
+		return changed("permission_record.withdraw", "permission_record", id, before, after)
+	})
+	if err != nil {
+		return PermissionRecordView{}, err
+	}
+	return s.PermissionRecord(ctx, id)
+}

@@ -38,6 +38,8 @@ import (
 
 	api "github.com/apudiu/quranprism/api"
 	"github.com/apudiu/quranprism/api/internal/app"
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/catalog"
 	"github.com/apudiu/quranprism/api/internal/platform/cache"
 	"github.com/apudiu/quranprism/api/internal/platform/config"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
@@ -108,8 +110,10 @@ var containers = sync.OnceValues(func() (urls [2]string, err error) {
 	if err != nil {
 		return urls, err
 	}
-	_, err = m.Migrate(ctx, rivermigrate.DirectionUp, nil)
-	return urls, err
+	if _, err = m.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
+		return urls, err
+	}
+	return urls, catalog.Install(ctx, sqlcdb.New(pool), config.CatalogConfig{Mode: config.CatalogPublic})
 })
 
 // platform is what every program here stands on. Mails go into the box, and no NATS is there.
@@ -130,8 +134,16 @@ func (a *App) empty() {
 		if _, err := tx.Exec(a.t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(a.t.Context(), `TRUNCATE users, groups, login_attempts, audit_log, river_job CASCADE`)
-		return err
+		for _, sql := range []string{
+			`TRUNCATE users, groups, login_attempts, audit_log, river_job, sources, translators CASCADE`,
+			`DELETE FROM languages WHERE tag <> ALL ('{ar, en, fr, zh-Hans, fa, bn}')`, // what the migration put in stays
+			`UPDATE languages SET is_disabled = FALSE`,
+		} {
+			if _, err := tx.Exec(a.t.Context(), sql); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		a.t.Fatal(err)
@@ -173,8 +185,9 @@ type soon struct{}
 
 func (soon) NextRetry(*rivertype.JobRow) time.Time { return time.Now() }
 
-// Start runs the API until the test ends. Tests that call it cannot run in parallel.
-func Start(t *testing.T) *App {
+// Start runs the API until the test ends. Tests that call it cannot run in parallel. The
+// options come on top of what the API and the worker are made of, for doubles.
+func Start(t *testing.T, options ...fx.Option) *App {
 	t.Helper()
 	urls, err := containers()
 	if err != nil {
@@ -197,13 +210,13 @@ func Start(t *testing.T) *App {
 	a := &App{t: t, Mail: &Mailbox{}}
 	var handler *chi.Mux
 	var rdb *goredis.Client
-	program := fx.New(a.platform(), app.API, fx.Populate(&handler, &a.Pool, &rdb, &a.Files))
+	program := fx.New(a.platform(), app.API, fx.Options(options...), fx.Populate(&handler, &a.Pool, &rdb, &a.Files))
 	if err := program.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = program.Stop(context.Background()) })
 	// A program of its own, as in reality: what the API may not do fails in the API here too.
-	worker := fx.New(a.platform(), app.Jobs, fx.Populate(&a.JobFiles), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
+	worker := fx.New(a.platform(), app.Jobs, fx.Options(options...), fx.Populate(&a.JobFiles), fx.Invoke(func(in jobsIn) { a.jobs = in.Jobs }))
 	if err := worker.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -361,12 +374,31 @@ func (b *Browser) Do(method, path string, body any) (int, Fields) {
 			b.t.Fatal(err)
 		}
 	}
+	contentType := ""
+	if body != nil {
+		contentType = "application/json"
+	}
+	return b.send(method, path, contentType, raw)
+}
+
+// Upload sends a file as it is, and fails the test unless the answer has the status want.
+func (b *Browser) Upload(want int, path string, file []byte) Fields {
+	b.t.Helper()
+	status, out := b.send("POST", path, "application/octet-stream", file)
+	if status != want {
+		b.t.Fatalf("upload to %s: %d %v, want %d", path, status, out, want)
+	}
+	return out
+}
+
+func (b *Browser) send(method, path, contentType string, raw []byte) (int, Fields) {
+	b.t.Helper()
 	req, err := http.NewRequestWithContext(b.t.Context(), method, b.base+path, bytes.NewReader(raw))
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if b.token != "" {
 		req.Header.Set("Authorization", "Bearer "+b.token)

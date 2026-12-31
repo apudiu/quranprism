@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for goose
 	"github.com/pressly/goose/v3"
@@ -16,6 +17,9 @@ import (
 	"github.com/spf13/cobra"
 
 	api "github.com/apudiu/quranprism/api"
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/catalog"
+	"github.com/apudiu/quranprism/api/internal/platform/config"
 )
 
 // migrate:up / :down / :status drive goose against the embedded
@@ -25,11 +29,14 @@ import (
 func newMigrateUpCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate:up",
-		Short: "Apply pending goose migrations",
-		RunE: func(*cobra.Command, []string) error {
-			return withGoose(func(db *sql.DB) error {
+		Short: "Apply pending goose migrations, and write CATALOG_MODE into a new database",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := withGoose(func(db *sql.DB) error {
 				return goose.Up(db, "migrations")
-			})
+			}); err != nil {
+				return err
+			}
+			return install(cmd.Context())
 		},
 	}
 }
@@ -66,15 +73,38 @@ func newMigrateFreshCmd() *cobra.Command {
 			if err := onlyInDevelopment(os.Getenv("APP_ENV")); err != nil {
 				return err
 			}
-			return withGoose(func(db *sql.DB) error {
+			if err := withGoose(func(db *sql.DB) error {
 				// River's tables lie in the same schema and go too: run migrate:queue after this.
 				if _, err := db.ExecContext(cmd.Context(), "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
 					return fmt.Errorf("drop schema: %w", err)
 				}
 				return goose.Up(db, "migrations")
-			})
+			}); err != nil {
+				return err
+			}
+			return install(cmd.Context())
 		},
 	}
+}
+
+// install writes down which catalog the database is for, and fails when it says another one.
+func install(ctx context.Context) error {
+	var cfg config.CatalogConfig
+	if err := env.Parse(&cfg); err != nil {
+		return err
+	}
+	dsn, err := databaseURL()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("pool: %w", err)
+	}
+	defer pool.Close()
+	return catalog.Install(ctx, sqlcdb.New(pool), cfg)
 }
 
 // onlyInDevelopment wants it said: an environment that was forgotten may be production.

@@ -1,0 +1,217 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/riverqueue/river"
+
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
+	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/platform/db"
+	"github.com/apudiu/quranprism/api/internal/platform/storage"
+)
+
+// Purging takes everything of a Source that declined, or whose terms ended, out of the
+// database and both buckets, for good (SRC-19). It is the one way past the rule that nothing
+// is deleted. Names stay, and so do the permissions with their documents: they are the proof
+// of what we were allowed, and until when.
+
+// hanging is a table whose rows belong to a Source, straight or through others.
+type hanging struct {
+	table, effect string
+	// do is nil where rows stay as they are.
+	do func(q *sqlcdb.Queries, ctx context.Context, source uuid.UUID) (int64, error)
+}
+
+// hangsOnSource lists all of them, in the order in which they are dealt with. **Whoever adds
+// such a table adds it here**, before what it refers to; TestEveryTableOfASourceIsPurged
+// finds what is missing.
+var hangsOnSource = []hanging{
+	{"permission_scope", "kept", nil},
+	{"permission_records", "withdrawn", (*sqlcdb.Queries).WithdrawRecordsOfSource},
+	{"country_blocks", "kept", nil},
+	{"editions", "disabled", (*sqlcdb.Queries).DisableEditionsOfSource},
+}
+
+// TextFiles is where the files of an Edition's texts lie. Everything there goes with it.
+func TextFiles(edition uuid.UUID) string { return "texts/" + edition.String() + "/" }
+
+// foldersOf are the beginnings of the keys of all files that go, in both buckets.
+func foldersOf(ctx context.Context, q *sqlcdb.Queries, source uuid.UUID) ([]string, error) {
+	editions, err := q.ListEditionIDsOfSource(ctx, source)
+	if err != nil {
+		return nil, fmt.Errorf("catalog: editions of a source: %w", err)
+	}
+	out := make([]string, len(editions))
+	for i, id := range editions {
+		out[i] = TextFiles(id)
+	}
+	return out, nil
+}
+
+// PurgedTable says what happens to the rows of one table.
+type PurgedTable struct {
+	Table  string `json:"table" example:"editions"`
+	Effect string `json:"effect" enum:"deleted,disabled,withdrawn"`
+	Rows   int64  `json:"rows"`
+}
+
+// SourcePurge is what a purge does, or would do.
+type SourcePurge struct {
+	Source SourceView    `json:"source"`
+	Tables []PurgedTable `json:"tables"`
+	Files  int           `json:"files" doc:"In both buckets."`
+	Bytes  int64         `json:"bytes"`
+}
+
+// PurgeSourceRequest confirms a purge.
+type PurgeSourceRequest struct {
+	Slug string `json:"slug" doc:"The slug of the Source once more, typed by whoever does this."`
+}
+
+var errOnlyShown = errors.New("this was only a look")
+
+// ShowPurge says what would go. It does all of it and takes it back, so that what is shown
+// is what happens.
+func (s *Service) ShowPurge(ctx context.Context, source uuid.UUID) (SourcePurge, error) {
+	var out SourcePurge
+	err := db.InTx(ctx, s.pool, func(tx db.Tx) (err error) {
+		if _, out.Tables, err = purgeRows(ctx, tx, source); err != nil {
+			return err
+		}
+		return errOnlyShown
+	})
+	if !errors.Is(err, errOnlyShown) {
+		return SourcePurge{}, err
+	}
+	if out.Source, err = s.Source(ctx, source); err != nil {
+		return SourcePurge{}, err
+	}
+	folders, err := foldersOf(ctx, s.q, source)
+	if err != nil {
+		return SourcePurge{}, err
+	}
+	err = s.eachFile(ctx, folders, func(_ storage.Bucket, o storage.Object) error {
+		out.Files++
+		out.Bytes += o.Size
+		return nil
+	})
+	return out, storeError(err)
+}
+
+// purgeRows wants the Source to be refused or withdrawn: nothing that may still be offered
+// is deleted by one mistaken click.
+func purgeRows(ctx context.Context, tx db.Tx, source uuid.UUID) (sqlcdb.Source, []PurgedTable, error) {
+	row, err := tx.LockSource(ctx, source)
+	if row, err = held(row, err, errSourceNotFound); err != nil {
+		return row, nil, err
+	}
+	if row.PurgedAt.Valid {
+		return row, nil, errPurged
+	}
+	if row.State != refused && row.State != withdrawn {
+		return row, nil, stateConflict("a Source", row.State)
+	}
+	tables := []PurgedTable{}
+	for _, h := range hangsOnSource {
+		if h.do == nil {
+			continue
+		}
+		n, err := h.do(tx.Queries, ctx, source)
+		if err != nil {
+			return row, nil, fmt.Errorf("catalog: purge %s: %w", h.table, err)
+		}
+		tables = append(tables, PurgedTable{Table: h.table, Effect: h.effect, Rows: n})
+	}
+	return row, tables, nil
+}
+
+// PurgeSource does it: the rows in one transaction, and the files in a job of that
+// transaction.
+func (s *Service) PurgeSource(ctx context.Context, who audit.Actor, source uuid.UUID, slug string) (SourceView, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+		before, tables, err := purgeRows(ctx, tx, source)
+		if err != nil {
+			return nil, err
+		}
+		if slug != before.Slug {
+			return nil, errSlugMismatch
+		}
+		after, err := tx.MarkSourcePurged(ctx, source)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.jobs.InsertTx(ctx, tx.Pgx, PurgeFilesArgs{SourceID: source}, nil); err != nil {
+			return nil, fmt.Errorf("catalog: queue the files: %w", err)
+		}
+		c, err := changed("source.purge", "source", source, before, after)
+		if err != nil {
+			return nil, err
+		}
+		c.changes["slug"], c.changes["tables"] = before.Slug, tables
+		return c, nil
+	})
+	if err != nil {
+		return SourceView{}, err
+	}
+	return s.Source(ctx, source)
+}
+
+// PurgeFilesArgs is the job that deletes the files of a purged Source.
+type PurgeFilesArgs struct {
+	SourceID uuid.UUID `json:"source_id"`
+}
+
+// Kind names the job in the queue.
+func (PurgeFilesArgs) Kind() string { return "source_purge_files" }
+
+type purgeFilesWorker struct {
+	river.WorkerDefaults[PurgeFilesArgs]
+	svc *Service
+}
+
+func (w *purgeFilesWorker) Work(ctx context.Context, job *river.Job[PurgeFilesArgs]) error {
+	return w.svc.purgeFiles(ctx, job.Args.SourceID)
+}
+
+func (w *purgeFilesWorker) Timeout(*river.Job[PurgeFilesArgs]) time.Duration { return 30 * time.Minute }
+
+// purgeFiles may run as often as it likes: it removes what is still there. No new file can
+// have come since, because nothing is added to a purged Source.
+func (s *Service) purgeFiles(ctx context.Context, source uuid.UUID) error {
+	purged, err := s.q.IsSourcePurged(ctx, source)
+	if err != nil {
+		return fmt.Errorf("catalog: purge files: %w", err)
+	}
+	if !purged {
+		return river.JobCancel(fmt.Errorf("catalog: source %s is not purged", source))
+	}
+	folders, err := foldersOf(ctx, s.q, source)
+	if err != nil {
+		return err
+	}
+	return s.eachFile(ctx, folders, func(b storage.Bucket, o storage.Object) error {
+		return s.files.Delete(ctx, b, o.Key)
+	})
+}
+
+// eachFile begins with the public bucket: what everybody can get goes first.
+func (s *Service) eachFile(ctx context.Context, folders []string, fn func(storage.Bucket, storage.Object) error) error {
+	for _, bucket := range []storage.Bucket{storage.Public, storage.Private} {
+		for _, folder := range folders {
+			for o, err := range s.files.List(ctx, bucket, folder) {
+				if err != nil {
+					return err
+				}
+				if err := fn(bucket, o); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
