@@ -2,7 +2,7 @@
 """The owner's own programs come first (W12). Runs in the background as long as the work goes on, beside snapshot.sh.
 Always: whatever runs in the work area, and what it starts, gets the lowest priority for processor and disk, also what was
 started without heavy.sh. While the owner uses the machine (`date -d '+6 hours' +%s > $WORK/.shared`, until then or until the
-file is gone) it also keeps to the slow cores, or where all are alike leaves eight threads alone, and so do the containers of
+file is gone) it also keeps to the slow cores, or to those in $WORK/.shared-cores, and so do the containers of
 our tests: neither priority nor affinity reaches those from outside. The work area is the measure, and for containers a
 SeaweedFS among those of one test program, or a stack called qp-*, so nobody else's programs are touched."""
 import ctypes, os, subprocess, time
@@ -12,9 +12,13 @@ WORK = Path(os.environ.get("QP_WORK") or Path(subprocess.check_output(
 ALL = set(range(os.cpu_count()))
 def cores(text):
     return {n for part in text.split(",") if part for a, _, b in [part.partition("-")] for n in range(int(a), int(b or a) + 1)}
-try: SLOW = cores(Path("/sys/devices/cpu_atom/cpus").read_text().strip())
-except OSError: SLOW = set()
-SLOW = SLOW or set(range(max(1, len(ALL) - 8)))
+def left():
+    """The cores for us while the owner uses the machine: as they said in .shared-cores ("8-19"), or else the slow ones."""
+    for f in (WORK / ".shared-cores", Path("/sys/devices/cpu_atom/cpus")):
+        try:
+            if found := cores(f.read_text().strip()) & ALL: return found
+        except (OSError, ValueError): pass
+    return set(range(max(1, len(ALL) - 8)))
 libc = ctypes.CDLL(None, use_errno=True)
 IOPRIO_SET, IDLE = {"x86_64": 251, "aarch64": 30}.get(os.uname().machine), 3 << 13
 
@@ -51,7 +55,7 @@ def containers():
 
 done, turn = {}, 0
 while True:
-    on = SLOW if shared() else ALL
+    on = left() if shared() else ALL
     for pid in ours(): lower(pid, on)
     if turn % 2 == 0:
         for c in containers():
