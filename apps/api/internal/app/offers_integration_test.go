@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/fx"
 
@@ -479,6 +480,50 @@ func filesOfNothing(s studio, reciter, version string) {
 	}
 	if n := s.a.Count(`SELECT COUNT(*) WHERE surah_files_sha256($1, $2, 108::SMALLINT) IS NULL`, streamed, version); n != 1 {
 		s.t.Error("108 is whole with a file that nobody can have read")
+	}
+}
+
+// Whoever has all other rights is refused, and whoever has this one gets as far as the Reciter.
+func TestEachStepToTheListenersNeedsItsRight(t *testing.T) {
+	a := apptest.Start(t)
+	few := map[string]*apptest.Browser{}
+	for _, right := range []string{"reciter:view", "audio_file:view", "reciter:update", "reciter:publish"} {
+		others := slices.DeleteFunc(slices.Clone(recitationPermissions), func(p string) bool { return p == right })
+		address := "no-" + strings.ReplaceAll(right, ":", "-") + "@b.test"
+		few[right] = a.SignUp(address, password)
+		a.Grant(address, "All but "+right, others...)
+	}
+	b := a.SignUp(admin, password)
+	a.Grant(admin, "Recitation", recitationPermissions...)
+	id := uuid.NewString()
+	of, file := "/v1/admin/reciters/"+id, "/v1/admin/audio-files/"+id
+	sha := strings.Repeat("0", 64)
+	for _, c := range []struct {
+		right, method, path string
+		body                any
+	}{
+		{"audio_file:view", "GET", of + "/audio-findings", nil},
+		{"audio_file:view", "GET", of + "/offers", nil},
+		{"audio_file:view", "GET", of + "/offers/112", nil},
+		{"audio_file:view", "GET", file + "/address", nil},
+		{"audio_file:view", "GET", file + "/cover", nil},
+		{"reciter:update", "POST", file + "/clear", fields{"finding": "clipping", "reason": "r"}},
+		{"reciter:update", "POST", of + "/audio-checks", fields{"surah": 1, "files_sha256": sha}},
+		{"reciter:publish", "POST", of + "/offers", fields{"surah": 1}},
+		{"reciter:publish", "POST", of + "/offers/withdraw", fields{"surah": 1, "reason": "r"}},
+		{"reciter:publish", "POST", of + "/publish", nil},
+		{"reciter:publish", "POST", of + "/demo", nil},
+		{"reciter:publish", "POST", of + "/withdraw", fields{"reason": "r"}},
+		{"reciter:view", "GET", "/v1/admin/ending-offers", nil},
+	} {
+		few[c.right].Refused(403, "insufficient_permissions", c.method, c.path, c.body)
+		want := 404
+		if strings.HasSuffix(c.path, "ending-offers") {
+			want = 200
+		}
+		if status, p := b.Do(c.method, c.path, c.body); status != want {
+			t.Errorf("%s %s with %s: %d %v", c.method, c.path, c.right, status, p)
+		}
 	}
 }
 
