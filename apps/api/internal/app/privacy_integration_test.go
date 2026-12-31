@@ -338,6 +338,28 @@ func TestACopyThatFails(t *testing.T) {
 	}
 }
 
+// It is given up while its job is still at work, slower than a day. The file that comes after all
+// belongs to nobody.
+func TestACopyThatComesTooLate(t *testing.T) {
+	p := startPlace(t)
+	b := p.SignUp("amina@b.test", password)
+	p.at(func(step string) {
+		if step == "copy stored" {
+			p.Exec(`UPDATE data_exports SET state = 'failed'`)
+		}
+	})
+	b.Send(202, "POST", dataExport, nil)
+	eventually(t, "the job ends", func() bool {
+		return p.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'privacy.export' AND state = 'completed'`) == 1
+	})
+	if left := p.copies(p.Rows(`SELECT id::TEXT FROM data_exports`)[0][0]); len(left) != 0 {
+		t.Errorf("left: %v", left)
+	}
+	if s := b.Send(200, "GET", dataExport, nil); s["state"] != "failed" || s["file"] != nil {
+		t.Errorf("%v", s)
+	}
+}
+
 // A worker dies at each step in turn. There is a copy at the end, one file, and one mail.
 func TestTheWorkerDiesWhileItMakesACopy(t *testing.T) {
 	p := startPlace(t)
@@ -420,6 +442,9 @@ func TestLeaving(t *testing.T) {
 		if status, _ := phone.Do(r[0], r[1], bodyOrNil(body)); status != 401 {
 			t.Errorf("%s %s on another device: %d", r[0], r[1], status)
 		}
+	}
+	if n := p.Count(`SELECT COUNT(*) FROM refresh_sessions WHERE revoked_at IS NULL`); n != 1 { // that of Yusuf
+		t.Errorf("%d sessions are open, and they go on when the account comes back", n)
 	}
 	for _, link := range []string{oldLink, newLink} {
 		p.Browser().Refused(400, "invalid_token", "POST", "/v1/auth/confirm-email-change", fields{"token": link})
