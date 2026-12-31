@@ -6,8 +6,9 @@ Head of the code: `bd8a020` on `work/t-004-web`. Types, lint, 267 unit tests, 23
 their own; frame, menus and the place of the player outside the router; session after the first paint; fonts; manifests, icons, service worker; the first page and a search over a stand-in of the 114 Surahs.
 `/en` weighs **119.0 kB** (br, no fonts, HTML included), under the limit of 120, which a test holds. **One kB is left:** the player and new parts of the frame have to load when they are needed.
 
-Looked at in Chrome (desktop) and WebKit (iPhone 14): light, dark, Persian, Chinese, Bangla, keyboard, no script, no connection, signed in, a slow line (first words after 1.1 s, nothing moves), a script
-that fails, a page whose data fails. 21 rules were broken on purpose; two breaks went unnoticed at first, and their tests now notice them.
+Walked through in Chrome (desktop) and WebKit (iPhone 14): search, change of language, Back, account menu, no script, no connection, a script or data that does not come. Pictures of light, dark and Persian
+in both; Chinese and Bangla in WebKit only; the keyboard and a slow line (first words after 1.1 s, nothing moves) in Chrome only. 23 rules were broken on purpose; two breaks went unnoticed at first, and
+their tests now notice them.
 
 **Differs from the brief**
 - `/` and other addresses without a language answer 200 with a small page that lists the languages. Its script leads on by the remembered choice, then the browser: a redirect would depend on who asks.
