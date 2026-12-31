@@ -78,3 +78,4 @@ rule), high (data or addresses).
 | S67 | First and last day of a permission | Counted in UTC, and the last day counts as a whole | One answer for every server and listener | low |
 | S68 | A permission that replaces an earlier one | Ends the earlier one on its first day, for good. Withdrawing the newer one does not bring the old one back | Else a withdrawal would quietly give rights back | low |
 | S69 | A listener whose country is unknown | Gets only what is allowed worldwide and blocked nowhere | The careful side (`SRC-8`) | low |
+| S70 | Going on where somebody stopped, when joined Ayahs changed since | The passage starts again from its first Ayah. An Ayah nobody has heard is never left out; hearing something twice is the lesser harm | The position remembers its passage, so this happens only when the passage really changed | low |

@@ -111,7 +111,8 @@ Track = { ayah_from, ayah_to, duration_ms, loudness_lufs, true_peak_db, url,
 
 A shared address of a Surah carries `?v=ar.al-husary-murattal,en.rowwad-…` (order = order of layers) and, for a range, `&to=7`.
 
-**Position** (`PB-11`): `{item_index, surah, ayah, language, reciter, offset_ms, updated_at}`. `reciter` is the slug: without it `PB-12` cannot see that another voice reads there now, and the offset would land in the middle of a strange file. When it differs or is missing, playback starts at the beginning of the passage.
+**Position** (`PB-11`): `{item_index, surah, ayah, language, reciter, offset_ms, passage_from, passage_to, updated_at}`. `reciter` is the slug: without it `PB-12` cannot see that another voice reads there now, and the offset would land in the middle of a strange file. When it differs or is missing, playback starts at the beginning of the passage.
+`passage_from` and `passage_to` are the Ayahs of the passage it was taken in: if the passage that holds the Ayah now is another one (a joined translation came or went), it starts at its beginning too, since a part of it may never have been heard (S70). The server stores both and checks only `1 <= passage_from <= ayah <= passage_to <= ` the Ayahs of the Surah.
 
 **Items that meet inside a joined passage**: each is extended by itself (`PB-20`), so the passage is heard in both, and the player says so at each. So: every Ayah exactly once for each layer **and item** (S45). The long seek covers the Surah that is playing (S8).
 
