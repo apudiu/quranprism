@@ -80,6 +80,33 @@ type Consent struct {
 	GivenAt time.Time `json:"given_at"`
 }
 
+type CountryBlock struct {
+	ID        uuid.UUID   `json:"id"`
+	SourceID  pgtype.UUID `json:"source_id"`
+	EditionID pgtype.UUID `json:"edition_id"`
+	ReciterID pgtype.UUID `json:"reciter_id"`
+	Country   string      `json:"country"`
+	Reason    string      `json:"reason"`
+	CreatedBy pgtype.UUID `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+type Edition struct {
+	ID           uuid.UUID `json:"id"`
+	Slug         string    `json:"slug"`
+	TranslatorID uuid.UUID `json:"translator_id"`
+	SourceID     uuid.UUID `json:"source_id"`
+	Title        string    `json:"title"`
+	Year         *int16    `json:"year"`
+	Edition      string    `json:"edition"`
+	Isbn         string    `json:"isbn"`
+	Reviser      string    `json:"reviser"`
+	Numbering    string    `json:"numbering"`
+	State        string    `json:"state"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type EmailChange struct {
 	UserID       uuid.UUID `json:"user_id"`
 	NewEmail     string    `json:"new_email"`
@@ -116,6 +143,23 @@ type GroupUser struct {
 	GroupID   uuid.UUID `json:"group_id"`
 	UserID    uuid.UUID `json:"user_id"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type Installation struct {
+	OneRow    bool      `json:"one_row"`
+	Mode      string    `json:"mode"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Language struct {
+	ID          uuid.UUID `json:"id"`
+	Tag         string    `json:"tag"`
+	NameNative  string    `json:"name_native"`
+	NameEnglish string    `json:"name_english"`
+	Direction   string    `json:"direction"`
+	IsDisabled  bool      `json:"is_disabled"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type LoginAttempt struct {
@@ -182,6 +226,77 @@ type Permission struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type PermissionEnding struct {
+	RecordID  uuid.UUID   `json:"record_id"`
+	LastDay   any         `json:"last_day"`
+	Use       any         `json:"use"`
+	EditionID pgtype.UUID `json:"edition_id"`
+	ReciterID pgtype.UUID `json:"reciter_id"`
+	Country   *string     `json:"country"`
+}
+
+type PermissionRecord struct {
+	ID                    uuid.UUID          `json:"id"`
+	SourceID              uuid.UUID          `json:"source_id"`
+	FollowsID             pgtype.UUID        `json:"follows_id"`
+	Uses                  []string           `json:"uses"`
+	WholeSource           bool               `json:"whole_source"`
+	Worldwide             bool               `json:"worldwide"`
+	Countries             []string           `json:"countries"`
+	ValidFrom             pgtype.Date        `json:"valid_from"`
+	ValidUntil            pgtype.Date        `json:"valid_until"`
+	Credit                string             `json:"credit"`
+	UpdateDuties          string             `json:"update_duties"`
+	OnlyWhileTextIsLatest bool               `json:"only_while_text_is_latest"`
+	DocumentKey           string             `json:"document_key"`
+	DocumentName          string             `json:"document_name"`
+	DocumentType          string             `json:"document_type"`
+	DocumentBytes         int64              `json:"document_bytes"`
+	DocumentSha256        string             `json:"document_sha256"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	CreatedAt             time.Time          `json:"created_at"`
+	WithdrawnAt           pgtype.Timestamptz `json:"withdrawn_at"`
+	WithdrawnReason       string             `json:"withdrawn_reason"`
+	WithdrawnBy           pgtype.UUID        `json:"withdrawn_by"`
+}
+
+type PermissionRecordList struct {
+	ID                    uuid.UUID          `json:"id"`
+	SourceID              uuid.UUID          `json:"source_id"`
+	FollowsID             pgtype.UUID        `json:"follows_id"`
+	Uses                  []string           `json:"uses"`
+	WholeSource           bool               `json:"whole_source"`
+	Worldwide             bool               `json:"worldwide"`
+	Countries             []string           `json:"countries"`
+	ValidFrom             pgtype.Date        `json:"valid_from"`
+	ValidUntil            pgtype.Date        `json:"valid_until"`
+	Credit                string             `json:"credit"`
+	UpdateDuties          string             `json:"update_duties"`
+	OnlyWhileTextIsLatest bool               `json:"only_while_text_is_latest"`
+	DocumentKey           string             `json:"document_key"`
+	DocumentName          string             `json:"document_name"`
+	DocumentType          string             `json:"document_type"`
+	DocumentBytes         int64              `json:"document_bytes"`
+	DocumentSha256        string             `json:"document_sha256"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	CreatedAt             time.Time          `json:"created_at"`
+	WithdrawnAt           pgtype.Timestamptz `json:"withdrawn_at"`
+	WithdrawnReason       string             `json:"withdrawn_reason"`
+	WithdrawnBy           pgtype.UUID        `json:"withdrawn_by"`
+	FollowedByID          pgtype.UUID        `json:"followed_by_id"`
+	Status                string             `json:"status"`
+	DaysLeft              *int32             `json:"days_left"`
+	Ending                []byte             `json:"ending"`
+	EditionIds            []uuid.UUID        `json:"edition_ids"`
+}
+
+type PermissionScope struct {
+	RecordID  uuid.UUID   `json:"record_id"`
+	SourceID  uuid.UUID   `json:"source_id"`
+	EditionID pgtype.UUID `json:"edition_id"`
+	ReciterID pgtype.UUID `json:"reciter_id"`
+}
+
 type RefreshSession struct {
 	ID         uuid.UUID          `json:"id"`
 	UserID     uuid.UUID          `json:"user_id"`
@@ -202,6 +317,24 @@ type SajdahNote struct {
 	Reviewed     bool     `json:"reviewed"`
 }
 
+type Source struct {
+	ID           uuid.UUID          `json:"id"`
+	Slug         string             `json:"slug"`
+	Name         string             `json:"name"`
+	Kind         string             `json:"kind"`
+	Url          string             `json:"url"`
+	Description  string             `json:"description"`
+	State        string             `json:"state"`
+	Criteria     []string           `json:"criteria"`
+	Reason       string             `json:"reason"`
+	DecidedBy    pgtype.UUID        `json:"decided_by"`
+	DecidedAt    pgtype.Timestamptz `json:"decided_at"`
+	PurgeAskedAt pgtype.Timestamptz `json:"purge_asked_at"`
+	PurgedAt     pgtype.Timestamptz `json:"purged_at"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+}
+
 type Surah struct {
 	ID              int16   `json:"id"`
 	NameArabic      string  `json:"name_arabic"`
@@ -217,6 +350,16 @@ type SurahMeaning struct {
 	Language string `json:"language"`
 	Meaning  string `json:"meaning"`
 	Reviewed bool   `json:"reviewed"`
+}
+
+type Translator struct {
+	ID         uuid.UUID `json:"id"`
+	LanguageID uuid.UUID `json:"language_id"`
+	Name       string    `json:"name"`
+	Bio        string    `json:"bio"`
+	IsDisabled bool      `json:"is_disabled"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type User struct {

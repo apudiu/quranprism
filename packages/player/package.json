@@ -1,0 +1,24 @@
+{
+  "name": "@qp/player",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "bun --bun tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware --report-unused-disable-directives-severity error",
+    "test": "bun --bun vitest run",
+    "test:long": "bun --bun vitest run --config vitest.long.config.ts"
+  },
+  "devDependencies": {
+    "@qp/ui": "workspace:*",
+    "fast-check": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

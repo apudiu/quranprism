@@ -26,11 +26,14 @@ Each app has `.env.dev`, `.env.stg` and `.env.live`; what the API reads is in `i
 development they say `REPLACE_ME`, and the real values come from the secrets of Kubernetes. A new setting goes into all three files, never into `docker-compose.yml`, which only sets what
 follows from the ports. PostgreSQL in Docker reads the file of the API, because its user and password stand in `DATABASE_URL` too.
 
+`CATALOG_MODE` says what a database is for: `public`, which shows only what has a permission, or `demo` (`SRC-16`). The first `qp migrate:up` writes it into the database, where nobody can change it, and a program
+with another mode does not start; a command of `qp` that writes refuses before it does anything (the list is in `cmd/qp/commands.go`). To change it, begin with an empty database.
+
 ## Database
 
 | Command | What it does |
 |---|---|
-| `make migrate` | applies what is new, also the tables of the job queue, and puts in the Arabic text (`qp content:ingest`). Deletes nothing |
+| `make migrate` | applies what is new, also the tables of the job queue, writes down `CATALOG_MODE`, and puts in the Arabic text (`qp content:ingest`). Deletes nothing |
 | `make migrate-status` | says what was applied |
 | `make migrate-down` | takes back the last migration (development only) |
 | `make fresh` | drops every table, migrates, writes the permissions and the Arabic text (development only) |
@@ -62,7 +65,7 @@ The linter for Go is a program of its own; `make lint-api` says how to get it. T
 
 Three images. All take their settings from the environment.
 
-- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `admin:grant`.
+- **`infra/docker/api.Dockerfile`** (context `apps/api`) holds `qp`: `serve:api` (standard), `serve:cron`, `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`, `source:purge`, `admin:grant`.
   Before each new version: `migrate:up`, `migrate:queue`, `seed:run`, `content:ingest`. When one of them fails, the new version must not go live: `content:ingest` fails when the stored Arabic text is not the pinned one.
   Give the worker 30 seconds to stop, so that running jobs can end. `GET /hc` answers 200 when the API is up. It ends by itself on SIGTERM, after the requests and mails under way.
 - **The same file with `--target worker`** holds the same `qp` with `ffmpeg`, for `serve:worker`. It does not start when ffmpeg does not work. The version is pinned, because another one may measure
@@ -92,6 +95,10 @@ What has to be right in front of them:
 **When the Arabic text is not served** (503 `content_check_failed`): the log and the audit log (`content.check_fail`) say why. "The check could not run" is about the database; the API tries again every ten seconds and opens the text by itself. Otherwise
 Ayahs or rows are named. `qp content:ingest` puts back what is missing and puts right names, meanings and sajdah notes. An Ayah or a Surah that differs is never overwritten by a program: find out who changed it, restore the tables from a backup, then run
 `qp content:ingest`, which also opens the text again. `content.check_overdue` means that no check has passed for 36 hours: `serve:worker` or `serve:cron` does not run. Caches may hold an answer for an hour: empty the CDN for `/v1/surahs*` and `/v1/juz`.
+
+**When a publisher wants a work gone at once**: withdraw the Source in the admin app, with the reason. `qp source:purge --source=SLUG` then shows what would go and changes nothing; with `--confirm=SLUG` it goes, for ever, and the worker removes the files. Only when the Source has a `purged_at` are all of them gone:
+ask again without `--confirm` to see it. A purge that got stuck is started again by the job of each day, or by asking for it once more.
+The names, the permission records and their letters stay, as proof of what was allowed. The admin app can do the same.
 
 **The buckets** (AWS S3 or Cloudflare R2; what development does is in `platform/storage/setup.go`)
 

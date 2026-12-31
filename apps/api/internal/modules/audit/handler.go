@@ -14,6 +14,7 @@ import (
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	httpmw "github.com/apudiu/quranprism/api/internal/transport/http/middleware"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
+	"github.com/apudiu/quranprism/api/internal/transport/http/param"
 	"github.com/apudiu/quranprism/api/internal/transport/http/router"
 )
 
@@ -64,10 +65,10 @@ type AuditEntry struct {
 
 type listInput struct {
 	pagination.Query
-	ActorUserID uuid.UUID `query:"actor_user_id" format:"uuid"`
-	Action      string    `query:"action"`
-	SubjectType string    `query:"subject_type"`
-	SubjectID   uuid.UUID `query:"subject_id" format:"uuid"`
+	ActorUserID param.ID `query:"actor_user_id" format:"uuid"`
+	Action      string   `query:"action"`
+	SubjectType string   `query:"subject_type"`
+	SubjectID   param.ID `query:"subject_id" format:"uuid"`
 }
 
 type listOutput struct{ Body pagination.Page[AuditEntry] }
@@ -75,8 +76,8 @@ type listOutput struct{ Body pagination.Page[AuditEntry] }
 func (h *Handler) list(ctx context.Context, in *listInput) (*listOutput, error) {
 	rows, err := h.svc.q.ListAuditLog(ctx, sqlcdb.ListAuditLogParams{
 		Limit: int32(in.Limit), Offset: int32(in.Offset),
-		ActorUserID: filterID(in.ActorUserID), Action: filterText(in.Action),
-		SubjectType: filterText(in.SubjectType), SubjectID: filterID(in.SubjectID),
+		ActorUserID: pgUUID(in.ActorUserID.Ptr()), Action: filterText(in.Action),
+		SubjectType: filterText(in.SubjectType), SubjectID: pgUUID(in.SubjectID.Ptr()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("audit: list: %w", err)
@@ -104,8 +105,6 @@ func (h *Handler) list(ctx context.Context, in *listInput) (*listOutput, error) 
 	}
 	return &listOutput{Body: pagination.Of(in.Query, items, total)}, nil
 }
-
-func filterID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil} }
 
 func filterText(s string) *string {
 	if s == "" {
