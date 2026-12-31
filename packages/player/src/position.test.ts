@@ -75,6 +75,17 @@ describe("the position", () => {
     expect(opened(place({ offset_ms: 999_999 }))).toMatchObject(start);
   });
 
+  it("counts what stands before it as heard", () => {
+    const room = new Room();
+    room.send({ type: "open", setup, position: place(), reciter: "en-1" });
+    room.send({ type: "play" });
+    const { "113": cells } = setup.reciters;
+    const reciters = { ...setup.reciters, "113": { ...cells, en: "en-2" } };
+    room.send({ type: "setup", setup: { ...setup, reciters } });
+    room.output.advance(1_503);
+    expect(room.files).toEqual(["en-2/113/3-3"]);
+  });
+
   it("finds its Ayah in another item, or begins at the start", () => {
     expect(opened(place({ item_index: 7 }))).toMatchObject({
       item: 1,

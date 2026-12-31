@@ -67,6 +67,21 @@ describe("a file that does not load (PB-31)", () => {
     }
   });
 
+  it("is not tried again by an answer that nobody needs any more", () => {
+    const room = roomWith(answerOf);
+    room.output.advance(HOUR);
+    room.slow = true;
+    room.send({ type: "setup", setup: setupOf(["ar", "en", "fr"], [[112, 2, 112, 4]]) });
+    room.send({ type: "setup", setup });
+    room.output.advance(HOUR);
+    room.answer();
+    room.output.advance(HOUR);
+    const { length } = room.output.commands;
+    expect(room.view.status).toBe("stuck");
+    room.answer();
+    expect(room.output.commands).toHaveLength(length);
+  });
+
   it("comes from a new address if the text is the same", () => {
     const room = roomWith(again({ release: "b" }));
     room.output.advance(HOUR);

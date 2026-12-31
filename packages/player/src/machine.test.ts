@@ -26,6 +26,8 @@ describe("the order of what is heard", () => {
       "bn-1/1/2-2",
     ]);
     expect(room.view).toMatchObject({ status: "finished", playing: false });
+    // Nobody has to stay awake for more.
+    expect(room.output.commands.at(-1)).toEqual({ type: "pause" });
   });
 
   it("plays joined Ayahs in Arabic first, then the translation once (PB-20)", () => {
@@ -428,7 +430,9 @@ describe("a setup that changes while it plays", () => {
     room.output.advance(1_003 + 500 + 1_000);
     const only = setupOf(["ar"], [[112, 1, 112, 4]]);
     room.send({ type: "setup", setup: only });
-    room.send({ type: "go", item: 0, surah: 112, ayah: 2 });
+    room.send({ type: "previous" });
+    room.send({ type: "previous" });
+    expect(room.view.passage?.from).toBe(2);
     room.output.heard.length = 0;
     room.output.advance(300);
     room.send({ type: "setup", setup: setupOf(["ar", "en"], [[112, 1, 112, 4]]) });
