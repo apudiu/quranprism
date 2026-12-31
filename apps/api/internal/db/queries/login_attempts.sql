@@ -14,12 +14,12 @@ LIMIT $2;
 
 -- name: RecordLoginAttempt :one
 -- It belongs to whoever has the address, or else to whoever had it at the last attempt that is
--- still there: no list of former addresses is kept only for this (PRV-15). The locks wait for an
--- erasing, after which nobody is found.
+-- still there: no list of former addresses is kept only for this (PRV-15). Whoever is being
+-- erased this moment is skipped: a sign-in waits for that later, when it has the password.
 INSERT INTO login_attempts (email, succeeded, created_at, user_id)
 VALUES (@email, @succeeded, clock_timestamp(), COALESCE(
-    (SELECT u.id FROM users u WHERE u.email = @email FOR KEY SHARE),
-    (SELECT u.id FROM login_attempts a JOIN users u ON u.id = a.user_id WHERE a.email = @email ORDER BY a.created_at DESC LIMIT 1 FOR KEY SHARE OF u)))
+    (SELECT u.id FROM users u WHERE u.email = @email FOR KEY SHARE SKIP LOCKED),
+    (SELECT u.id FROM login_attempts a JOIN users u ON u.id = a.user_id WHERE a.email = @email ORDER BY a.created_at DESC LIMIT 1 FOR KEY SHARE OF u SKIP LOCKED)))
 RETURNING id;
 
 -- name: MarkLoginAttemptSucceeded :exec

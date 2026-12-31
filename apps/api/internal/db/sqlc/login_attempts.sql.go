@@ -180,8 +180,8 @@ func (q *Queries) MarkLoginAttemptSucceeded(ctx context.Context, id uuid.UUID) e
 const recordLoginAttempt = `-- name: RecordLoginAttempt :one
 INSERT INTO login_attempts (email, succeeded, created_at, user_id)
 VALUES ($1, $2, clock_timestamp(), COALESCE(
-    (SELECT u.id FROM users u WHERE u.email = $1 FOR KEY SHARE),
-    (SELECT u.id FROM login_attempts a JOIN users u ON u.id = a.user_id WHERE a.email = $1 ORDER BY a.created_at DESC LIMIT 1 FOR KEY SHARE OF u)))
+    (SELECT u.id FROM users u WHERE u.email = $1 FOR KEY SHARE SKIP LOCKED),
+    (SELECT u.id FROM login_attempts a JOIN users u ON u.id = a.user_id WHERE a.email = $1 ORDER BY a.created_at DESC LIMIT 1 FOR KEY SHARE OF u SKIP LOCKED)))
 RETURNING id
 `
 
@@ -191,8 +191,8 @@ type RecordLoginAttemptParams struct {
 }
 
 // It belongs to whoever has the address, or else to whoever had it at the last attempt that is
-// still there: no list of former addresses is kept only for this (PRV-15). The locks wait for an
-// erasing, after which nobody is found.
+// still there: no list of former addresses is kept only for this (PRV-15). Whoever is being
+// erased this moment is skipped: a sign-in waits for that later, when it has the password.
 func (q *Queries) RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, recordLoginAttempt, arg.Email, arg.Succeeded)
 	var id uuid.UUID

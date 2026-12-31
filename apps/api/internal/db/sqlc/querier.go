@@ -410,8 +410,8 @@ type Querier interface {
 	RecordAuditLog(ctx context.Context, arg RecordAuditLogParams) (AuditLog, error)
 	RecordConsents(ctx context.Context, arg RecordConsentsParams) error
 	// It belongs to whoever has the address, or else to whoever had it at the last attempt that is
-	// still there: no list of former addresses is kept only for this (PRV-15). The locks wait for an
-	// erasing, after which nobody is found.
+	// still there: no list of former addresses is kept only for this (PRV-15). Whoever is being
+	// erased this moment is skipped: a sign-in waits for that later, when it has the password.
 	RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) (uuid.UUID, error)
 	RefuseArabic(ctx context.Context, findings []string) error
 	RefuseRestOfBatch(ctx context.Context, arg RefuseRestOfBatchParams) (int64, error)
