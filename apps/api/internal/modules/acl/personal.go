@@ -6,20 +6,21 @@ import (
 
 	"github.com/google/uuid"
 
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
-type personalData struct{ svc *Service }
+type personalData struct{}
 
-func newPersonalData(svc *Service) personalData { return personalData{svc} }
+func newPersonalData() personalData { return personalData{} }
 
 func (personalData) Places() []personal.Place {
 	return []personal.Place{{Table: "group_user", Column: "user_id", Fate: personal.Goes}}
 }
 
-func (p personalData) Export(ctx context.Context, id uuid.UUID) (string, any, error) {
-	groups, err := p.svc.ListGroupsForUser(ctx, id)
+func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, any, error) {
+	groups, err := groupNames(ctx, q, id)
 	return "groups", groups, err
 }
 

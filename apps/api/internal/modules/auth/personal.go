@@ -11,9 +11,9 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
 
-type personalData struct{ q *sqlcdb.Queries }
+type personalData struct{}
 
-func newPersonalData(q *sqlcdb.Queries) personalData { return personalData{q} }
+func newPersonalData() personalData { return personalData{} }
 
 func (personalData) Places() []personal.Place {
 	return []personal.Place{
@@ -23,25 +23,26 @@ func (personalData) Places() []personal.Place {
 		{Table: "password_reset_tokens", Column: "user_id", Fate: personal.Goes},
 		{Table: "email_changes", Column: "user_id", Fate: personal.Goes},
 		{Table: "email_changes", Column: "new_email", Fate: personal.Goes},
+		{Table: "login_attempts", Column: "user_id", Fate: personal.Goes},
 		{Table: "login_attempts", Column: "email", Fate: personal.Goes},
 	}
 }
 
-func (p personalData) Export(ctx context.Context, id uuid.UUID) (string, any, error) {
+func (personalData) Export(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (string, any, error) {
 	const name = "sign_in"
-	consents, err := p.q.ListConsentsOfUser(ctx, id)
+	consents, err := q.ListConsentsOfUser(ctx, id)
 	if err != nil {
 		return name, nil, fmt.Errorf("auth: export consents: %w", err)
 	}
-	sessions, err := p.q.ListSessionsOfUser(ctx, id)
+	sessions, err := q.ListSessionsOfUser(ctx, id)
 	if err != nil {
 		return name, nil, fmt.Errorf("auth: export sessions: %w", err)
 	}
-	attempts, err := p.q.ListLoginAttemptsOfUser(ctx, id)
+	attempts, err := q.ListLoginAttemptsOfUser(ctx, id)
 	if err != nil {
 		return name, nil, fmt.Errorf("auth: export attempts: %w", err)
 	}
-	pending, err := p.q.GetPendingEmailChange(ctx, id)
+	pending, err := q.GetPendingEmailChange(ctx, id)
 	if err != nil && !db.IsNoRows(err) {
 		return name, nil, fmt.Errorf("auth: export new address: %w", err)
 	}

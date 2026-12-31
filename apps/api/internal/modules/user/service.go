@@ -32,7 +32,7 @@ func NewService(q *sqlcdb.Queries, aclSvc *acl.Service) *Service {
 	return &Service{q: q, acl: aclSvc}
 }
 
-// CheckEnabled satisfies middleware.AccountChecker. A disabled account is refused even while
+// CheckEnabled satisfies middleware.AccountChecker. An account that is disabled or leaving is refused even while
 // its last access token is valid.
 func (s *Service) CheckEnabled(ctx context.Context, id uuid.UUID) error {
 	_, err := s.enabledAccount(ctx, id)
@@ -58,6 +58,8 @@ func (s *Service) enabledAccount(ctx context.Context, id uuid.UUID) (verified bo
 		return false, fmt.Errorf("user: account state: %w", err)
 	case state.IsDisabled:
 		return false, ErrDisabled
+	case state.IsLeaving:
+		return false, httperr.Unauthorized() // the sessions have ended (S89); signing in brings the account back
 	}
 	return state.Verified, nil
 }
@@ -140,14 +142,6 @@ func (s *Service) UpdateProfile(ctx context.Context, id uuid.UUID, in UpdateProf
 		return nil, fmt.Errorf("user: update profile: %w", err)
 	}
 	return FromRow(row), nil
-}
-
-// StartDeletionGrace begins the 30 days of PRV-4. Signing in cancels it.
-func (s *Service) StartDeletionGrace(ctx context.Context, id uuid.UUID) error {
-	if err := s.q.StartUserDeletionGrace(ctx, id); err != nil {
-		return fmt.Errorf("user: start deletion grace: %w", err)
-	}
-	return nil
 }
 
 func cleanName(s string) (string, error) {

@@ -44,6 +44,24 @@ func (q *Queries) DeleteEmailChange(ctx context.Context, userID uuid.UUID) error
 	return err
 }
 
+const deleteExpiredEmailChanges = `-- name: DeleteExpiredEmailChanges :execrows
+DELETE FROM email_changes WHERE user_id IN (
+    SELECT user_id FROM email_changes WHERE expires_at < $1::TIMESTAMPTZ LIMIT $2 FOR UPDATE SKIP LOCKED)
+`
+
+type DeleteExpiredEmailChangesParams struct {
+	Before time.Time `json:"before"`
+	AtMost int32     `json:"at_most"`
+}
+
+func (q *Queries) DeleteExpiredEmailChanges(ctx context.Context, arg DeleteExpiredEmailChangesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredEmailChanges, arg.Before, arg.AtMost)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getPendingEmailChange = `-- name: GetPendingEmailChange :one
 SELECT new_email FROM email_changes WHERE user_id = $1 AND expires_at > NOW()
 `
@@ -65,6 +83,41 @@ func (q *Queries) GetUserOfEmailChange(ctx context.Context, tokenHash string) (u
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const renewEmailChange = `-- name: RenewEmailChange :one
+UPDATE email_changes
+SET old_token_hash = CASE WHEN old_token_hash IS NOT NULL THEN $1::TEXT END,
+    new_token_hash = CASE WHEN new_token_hash IS NOT NULL THEN $2::TEXT END,
+    expires_at     = $3::TIMESTAMPTZ
+WHERE user_id = $4 AND expires_at > NOW()
+RETURNING new_email, (old_token_hash IS NOT NULL)::BOOLEAN AS asks_old, (new_token_hash IS NOT NULL)::BOOLEAN AS asks_new
+`
+
+type RenewEmailChangeParams struct {
+	OldTokenHash string    `json:"old_token_hash"`
+	NewTokenHash string    `json:"new_token_hash"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	UserID       uuid.UUID `json:"user_id"`
+}
+
+type RenewEmailChangeRow struct {
+	NewEmail string `json:"new_email"`
+	AsksOld  bool   `json:"asks_old"`
+	AsksNew  bool   `json:"asks_new"`
+}
+
+// New links for the sides that have not confirmed yet; those before stop working.
+func (q *Queries) RenewEmailChange(ctx context.Context, arg RenewEmailChangeParams) (RenewEmailChangeRow, error) {
+	row := q.db.QueryRow(ctx, renewEmailChange,
+		arg.OldTokenHash,
+		arg.NewTokenHash,
+		arg.ExpiresAt,
+		arg.UserID,
+	)
+	var i RenewEmailChangeRow
+	err := row.Scan(&i.NewEmail, &i.AsksOld, &i.AsksNew)
+	return i, err
 }
 
 const startEmailChange = `-- name: StartEmailChange :exec

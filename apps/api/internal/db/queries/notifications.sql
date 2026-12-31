@@ -46,9 +46,8 @@ SELECT EXISTS (
 )::BOOLEAN AS changed;
 
 -- name: ListActorNames :many
--- Whoever is gone or disabled has no name here.
-SELECT id, name FROM users
-WHERE id = ANY (sqlc.arg('ids')::UUID[]) AND NOT is_disabled AND deleted_at IS NULL;
+-- Whoever is gone, leaving or disabled has no name here.
+SELECT id, name FROM present_people WHERE id = ANY (sqlc.arg('ids')::UUID[]);
 
 -- name: CountUnreadNotifications :one
 SELECT COUNT(*) FROM notifications WHERE recipient_user_id = $1 AND read_at IS NULL;
@@ -83,13 +82,13 @@ ON CONFLICT (user_id, type) DO UPDATE SET email = EXCLUDED.email, updated_at = N
 -- gets emails at all, and still wants those of this type.
 SELECT n.type, n.entity_id, n.recipient_user_id, (n.read_at IS NOT NULL)::BOOLEAN AS is_read,
        u.email, u.ui_language,
-       (u.email_verified_at IS NOT NULL AND NOT u.is_disabled AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL
+       (u.email_verified_at IS NOT NULL AND EXISTS (SELECT FROM present_people h WHERE h.id = u.id)
         AND NOT EXISTS (SELECT 1 FROM notification_preferences p
                         WHERE p.user_id = u.id AND p.type = n.type AND NOT p.email))::BOOLEAN AS welcome,
        COALESCE(a.name, '')::TEXT AS actor_name
 FROM notifications n
 JOIN users u ON u.id = n.recipient_user_id
-LEFT JOIN users a ON a.id = n.actor_user_id AND NOT a.is_disabled AND a.deleted_at IS NULL
+LEFT JOIN present_people a ON a.id = n.actor_user_id
 WHERE n.id = $1;
 
 -- name: ClaimNotificationEmail :execrows
@@ -131,16 +130,22 @@ JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1;
 
 -- name: DeleteOldNotifications :execrows
--- Read ones 90 days after they were read, others a year after their last change.
-DELETE FROM notifications
-WHERE read_at < NOW() - INTERVAL '90 days' OR updated_at < NOW() - INTERVAL '1 year';
+DELETE FROM notifications WHERE id IN (
+    SELECT id FROM notifications WHERE updated_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
+
+-- name: DeleteReadNotifications :execrows
+DELETE FROM notifications WHERE id IN (
+    SELECT id FROM notifications WHERE read_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: DeleteOldNotificationEmails :execrows
-DELETE FROM notification_emails WHERE claimed_at < NOW() - INTERVAL '7 days' AND COALESCE(sent_at, claimed_at) < NOW() - INTERVAL '7 days';
+DELETE FROM notification_emails WHERE (user_id, type) IN (
+    SELECT user_id, type FROM notification_emails
+    WHERE claimed_at < @before::TIMESTAMPTZ AND COALESCE(sent_at, claimed_at) < @before::TIMESTAMPTZ
+    LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: DeleteOldUnsubscribes :execrows
--- People open old mails too.
-DELETE FROM notification_unsubscribes WHERE created_at < NOW() - INTERVAL '400 days';
+DELETE FROM notification_unsubscribes WHERE token_hash IN (
+    SELECT token_hash FROM notification_unsubscribes WHERE created_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: DeleteNotificationsOfUser :exec
 DELETE FROM notifications WHERE recipient_user_id = $1;
@@ -164,5 +169,6 @@ DELETE FROM notification_unsubscribes WHERE user_id = $1;
 -- name: ExportNotifications :many
 SELECT id, type, entity_type, entity_id, actor_count, actors, data, seen_at, read_at, created_at, updated_at
 FROM notifications
-WHERE recipient_user_id = $1
-ORDER BY created_at, id;
+WHERE recipient_user_id = @recipient
+ORDER BY created_at, id
+LIMIT @max_rows OFFSET @skip;

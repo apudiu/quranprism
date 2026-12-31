@@ -113,7 +113,7 @@ func (s *Service) List(ctx context.Context, recipient uuid.UUID, onlyUnread bool
 	if err != nil {
 		return nil, fmt.Errorf("notify: list: %w", err)
 	}
-	items, err := s.withNames(ctx, rows)
+	items, err := withNames(ctx, s.q, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -136,14 +136,14 @@ func (s *Service) List(ctx context.Context, recipient uuid.UUID, onlyUnread bool
 
 // withNames looks up who the actors are now. Nothing else about them goes out: no id, no
 // address, no picture.
-func (s *Service) withNames(ctx context.Context, rows []sqlcdb.ListNotificationsRow) ([]Notification, error) {
+func withNames(ctx context.Context, q *sqlcdb.Queries, rows []sqlcdb.ListNotificationsRow) ([]Notification, error) {
 	var ids []uuid.UUID
 	for _, r := range rows {
 		ids = append(ids, r.Actors...)
 	}
 	names := map[uuid.UUID]*string{}
 	if len(ids) > 0 {
-		found, err := s.q.ListActorNames(ctx, ids)
+		found, err := q.ListActorNames(ctx, ids)
 		if err != nil {
 			return nil, fmt.Errorf("notify: names: %w", err)
 		}
@@ -214,7 +214,11 @@ func (s *Service) MarkAllSeen(ctx context.Context, recipient uuid.UUID, upTo tim
 
 // Preferences has a line for every type. Emails are on until somebody switches them off.
 func (s *Service) Preferences(ctx context.Context, id uuid.UUID) (*NotificationPreferences, error) {
-	rows, err := s.q.ListNotificationPreferences(ctx, id)
+	return preferencesOf(ctx, s.q, id)
+}
+
+func preferencesOf(ctx context.Context, q *sqlcdb.Queries, id uuid.UUID) (*NotificationPreferences, error) {
+	rows, err := q.ListNotificationPreferences(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("notify: list preferences: %w", err)
 	}

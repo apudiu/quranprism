@@ -28,7 +28,8 @@ var pages = map[mailKind]string{
 	oldAddressMail: "/confirm-email-change", newAddressMail: "/confirm-email-change",
 }
 
-// letter writes one of them. newEmail is only for the one to the old address.
+// letter writes one of them. newEmail is only for the one to the old address. The token stands
+// behind a #, which a browser keeps to itself, so that no server on the way has it in its log.
 func (s *Service) letter(kind mailKind, language, to, token, newEmail string) (mailer.Mail, error) {
 	w, ok := mailWords[user.UILanguage(language)][kind]
 	if !ok {
@@ -40,7 +41,7 @@ func (s *Service) letter(kind mailKind, language, to, token, newEmail string) (m
 	}
 	m, err := mailer.Letter{
 		Language: language, Subject: w.subject, Before: before, After: []string{w.after},
-		Button: mailer.Link{Words: w.button, URL: s.cfg.App.BaseURL + pages[kind] + "?" + url.Values{"token": {token}}.Encode()},
+		Button: mailer.Link{Words: w.button, URL: s.cfg.App.BaseURL + pages[kind] + "#" + url.Values{"token": {token}}.Encode()},
 	}.Mail(to)
 	if err != nil {
 		return m, fmt.Errorf("auth: write mail: %w", err)

@@ -18,13 +18,15 @@ UPDATE audit_log
 SET actor_user_id = NULLIF(actor_user_id, $1::UUID),
     subject_id    = CASE WHEN subject_type = 'user' THEN NULLIF(subject_id, $1::UUID) ELSE subject_id END,
     changes       = CASE WHEN subject_type = 'user' AND subject_id = $1::UUID
-                         THEN audit_changes_of_nobody(changes) ELSE changes END
+                         THEN audit_changes_of_nobody(changes)
+                         ELSE replace(changes::TEXT, $1::UUID::TEXT, '00000000-0000-0000-0000-000000000000')::JSONB END
 WHERE actor_user_id = $1::UUID
    OR (subject_type = 'user' AND subject_id = $1::UUID)
+   OR changes::TEXT LIKE '%' || $1::UUID::TEXT || '%'
 `
 
-// PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on. The one
-// change that the trigger lets through.
+// PRV-8, S76: the row stays and names nobody, neither who acted nor who was acted on, nor who
+// stands in what was changed. The one change that the trigger lets through.
 func (q *Queries) ForgetInAuditLog(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetInAuditLog, userID)
 	return err

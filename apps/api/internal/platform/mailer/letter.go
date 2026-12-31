@@ -7,13 +7,13 @@ import (
 	"unicode"
 )
 
-// Letter is a mail of ours: some lines, one thing to press, and small print. It becomes text
+// Letter is a mail of ours: some lines, one thing to press or none, and small print. It becomes text
 // and HTML with the same words. It loads nothing, so nobody learns when it is opened (PRV-15).
 type Letter struct {
 	Language string // a BCP 47 tag
 	Subject  string
 	Before   []string // paragraphs
-	Button   Link
+	Button   Link     // may be absent
 	After    []string
 	Foot     []Link
 }
@@ -44,7 +44,9 @@ func (l Letter) Mail(to string) (Mail, error) {
 	for _, p := range append([]string{greeting}, l.Before...) {
 		text.WriteString(p + "\n\n")
 	}
-	text.WriteString(l.Button.Words + ":\n" + l.Button.URL + "\n\n")
+	if l.Button.URL != "" {
+		text.WriteString(l.Button.Words + ":\n" + l.Button.URL + "\n\n")
+	}
 	for _, p := range l.After {
 		text.WriteString(p + "\n\n")
 	}
@@ -74,8 +76,8 @@ var letterHTML = template.Must(template.New("letter").Parse(`<!doctype html>
 <div dir="{{.Dir}}" style="max-width:512px;margin:0 auto;padding:24px;background:#fffdf8;border-top:3px solid #a37828">
 <p>{{.Greeting}}</p>
 {{range .Before}}<p>{{.}}</p>
-{{end}}<p style="margin:24px 0"><a href="{{.Button.URL}}" style="display:inline-block;padding:12px 20px;background:#14452f;color:#fffaf0;text-decoration:none;border-radius:6px">{{.Button.Words}}</a></p>
-{{range .After}}<p>{{.}}</p>
+{{end}}{{if .Button.URL}}<p style="margin:24px 0"><a href="{{.Button.URL}}" style="display:inline-block;padding:12px 20px;background:#14452f;color:#fffaf0;text-decoration:none;border-radius:6px">{{.Button.Words}}</a></p>
+{{end}}{{range .After}}<p>{{.}}</p>
 {{end}}<p>QuranPrism</p>
 {{if .Foot}}<p style="margin-top:24px;padding-top:12px;border-top:1px solid #ded3bd;font-size:14px;color:#5f6459">
 {{range .Foot}}<a href="{{.URL}}" style="color:#5f6459">{{.Words}}</a><br>

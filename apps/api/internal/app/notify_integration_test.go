@@ -23,6 +23,7 @@ import (
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/mailer"
 	"github.com/apudiu/quranprism/api/internal/platform/queue"
+	"github.com/apudiu/quranprism/api/internal/platform/storage/storagetest"
 )
 
 const inbox = "/v1/me/notifications"
@@ -561,7 +562,7 @@ func TestSendingWhileSomebodyIsErased(t *testing.T) {
 		go func() {
 			ctx := context.WithoutCancel(t.Context())
 			erased <- db.InTx(ctx, a.Pool, func(tx db.Tx) error {
-				if err := tx.LockUserToErase(ctx, id); err != nil {
+				if _, err := tx.LockUserToErase(ctx, id); err != nil {
 					return err
 				}
 				close(locked)
@@ -616,7 +617,7 @@ func TestErasingBesideTheEmailWorker(t *testing.T) {
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at, sent_at) VALUES ($1, 'playlist_shared_to_you', -1, NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`, bobID)
 	all := everythingPersonal(a)
 	err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
-		if err := tx.LockUserToErase(t.Context(), bobID); err != nil {
+		if _, err := tx.LockUserToErase(t.Context(), bobID); err != nil {
 			return err
 		}
 		a.StartWorker()
@@ -1113,6 +1114,7 @@ func TestJobsHoldNoContent(t *testing.T) {
 }
 
 func TestCleaningTheInbox(t *testing.T) {
+	storagetest.Env(t)
 	a, p := startPost(t)
 	_, bobID := join(a, "bob@b.test", "Bob")
 	for name, times := range map[string][2]string{
@@ -1126,7 +1128,7 @@ func TestCleaningTheInbox(t *testing.T) {
 	a.Exec(`INSERT INTO notification_emails (user_id, type, job_id, claimed_at, sent_at) SELECT $1, 'x' || d, 1, NOW() - make_interval(days => d), NULL FROM unnest(ARRAY[1, 8]) d`, bobID)
 	a.Process(queue.Worker) // a leader queues what is due when it starts
 	eventually(t, "the daily job", func() bool {
-		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'notify.clean' AND state = 'completed'`) == 1
+		return a.Count(`SELECT COUNT(*) FROM river_job WHERE kind = 'privacy.clean' AND state = 'completed'`) == 1
 	})
 	if left := fmt.Sprint(a.Rows(`SELECT data ->> 'reciter' FROM notifications ORDER BY 1`)); left != "[[read 89 days ago] [unread for 11 months]]" {
 		t.Error(left)

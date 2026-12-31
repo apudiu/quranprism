@@ -34,9 +34,13 @@ UPDATE refresh_sessions
 SET revoked_at = NOW()
 WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL;
 
--- name: DeleteExpiredRefreshSessions :exec
-DELETE FROM refresh_sessions
-WHERE expires_at < NOW() OR (revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '7 days');
+-- name: DeleteExpiredRefreshSessions :execrows
+DELETE FROM refresh_sessions WHERE id IN (
+    SELECT id FROM refresh_sessions WHERE expires_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
+
+-- name: DeleteRevokedRefreshSessions :execrows
+DELETE FROM refresh_sessions WHERE id IN (
+    SELECT id FROM refresh_sessions WHERE revoked_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: ListSessionsOfUser :many
 -- One line for each sign-in, for the export (PRV-2). Never a hash.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/fx"
 
@@ -46,6 +47,7 @@ func TestNoCommandWritesToTheOtherMode(t *testing.T) {
 	before := a.Rows(everything)[0][0]
 	args := map[string][]string{
 		"source:purge": {"--source=example-press", "--confirm=example-press"}, "admin:grant": {"--email=amina@b.test"},
+		"user:export": {"--id=" + uuid.NewString(), "--reason=r", "--out=-"}, "user:erase": {"--id=" + uuid.NewString(), "--reason=r"},
 	}
 	t.Setenv("CATALOG_MODE", "demo")
 	for _, c := range commands() {

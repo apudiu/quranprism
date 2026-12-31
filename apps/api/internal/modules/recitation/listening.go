@@ -33,7 +33,7 @@ type ListeningCheckView struct {
 	Surah           int16      `json:"surah"`
 	TextVersionID   *uuid.UUID `json:"text_version_id" format:"uuid"`
 	Holds           bool       `json:"holds" doc:"The files are still those that were listened to, and nobody has withdrawn it."`
-	ListenedBy      string     `json:"listened_by"`
+	ListenedBy      string     `json:"listened_by" doc:"A dash after the account of this member of staff was erased. The check still counts."`
 	CreatedBy       *uuid.UUID `json:"created_by" format:"uuid"`
 	CreatedByName   *string    `json:"created_by_name"`
 	CreatedAt       time.Time  `json:"created_at"`

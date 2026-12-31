@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/personal"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 )
@@ -29,7 +30,7 @@ func (personalData) Places() []personal.Place {
 }
 
 // Export leaves this out: it is about the Sources, as the audit log is about the service.
-func (personalData) Export(context.Context, uuid.UUID) (string, any, error) {
+func (personalData) Export(context.Context, *sqlcdb.Queries, uuid.UUID) (string, any, error) {
 	return "catalog", nil, nil
 }
 

@@ -46,6 +46,13 @@ func InTx[T Tx | *sqlcdb.Queries](ctx context.Context, pool *pgxpool.Pool, fn fu
 	return nil
 }
 
+// Snapshot runs queries that all see the database as it was at one moment, and can change
+// nothing. It holds nobody up, however long it takes.
+func Snapshot(ctx context.Context, pool *pgxpool.Pool, fn func(*sqlcdb.Queries) error) error {
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
+		func(tx pgx.Tx) error { return fn(sqlcdb.New(tx)) })
+}
+
 // IsNoRows says that a query for one row found none.
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

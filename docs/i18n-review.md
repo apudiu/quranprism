@@ -24,6 +24,8 @@ Emails, and the page behind "stop these emails". They are in Go, under `apps/api
 |---|---|---|---|---|---|
 | `modules/auth/words.go` | Confirming an address, a new password, a change of address | draft | draft | draft | draft |
 | `modules/notify/words.go` | The emails of notifications, and stopping them | draft | draft | draft | draft |
+| `modules/privacy/words.go` | The emails about a copy of one's data and about leaving, and the README in that copy | draft | draft | draft | draft |
+| `platform/mailer/date.go` | The names of the months | draft | draft | draft | draft |
 | `platform/mailer/letter.go` | The greeting at the top of every email | draft | draft | draft | draft |
 
 ## Words that have to be right

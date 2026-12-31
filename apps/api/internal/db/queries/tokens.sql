@@ -13,8 +13,9 @@ RETURNING user_id;
 -- name: DeleteEmailVerificationTokens :exec
 DELETE FROM email_verification_tokens WHERE user_id = $1;
 
--- name: DeleteExpiredEmailVerificationTokens :exec
-DELETE FROM email_verification_tokens WHERE expires_at < NOW();
+-- name: DeleteExpiredEmailVerificationTokens :execrows
+DELETE FROM email_verification_tokens WHERE id IN (
+    SELECT id FROM email_verification_tokens WHERE expires_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
 
 -- name: CreatePasswordResetToken :exec
 INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
@@ -33,5 +34,6 @@ RETURNING user_id;
 -- name: DeletePasswordResetTokens :exec
 DELETE FROM password_reset_tokens WHERE user_id = $1;
 
--- name: DeleteExpiredPasswordResetTokens :exec
-DELETE FROM password_reset_tokens WHERE expires_at < NOW();
+-- name: DeleteExpiredPasswordResetTokens :execrows
+DELETE FROM password_reset_tokens WHERE id IN (
+    SELECT id FROM password_reset_tokens WHERE expires_at < @before::TIMESTAMPTZ LIMIT @at_most FOR UPDATE SKIP LOCKED);
