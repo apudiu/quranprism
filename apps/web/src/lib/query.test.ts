@@ -9,7 +9,7 @@ test.each([
   ["no answer at all", new TypeError("network"), 3],
 ])("%s is asked for %#", async (_, error, times) => {
   let asked = 0;
-  const query = createQueryClient().fetchQuery({
+  const query = createQueryClient().query({
     queryKey: ["x"],
     retry: createQueryClient().getDefaultOptions().queries?.retry,
     retryDelay: 0,
