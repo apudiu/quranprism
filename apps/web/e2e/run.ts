@@ -10,7 +10,12 @@ const SETTINGS = {
   COUNTRY_HEADER: "CF-IPCountry",
   MEDIA_ORIGINS: "https://media.example",
 };
-const freePort = (): number => 20_000 + Math.floor(Math.random() * 10_000);
+/** One that nobody uses: a server of another run would answer as if it were ours. */
+function freePort(): number {
+  const taken = Bun.listen({ hostname: "0.0.0.0", port: 0, socket: { data() {} } });
+  taken.stop(true);
+  return taken.port;
+}
 
 export function spawn(folder: string, env: Record<string, string>) {
   return Bun.spawn(["bun", "--bun", `${folder}/server/start.js`], {
