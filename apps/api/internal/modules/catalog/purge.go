@@ -37,6 +37,15 @@ var hangsOnSource = []hanging{
 	{"editions", "disabled", (*sqlcdb.Queries).DisableEditionsOfSource},
 }
 
+// TablesOfASource names them, for the test that looks whether one is missing.
+func TablesOfASource() []string {
+	out := make([]string, len(hangsOnSource))
+	for i, h := range hangsOnSource {
+		out[i] = h.table
+	}
+	return out
+}
+
 // TextFiles is where the files of an Edition's texts lie. Everything there goes with it.
 func TextFiles(edition uuid.UUID) string { return "texts/" + edition.String() + "/" }
 

@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -257,6 +258,12 @@ func (a *App) Process(options ...fx.Option) (stop func()) {
 	})
 	a.t.Cleanup(stop)
 	return stop
+}
+
+// Starts tries whether the API starts on this database with the environment as it is now.
+func (a *App) Starts() error {
+	program := fx.New(a.platform(), app.API, fx.Invoke(func(*chi.Mux) {}))
+	return errors.Join(program.Start(a.t.Context()), program.Stop(context.WithoutCancel(a.t.Context())))
 }
 
 // Exec changes the database behind the back of the API.
