@@ -391,11 +391,17 @@ func (b *Browser) Do(method, path string, body any) (int, Fields) {
 // Upload sends a file as it is, and fails the test unless the answer has the status want.
 func (b *Browser) Upload(want int, path string, file []byte) Fields {
 	b.t.Helper()
-	status, out := b.send("POST", path, "application/octet-stream", file)
+	status, out := b.DoUpload(path, file)
 	if status != want {
 		b.t.Fatalf("upload to %s: %d %v, want %d", path, status, out, want)
 	}
 	return out
+}
+
+// DoUpload sends a file and leaves the answer to the test.
+func (b *Browser) DoUpload(path string, file []byte) (int, Fields) {
+	b.t.Helper()
+	return b.send("POST", path, "application/octet-stream", file)
 }
 
 func (b *Browser) send(method, path, contentType string, raw []byte) (int, Fields) {

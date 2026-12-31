@@ -200,6 +200,391 @@
         ],
         "type": "object"
       },
+      "AudioCover": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/gif",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "data": {
+            "contentEncoding": "base64",
+            "description": "In base64: it is shown to staff here and nowhere else.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_type",
+          "data"
+        ],
+        "type": "object"
+      },
+      "AudioFileView": {
+        "additionalProperties": false,
+        "properties": {
+          "abrupt_end": {
+            "description": "The sound stops instead of fading: listen whether a word is missing.",
+            "type": "boolean"
+          },
+          "ayah_from": {
+            "description": "0 for the Bismillah.",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "bit_rate": {
+            "description": "Per second, the mean of the whole file.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channels": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "evidence": {
+            "enum": [
+              "",
+              "publisher_statement",
+              "own_recording",
+              "listening",
+              "same_words"
+            ],
+            "type": "string"
+          },
+          "evidence_note": {
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "enum": [
+                "cover",
+                "tags",
+                "trailing_bytes",
+                "silence_unclear",
+                "same_bytes"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "full_scale_samples": {
+            "description": "Samples within 1 dB of the loudest that a file can hold. Thousands in each second are the cut tops of waves.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_current": {
+            "description": "False since another file took its place, or the way of reading changed.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "hosted",
+              "streamed"
+            ],
+            "type": "string"
+          },
+          "loudness_lufs": {
+            "format": "double",
+            "type": "number"
+          },
+          "noise_db": {
+            "description": "What the quietest tenth of the file stays below.",
+            "format": "double",
+            "type": "number"
+          },
+          "read_from": {
+            "description": "The text version that was read. Null for Arabic.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reciter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "same_bytes_as": {
+            "description": "Where else this Reciter has the very same file now. One of them is most likely wrong, unless the words are the same.",
+            "items": {
+              "$ref": "#/components/schemas/SameBytes"
+            },
+            "type": "array"
+          },
+          "sample_rate": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "silence_end_ms": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "silence_inside_ms": {
+            "description": "The longest one between the ends.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "silence_start_ms": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "stray_bytes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "superseded_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "tag_bytes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "true_peak_db": {
+            "format": "double",
+            "type": "number"
+          },
+          "url": {
+            "description": "At the Source, when it is streamed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reciter_id",
+          "surah",
+          "ayah_from",
+          "ayah_to",
+          "kind",
+          "url",
+          "sha256",
+          "bytes",
+          "duration_ms",
+          "loudness_lufs",
+          "true_peak_db",
+          "bit_rate",
+          "sample_rate",
+          "channels",
+          "silence_start_ms",
+          "silence_end_ms",
+          "silence_inside_ms",
+          "full_scale_samples",
+          "noise_db",
+          "abrupt_end",
+          "tag_bytes",
+          "stray_bytes",
+          "findings",
+          "same_bytes_as",
+          "read_from",
+          "evidence",
+          "evidence_note",
+          "is_current",
+          "superseded_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AudioUploadBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "description": "The uploads with this batch_id say what became of the files.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "files"
+        ],
+        "type": "object"
+      },
+      "AudioUploadView": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_from": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "batch_id": {
+            "description": "The same for all files of a zip, which is taken whole or not at all.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "enum": [
+              "",
+              "publisher_statement",
+              "own_recording",
+              "listening",
+              "same_words"
+            ],
+            "type": "string"
+          },
+          "evidence_note": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "problem": {
+            "description": "The same, for people.",
+            "type": "string"
+          },
+          "problem_code": {
+            "description": "Why it was refused.",
+            "type": "string"
+          },
+          "read_from": {
+            "description": "Null for Arabic.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reciter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recorded_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "state": {
+            "description": "storing, waiting: it is not measured yet. measured: others of its zip are not. accepted: it is a file of the Reciter. discarded: it did not arrive whole, or what the Reciter reads was changed.",
+            "enum": [
+              "storing",
+              "waiting",
+              "measured",
+              "accepted",
+              "refused",
+              "discarded"
+            ],
+            "type": "string"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "reciter_id",
+          "surah",
+          "ayah_from",
+          "ayah_to",
+          "state",
+          "bytes",
+          "sha256",
+          "problem_code",
+          "problem",
+          "read_from",
+          "evidence",
+          "evidence_note",
+          "recorded_on",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "finished_at"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -359,6 +744,28 @@
           "bismillah",
           "items",
           "source"
+        ],
+        "type": "object"
+      },
+      "AyahRange": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -650,6 +1057,13 @@
           "reason": {
             "type": "string"
           },
+          "reciter_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_id": {
             "format": "uuid",
             "type": [
@@ -662,6 +1076,7 @@
           "id",
           "source_id",
           "edition_id",
+          "reciter_id",
           "country",
           "reason",
           "created_by",
@@ -726,8 +1141,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "reciter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "source_id": {
-            "description": "All of a Source. Name this or edition_id.",
+            "description": "All of a Source. Name this, edition_id or reciter_id.",
             "format": "uuid",
             "type": "string"
           }
@@ -856,6 +1275,48 @@
         ],
         "type": "object"
       },
+      "CreateListeningCheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "files_sha256": {
+            "description": "Of the files that were listened to, as get-reciter-surah gave it. If there are others by now, the check is refused.",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "is_not_the_narrator": {
+            "description": "Has to be true.",
+            "type": "boolean"
+          },
+          "listened_by": {
+            "description": "By name. Compared with the Reciter and with who signed for the voice, which only finds mistakes: ask the person as well.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "listened_to_all": {
+            "description": "Has to be true: every file of the Surah, to its end.",
+            "type": "boolean"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 114,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text_version_id": {
+            "description": "The text that was compared. None for Arabic.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surah",
+          "files_sha256",
+          "listened_by",
+          "is_not_the_narrator",
+          "listened_to_all"
+        ],
+        "type": "object"
+      },
       "CreatePermissionRecordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -901,6 +1362,15 @@
             "description": "The publisher forbids keeping an older text: what was read from one is offered only while its words are those of the newest.",
             "type": "boolean"
           },
+          "reciter_ids": {
+            "description": "Whose recordings it is for. For their audio only: the text needs its Edition here.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array",
+            "uniqueItems": true
+          },
           "update_duties": {
             "description": "What we promised to do when the publisher changes something.",
             "maxLength": 2000,
@@ -935,7 +1405,7 @@
             ]
           },
           "whole_source": {
-            "description": "For everything of this Source, also what comes later. Else edition_ids says for what.",
+            "description": "For everything of this Source, also what comes later. Else edition_ids and reciter_ids say for what.",
             "type": "boolean"
           },
           "worldwide": {
@@ -953,6 +1423,98 @@
           "only_while_text_is_latest",
           "document",
           "document_name"
+        ],
+        "type": "object"
+      },
+      "CreateReciterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "commissioned": {
+            "description": "Recorded for us, and not by the publisher. Then the voice has to be named. Lasts.",
+            "type": "boolean"
+          },
+          "edition_id": {
+            "description": "The one Edition that is read, of the same Language. None for Arabic. Lasts.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "hosted: we keep the files. streamed: they are played from the Source. Lasts.",
+            "enum": [
+              "hosted",
+              "streamed"
+            ],
+            "type": "string"
+          },
+          "language_id": {
+            "description": "Lasts.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "As the publisher names the voice. Leave it out only together with not_named.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "not_named": {
+            "description": "The publisher does not name the voice, which listeners are then told.",
+            "type": "boolean"
+          },
+          "read_by_a_man": {
+            "description": "Arabic only: whoever creates the Reciter confirms it.",
+            "type": "boolean"
+          },
+          "reads_added": {
+            "description": "Needed for a translation: does the voice read the words that the translator added in brackets?",
+            "type": "boolean"
+          },
+          "reads_bismillah": {
+            "description": "Needed for a translation: does it read the Bismillah before a Surah?",
+            "type": "boolean"
+          },
+          "reads_notes": {
+            "description": "Needed for a translation: does it read the notes?",
+            "type": "boolean"
+          },
+          "riwayah": {
+            "description": "Arabic only, and only hafs: another reading has other words than our text.",
+            "examples": [
+              "hafs"
+            ],
+            "maxLength": 40,
+            "type": "string"
+          },
+          "slug": {
+            "description": "Stands in addresses that people share. Lasts.",
+            "examples": [
+              "example-reciter-murattal"
+            ],
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "Whose recording it is. May be another one than that of the Edition. Lasts.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "style": {
+            "description": "Arabic only.",
+            "enum": [
+              "murattal",
+              "mujawwad",
+              "muallim"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "language_id",
+          "source_id",
+          "kind",
+          "commissioned"
         ],
         "type": "object"
       },
@@ -1023,6 +1585,48 @@
         "required": [
           "language_id",
           "name"
+        ],
+        "type": "object"
+      },
+      "CreateVoiceConfirmationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_by": {
+            "description": "Who confirmed it for the publisher, by name. For what was recorded for us: the narrator, who signed, by the name of the Reciter. Whoever stands here cannot be the one who listened.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "confirmed_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "document": {
+            "description": "The letter, or the statement that the narrator signed, as upload-permission-document called it for the Source of this Reciter.",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "document_name": {
+            "examples": [
+              "Letter of 2026-12-01.pdf"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
+          "takes": {
+            "description": "Samples of the raw takes, as upload-raw-take called them. Needed for what was recorded for us, and for nothing else.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "confirmed_by",
+          "confirmed_on",
+          "document",
+          "document_name"
         ],
         "type": "object"
       },
@@ -1586,6 +2190,104 @@
         ],
         "type": "object"
       },
+      "ListeningCheckView": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "description": "Since then there are other files, or the one who listened turned out to be the narrator, by name.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "holds": {
+            "description": "The files are still those that were listened to, and nobody has withdrawn it.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "listened_by": {
+            "type": "string"
+          },
+          "reciter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "text_version_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reciter_id",
+          "surah",
+          "text_version_id",
+          "holds",
+          "listened_by",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "ended_at",
+          "withdrawn_at",
+          "withdrawn_reason",
+          "withdrawn_by",
+          "withdrawn_by_name"
+        ],
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1889,6 +2591,68 @@
         ],
         "type": "object"
       },
+      "PageAudioFileView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AudioFileView"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "PageAudioUploadView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AudioUploadView"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
       "PageAuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -2044,6 +2808,37 @@
         ],
         "type": "object"
       },
+      "PageListeningCheckView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListeningCheckView"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
       "PagePermissionRecordView": {
         "additionalProperties": false,
         "properties": {
@@ -2081,6 +2876,37 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/PermissionView"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "PageReciterView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReciterView"
             },
             "type": "array"
           },
@@ -2292,6 +3118,75 @@
         ],
         "type": "object"
       },
+      "PageVoiceConfirmationView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceConfirmationView"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items there are on all pages.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "PassageView": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_from": {
+            "description": "0 for the Bismillah.",
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "file": {
+            "$ref": "#/components/schemas/AudioFileView",
+            "description": "The current one."
+          },
+          "is_read": {
+            "description": "False where the translator wrote nothing but added words, and this Reciter does not read them.",
+            "type": "boolean"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/AudioUploadView",
+            "description": "The last one for this place, if it is not a file yet."
+          }
+        },
+        "required": [
+          "ayah_from",
+          "ayah_to",
+          "is_read",
+          "file",
+          "upload"
+        ],
+        "type": "object"
+      },
       "PermissionDocument": {
         "additionalProperties": false,
         "properties": {
@@ -2445,6 +3340,12 @@
           "only_while_text_is_latest": {
             "type": "boolean"
           },
+          "reciter_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "source_id": {
             "format": "uuid",
             "type": "string"
@@ -2529,6 +3430,7 @@
           "uses",
           "whole_source",
           "edition_ids",
+          "reciter_ids",
           "worldwide",
           "countries",
           "valid_from",
@@ -2674,6 +3576,31 @@
         ],
         "type": "object"
       },
+      "RawTake": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "content_type": {
+            "examples": [
+              "audio/wav"
+            ],
+            "type": "string"
+          },
+          "take": {
+            "description": "What the confirmation has to say in its field takes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "take",
+          "content_type",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "ReasonRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2722,6 +3649,221 @@
           "ayah_to",
           "raw",
           "notes_raw"
+        ],
+        "type": "object"
+      },
+      "ReciterSurah": {
+        "additionalProperties": false,
+        "properties": {
+          "files_sha256": {
+            "description": "Of all current files together, for the listening check. Null while one is missing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "others": {
+            "description": "Current files for the words of other versions of the text.",
+            "items": {
+              "$ref": "#/components/schemas/AudioFileView"
+            },
+            "type": "array"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/PassageView"
+            },
+            "type": "array"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "text_version_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "surah",
+          "text_version_id",
+          "files_sha256",
+          "passages",
+          "others"
+        ],
+        "type": "object"
+      },
+      "ReciterSurahs": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "All 114, or none while the Edition has no text.",
+            "items": {
+              "$ref": "#/components/schemas/SurahStanding"
+            },
+            "type": "array"
+          },
+          "text_version_id": {
+            "description": "What is asked about: the newest text of the Edition unless another one was named. Null for Arabic, and while the Edition has no text.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text_version_id",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ReciterView": {
+        "additionalProperties": false,
+        "properties": {
+          "commissioned": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "edition_id": {
+            "description": "Null for Arabic.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edition_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_confirmed": {
+            "description": "There is a voice confirmation that was not withdrawn.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "hosted",
+              "streamed"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "The tag.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Null: not named by the publisher.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading_is_fixed": {
+            "description": "A Surah was published, so what is read cannot change any more.",
+            "type": "boolean"
+          },
+          "reads_added": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reads_bismillah": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reads_notes": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "riwayah": {
+            "enum": [
+              "hafs"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "source_slug": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "demo",
+              "published",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "style": {
+            "enum": [
+              "murattal",
+              "mujawwad",
+              "muallim"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "language",
+          "source_id",
+          "source_slug",
+          "source_name",
+          "edition_id",
+          "edition_title",
+          "kind",
+          "commissioned",
+          "style",
+          "riwayah",
+          "reads_added",
+          "reads_notes",
+          "reads_bismillah",
+          "reading_is_fixed",
+          "is_confirmed",
+          "state",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -2795,6 +3937,40 @@
         "required": [
           "not_counted_by",
           "reviewed"
+        ],
+        "type": "object"
+      },
+      "SameBytes": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah_from": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "ayah_to": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "same_words": {
+            "description": "The words there are the same, so it may be meant.",
+            "type": "boolean"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "surah",
+          "ayah_from",
+          "ayah_to",
+          "same_words"
         ],
         "type": "object"
       },
@@ -3320,6 +4496,73 @@
           "compared_by_name",
           "compared_at",
           "same_as"
+        ],
+        "type": "object"
+      },
+      "SurahStanding": {
+        "additionalProperties": false,
+        "properties": {
+          "bismillah": {
+            "description": "The file of its own for the Bismillah, which may be missing. none: there cannot be one.",
+            "enum": [
+              "none",
+              "missing",
+              "present"
+            ],
+            "type": "string"
+          },
+          "is_listened": {
+            "description": "There is a listening check that holds.",
+            "type": "boolean"
+          },
+          "measuring": {
+            "description": "Files that arrived and are not taken yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/AyahRange"
+            },
+            "type": "array"
+          },
+          "other_text": {
+            "description": "Current files for the words of other versions of the text.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "passages": {
+            "description": "How many files the Surah needs, without the Bismillah.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "present": {
+            "description": "How many of them are there.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refused": {
+            "description": "Places whose last upload was refused, whatever is there from before.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "surah",
+          "passages",
+          "present",
+          "missing",
+          "bismillah",
+          "measuring",
+          "refused",
+          "other_text",
+          "is_listened"
         ],
         "type": "object"
       },
@@ -4092,6 +5335,36 @@
         },
         "type": "object"
       },
+      "UpdateReciterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "discards": {
+            "description": "What is there was read in the old way, so a change of what is read lets go of all of it. Say how many files that are; the refusal without it names the number.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Ends the listening checks of whoever has this name. For what was recorded for us it also withdraws the voice confirmations, unless only case, blanks or signs change: the narrator signs anew.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "not_named": {
+            "description": "Takes the name away.",
+            "type": "boolean"
+          },
+          "reads_added": {
+            "type": "boolean"
+          },
+          "reads_bismillah": {
+            "type": "boolean"
+          },
+          "reads_notes": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "UpdateSourceRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4229,6 +5502,128 @@
           "token"
         ],
         "type": "object"
+      },
+      "VoiceConfirmationView": {
+        "additionalProperties": false,
+        "properties": {
+          "commissioned": {
+            "type": "boolean"
+          },
+          "confirmed_by": {
+            "type": "string"
+          },
+          "confirmed_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "document_name": {
+            "type": "string"
+          },
+          "document_sha256": {
+            "type": "string"
+          },
+          "document_type": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reciter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "takes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withdrawn_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reciter_id",
+          "commissioned",
+          "confirmed_by",
+          "confirmed_on",
+          "document_name",
+          "document_type",
+          "document_bytes",
+          "document_sha256",
+          "takes",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "withdrawn_at",
+          "withdrawn_reason",
+          "withdrawn_by",
+          "withdrawn_by_name"
+        ],
+        "type": "object"
+      },
+      "VoiceEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentAddress"
+          },
+          "takes": {
+            "description": "In the order of takes in the confirmation. Empty after a purge of the Source.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentAddress"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "takes"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4245,6 +5640,350 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/admin/audio-files": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "list-audio-files",
+        "parameters": [
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "reciter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "0 for all.",
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "schema": {
+              "description": "0 for all.",
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "false: only those that others have replaced, which are kept.",
+            "explode": false,
+            "in": "query",
+            "name": "current",
+            "schema": {
+              "description": "false: only those that others have replaced, which are kept.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAudioFileView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List audio files, also those that were replaced",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/audio-files/{id}/address": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "get-audio-file-address",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAddress"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where to listen to a file, for a few minutes",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/audio-files/{id}/cover": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "get-audio-file-cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioCover"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The picture that lies in a file",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/audio-uploads": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "list-audio-uploads",
+        "parameters": [
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "This or batch_id is needed.",
+            "explode": false,
+            "in": "query",
+            "name": "reciter_id",
+            "schema": {
+              "description": "This or batch_id is needed.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "batch_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "0 for all.",
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "schema": {
+              "description": "0 for all.",
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "enum": [
+                "storing",
+                "waiting",
+                "measured",
+                "accepted",
+                "refused",
+                "discarded"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAudioUploadView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What became of uploads",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
     "/v1/admin/audit-log": {
       "get": {
         "description": "Needs the permission `audit_log:view`.",
@@ -4380,12 +6119,12 @@
             }
           },
           {
-            "description": "Blocks of the Source itself, without those of its Editions.",
+            "description": "Blocks of the Source itself, without those of its Editions and Reciters.",
             "explode": false,
             "in": "query",
             "name": "source_id",
             "schema": {
-              "description": "Blocks of the Source itself, without those of its Editions.",
+              "description": "Blocks of the Source itself, without those of its Editions and Reciters.",
               "format": "uuid",
               "type": "string"
             }
@@ -4394,6 +6133,15 @@
             "explode": false,
             "in": "query",
             "name": "edition_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "reciter_id",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5918,6 +7666,71 @@
         ]
       }
     },
+    "/v1/admin/listening-checks/{id}/withdraw": {
+      "post": {
+        "description": "Needs the permission `reciter:update`.",
+        "operationId": "withdraw-listening-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListeningCheckView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End a listening check for good",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
     "/v1/admin/permission-records": {
       "get": {
         "description": "Needs the permission `source:view`.",
@@ -5967,6 +7780,17 @@
             "name": "edition_id",
             "schema": {
               "description": "Those that name this Edition, or are for its whole Source.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The same for a Reciter.",
+            "explode": false,
+            "in": "query",
+            "name": "reciter_id",
+            "schema": {
+              "description": "The same for a Reciter.",
               "format": "uuid",
               "type": "string"
             }
@@ -6327,6 +8151,1240 @@
         "summary": "One permission",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/reciters": {
+      "get": {
+        "description": "Needs the permission `reciter:view`.",
+        "operationId": "list-reciters",
+        "parameters": [
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "edition_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tag.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "schema": {
+              "description": "A tag.",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "enum": [
+                "draft",
+                "demo",
+                "published",
+                "disabled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of the slug or the name.",
+            "explode": false,
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "description": "Part of the slug or the name.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageReciterView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Reciters",
+        "tags": [
+          "recitation"
+        ]
+      },
+      "post": {
+        "description": "Needs the permission `reciter:create`.",
+        "operationId": "create-reciter",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReciterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterView"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a Reciter, as a draft",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}": {
+      "get": {
+        "description": "Needs the permission `reciter:view`.",
+        "operationId": "get-reciter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One Reciter",
+        "tags": [
+          "recitation"
+        ]
+      },
+      "patch": {
+        "description": "Needs the permission `reciter:update`.",
+        "operationId": "update-reciter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReciterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change the name of a Reciter, or what is read",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/audio": {
+      "post": {
+        "description": "Needs the permission `audio_file:upload`.",
+        "operationId": "upload-audio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "0 for the Bismillah of the Surah, which 1 and 9 do not have.",
+            "explode": false,
+            "in": "query",
+            "name": "ayah_from",
+            "required": true,
+            "schema": {
+              "description": "0 for the Bismillah of the Surah, which 1 and 9 do not have.",
+              "format": "int32",
+              "maximum": 286,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last Ayah in the file. More than one only where the text that was read joins them.",
+            "explode": false,
+            "in": "query",
+            "name": "ayah_to",
+            "required": true,
+            "schema": {
+              "description": "The last Ayah in the file. More than one only where the text that was read joins them.",
+              "format": "int32",
+              "maximum": 286,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The text version that was read. Needed for a translation; Arabic has one text.",
+            "explode": false,
+            "in": "query",
+            "name": "read_from",
+            "schema": {
+              "description": "The text version that was read. Needed for a translation; Arabic has one text.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How we know that. same_words: nobody says which version it was, but the words of this Surah are the same in the one that was in force on the day of the recording and in every later one.",
+            "explode": false,
+            "in": "query",
+            "name": "evidence",
+            "schema": {
+              "description": "How we know that. same_words: nobody says which version it was, but the words of this Surah are the same in the one that was in force on the day of the recording and in every later one.",
+              "enum": [
+                "publisher_statement",
+                "own_recording",
+                "listening",
+                "same_words"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which letter or page says so, who compared by listening, or where the day of the recording is written.",
+            "explode": false,
+            "in": "query",
+            "name": "evidence_note",
+            "schema": {
+              "description": "Which letter or page says so, who compared by listening, or where the day of the recording is written.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For same_words only: the day of the recording. If nobody knows it, the Surah cannot be taken.",
+            "explode": false,
+            "in": "query",
+            "name": "recorded_on",
+            "schema": {
+              "description": "For same_words only: the day of the recording. If nobody knows it, the Surah cannot be taken.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+            "explode": true,
+            "in": "query",
+            "name": "versions",
+            "schema": {
+              "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioUploadBatch"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload one MP3. A job measures it: ask list-audio-uploads what became of it",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/audio-zip": {
+      "post": {
+        "description": "Needs the permission `audio_file:upload`.",
+        "operationId": "upload-audio-zip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The text version that was read. Needed for a translation; Arabic has one text.",
+            "explode": false,
+            "in": "query",
+            "name": "read_from",
+            "schema": {
+              "description": "The text version that was read. Needed for a translation; Arabic has one text.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How we know that. same_words: nobody says which version it was, but the words of this Surah are the same in the one that was in force on the day of the recording and in every later one.",
+            "explode": false,
+            "in": "query",
+            "name": "evidence",
+            "schema": {
+              "description": "How we know that. same_words: nobody says which version it was, but the words of this Surah are the same in the one that was in force on the day of the recording and in every later one.",
+              "enum": [
+                "publisher_statement",
+                "own_recording",
+                "listening",
+                "same_words"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which letter or page says so, who compared by listening, or where the day of the recording is written.",
+            "explode": false,
+            "in": "query",
+            "name": "evidence_note",
+            "schema": {
+              "description": "Which letter or page says so, who compared by listening, or where the day of the recording is written.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "For same_words only: the day of the recording. If nobody knows it, the Surah cannot be taken.",
+            "explode": false,
+            "in": "query",
+            "name": "recorded_on",
+            "schema": {
+              "description": "For same_words only: the day of the recording. If nobody knows it, the Surah cannot be taken.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+            "explode": true,
+            "in": "query",
+            "name": "versions",
+            "schema": {
+              "description": "For same_words only: every version that the publisher has released, from the one in force before that day to the newest, as the publisher calls them. Copy them from there and not from here: this is how a missing one is found.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioUploadBatch"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a whole Surah as a zip with 001.mp3, 002.mp3 and so on. It is taken whole or not at all",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/disable": {
+      "post": {
+        "description": "Needs the permission `reciter:disable`.",
+        "operationId": "disable-reciter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Take a Reciter out at once",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/enable": {
+      "post": {
+        "description": "Needs the permission `reciter:disable`.",
+        "operationId": "enable-reciter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Make a draft of a disabled Reciter",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/listening-checks": {
+      "get": {
+        "description": "Needs the permission `reciter:view`.",
+        "operationId": "list-listening-checks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "0 for all.",
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "schema": {
+              "description": "0 for all.",
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageListeningCheckView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who listened to which Surah",
+        "tags": [
+          "recitation"
+        ]
+      },
+      "post": {
+        "description": "Needs the permission `reciter:update`.",
+        "operationId": "create-listening-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateListeningCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListeningCheckView"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Write down that somebody listened to a whole Surah",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/raw-takes": {
+      "post": {
+        "description": "Needs the permission `source:update`.",
+        "operationId": "upload-raw-take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawTake"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a sample of the raw takes: WAV, FLAC or MP3",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/surahs": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "list-reciter-surahs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The newest that passed its check when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "text_version_id",
+            "schema": {
+              "description": "The newest that passed its check when left out.",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterSurahs"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What is there of all 114 Surahs",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/surahs/{surah}": {
+      "get": {
+        "description": "Needs the permission `audio_file:view`.",
+        "operationId": "get-reciter-surah",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The newest that passed its check when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "text_version_id",
+            "schema": {
+              "description": "The newest that passed its check when left out.",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciterSurah"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The files of one Surah, with their measures and findings",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/reciters/{id}/voice-confirmations": {
+      "get": {
+        "description": "Needs the permission `reciter:view`.",
+        "operationId": "list-voice-confirmations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many items to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "How many items to skip.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageVoiceConfirmationView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who confirmed that this voice is human",
+        "tags": [
+          "recitation"
+        ]
+      },
+      "post": {
+        "description": "Needs the permission `source:update`.",
+        "operationId": "create-voice-confirmation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVoiceConfirmationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConfirmationView"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Write down that this voice is human",
+        "tags": [
+          "recitation"
         ]
       }
     },
@@ -8894,6 +11952,126 @@
         "summary": "Remove a user from a group",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/voice-confirmations/{id}/evidence": {
+      "get": {
+        "description": "Needs the permission `source:update`.",
+        "operationId": "get-voice-evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceEvidence"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Addresses of the letter and the raw takes, for a few minutes",
+        "tags": [
+          "recitation"
+        ]
+      }
+    },
+    "/v1/admin/voice-confirmations/{id}/withdraw": {
+      "post": {
+        "description": "Needs the permission `source:update`.",
+        "operationId": "withdraw-voice-confirmation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConfirmationView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End a voice confirmation for good",
+        "tags": [
+          "recitation"
         ]
       }
     },

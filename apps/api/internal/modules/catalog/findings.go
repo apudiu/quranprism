@@ -16,6 +16,7 @@ import (
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
 	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
@@ -42,7 +43,7 @@ func textFindingView(r sqlcdb.ListImportChecksRow) TextFindingView {
 	c := r.ImportCheck
 	out := TextFindingView{
 		ID: c.ID, TextVersionID: c.TextVersionID, Kind: c.Kind, Pattern: c.Pattern, Surah: c.SurahID, AyahFrom: c.AyahFrom, AyahTo: c.AyahTo,
-		Reason: c.Reason, AnsweredBy: idOrNil(c.AnsweredBy), AnsweredByName: r.AnsweredByName, AnsweredAt: timeOrNil(c.AnsweredAt),
+		Reason: c.Reason, AnsweredBy: staff.IDOrNil(c.AnsweredBy), AnsweredByName: r.AnsweredByName, AnsweredAt: staff.TimeOrNil(c.AnsweredAt),
 	}
 	_ = json.Unmarshal(c.Details, &out.Details) // ours alone; who answers reads it again and says when it is broken
 	if c.Answer != nil {
@@ -65,14 +66,14 @@ func (s *Service) TextFindings(ctx context.Context, version uuid.UUID, page pagi
 		return nil, 0, err
 	}
 	p := sqlcdb.ListImportChecksParams{
-		TextVersionID: version, Kind: textOrNil(f.Kind), Pattern: textOrNil(f.Pattern), IsOpen: yesOrNo(f.Open),
+		TextVersionID: version, Kind: staff.TextOrNil(f.Kind), Pattern: staff.TextOrNil(f.Pattern), IsOpen: staff.YesOrNo(f.Open),
 		PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	}
 	if f.Surah != 0 {
 		p.SurahID = &f.Surah
 	}
 	rows, err := s.q.ListImportChecks(ctx, p)
-	items, total := viewed(rows, textFindingView, func(r sqlcdb.ListImportChecksRow) int64 { return r.Total })
+	items, total := staff.Viewed(rows, textFindingView, func(r sqlcdb.ListImportChecksRow) int64 { return r.Total })
 	return items, total, err
 }
 
@@ -167,7 +168,7 @@ func lockForAnswers(ctx context.Context, tx db.Tx, version uuid.UUID) (sqlcdb.Te
 		return v, err
 	}
 	if v.State != checking {
-		return v, stateConflict("a text", v.State)
+		return v, staff.StateConflict("a text", v.State)
 	}
 	return v, nil
 }
@@ -175,10 +176,10 @@ func lockForAnswers(ctx context.Context, tx db.Tx, version uuid.UUID) (sqlcdb.Te
 // AnswerTextFinding says what a person has decided.
 func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uuid.UUID, req AnswerTextFindingRequest) (TextFindingView, error) {
 	c, err := s.q.GetImportCheck(ctx, id)
-	if c, err = held(c, err, errFindingNotFound); err != nil {
+	if c, err = staff.Held(c, err, errFindingNotFound); err != nil {
 		return TextFindingView{}, err
 	}
-	err = s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err = s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		if _, err := lockForAnswers(ctx, tx, c.TextVersionID); err != nil {
 			return nil, err
 		}
@@ -190,11 +191,11 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 			return nil, err
 		}
 		if _, err := tx.AnswerImportChecks(ctx, sqlcdb.AnswerImportChecksParams{
-			Ids: []uuid.UUID{id}, Answers: []string{answer}, TextVersionID: c.TextVersionID, Reason: strings.TrimSpace(req.Reason), AnsweredBy: actorID(who),
+			Ids: []uuid.UUID{id}, Answers: []string{answer}, TextVersionID: c.TextVersionID, Reason: strings.TrimSpace(req.Reason), AnsweredBy: staff.ActorID(who),
 		}); err != nil {
 			return nil, err
 		}
-		return &change{action: "text_finding.answer", subject: "text_finding", id: id, changes: map[string]any{
+		return &staff.Change{Action: "text_finding.answer", Subject: "text_finding", ID: id, Changes: map[string]any{
 			"text_version_id": c.TextVersionID, "kind": c.Kind, "surah": c.SurahID, "ayah_from": c.AyahFrom,
 			// The pieces hold words of the text, and the reason may: both stand with the finding.
 			"answer": req.Answer, "choices": req.Choices, "answer_sha256": moved(fingerprint(c.Answer), fingerprint([]byte(answer))),
@@ -203,8 +204,8 @@ func (s *Service) AnswerTextFinding(ctx context.Context, who audit.Actor, id uui
 	if err != nil {
 		return TextFindingView{}, err
 	}
-	rows, err := s.q.ListImportChecks(ctx, sqlcdb.ListImportChecksParams{TextVersionID: c.TextVersionID, ID: given(id), PageLimit: 1})
-	row, err := found(rows, err, errFindingNotFound)
+	rows, err := s.q.ListImportChecks(ctx, sqlcdb.ListImportChecksParams{TextVersionID: c.TextVersionID, ID: staff.Given(id), PageLimit: 1})
+	row, err := staff.Found(rows, err, errFindingNotFound)
 	if err != nil {
 		return TextFindingView{}, err
 	}
@@ -235,7 +236,7 @@ type AnswerAlikeRequest struct {
 // AnswerAlikeTextFindings is for a publisher who writes something in one way throughout. It
 // stays the answer of a person, who has seen how many there are.
 func (s *Service) AnswerAlikeTextFindings(ctx context.Context, who audit.Actor, version uuid.UUID, req AnswerAlikeRequest) (TextVersionView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		if _, err := lockForAnswers(ctx, tx, version); err != nil {
 			return nil, err
 		}
@@ -243,7 +244,7 @@ func (s *Service) AnswerAlikeTextFindings(ctx context.Context, who audit.Actor, 
 		if err != nil {
 			return nil, err
 		}
-		p := sqlcdb.AnswerImportChecksParams{TextVersionID: version, Reason: strings.TrimSpace(req.Reason), AnsweredBy: actorID(who)}
+		p := sqlcdb.AnswerImportChecksParams{TextVersionID: version, Reason: strings.TrimSpace(req.Reason), AnsweredBy: staff.ActorID(who)}
 		for _, c := range rows {
 			if c.Kind != req.Kind || c.Pattern != req.Pattern || c.Answer != nil || !slices.Contains(alike, c.Kind) {
 				continue
@@ -288,7 +289,7 @@ func (s *Service) AnswerAlikeTextFindings(ctx context.Context, who audit.Actor, 
 // CompleteTextCheck ends the questions: the segments are made from the answers, and after
 // that no answer changes any more.
 func (s *Service) CompleteTextCheck(ctx context.Context, who audit.Actor, version uuid.UUID) (TextVersionView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		if _, err := lockForAnswers(ctx, tx, version); err != nil {
 			return nil, err
 		}

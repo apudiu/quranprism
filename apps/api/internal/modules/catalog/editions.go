@@ -10,6 +10,7 @@ import (
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
 	"github.com/apudiu/quranprism/api/internal/modules/audit"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/transport/http/httperr"
 	"github.com/apudiu/quranprism/api/internal/transport/http/pagination"
@@ -89,17 +90,17 @@ type EditionFilter struct {
 // Editions lists them by title.
 func (s *Service) Editions(ctx context.Context, page pagination.Query, f EditionFilter) ([]EditionView, int64, error) {
 	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{
-		TranslatorID: orNull(f.TranslatorID.Ptr()), SourceID: orNull(f.SourceID.Ptr()), Language: textOrNil(f.Language),
-		State: textOrNil(f.State), Search: textOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
+		TranslatorID: staff.OrNull(f.TranslatorID.Ptr()), SourceID: staff.OrNull(f.SourceID.Ptr()), Language: staff.TextOrNil(f.Language),
+		State: staff.TextOrNil(f.State), Search: staff.TextOrNil(f.Search), PageLimit: int32(page.Limit), PageOffset: int32(page.Offset),
 	})
-	items, total := viewed(rows, editionView, func(r sqlcdb.ListEditionsRow) int64 { return r.Total })
+	items, total := staff.Viewed(rows, editionView, func(r sqlcdb.ListEditionsRow) int64 { return r.Total })
 	return items, total, err
 }
 
 // Edition is one of them.
 func (s *Service) Edition(ctx context.Context, id uuid.UUID) (EditionView, error) {
-	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{ID: given(id), PageLimit: 1})
-	row, err := found(rows, err, errEditionNotFound)
+	rows, err := s.q.ListEditions(ctx, sqlcdb.ListEditionsParams{ID: staff.Given(id), PageLimit: 1})
+	row, err := staff.Found(rows, err, errEditionNotFound)
 	if err != nil {
 		return EditionView{}, err
 	}
@@ -145,11 +146,11 @@ func (s *Service) CreateEdition(ctx context.Context, who audit.Actor, req Create
 	p := sqlcdb.CreateEditionParams{
 		Slug: req.Slug, TranslatorID: req.TranslatorID, SourceID: req.SourceID, Year: yearOf(req.Year), Isbn: isbn, Numbering: req.Numbering,
 	}
-	put(&p.Title, &req.Title)
-	put(&p.Edition, &req.Edition)
-	put(&p.Reviser, &req.Reviser)
+	staff.Put(&p.Title, &req.Title)
+	staff.Put(&p.Edition, &req.Edition)
+	staff.Put(&p.Reviser, &req.Reviser)
 	var id uuid.UUID
-	err = s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err = s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		if err := openSource(ctx, tx, req.SourceID, httperr.Invalid("source_id", "there is no such Source")); err != nil {
 			return nil, err
 		}
@@ -158,7 +159,7 @@ func (s *Service) CreateEdition(ctx context.Context, who audit.Actor, req Create
 			return nil, err
 		}
 		id = row.ID
-		return changed("edition.create", "edition", id, nil, row)
+		return staff.Changed("edition.create", "edition", id, nil, row)
 	})
 	if err != nil {
 		return EditionView{}, err
@@ -169,10 +170,10 @@ func (s *Service) CreateEdition(ctx context.Context, who audit.Actor, req Create
 // UpdateEdition changes what is said about it. What it is, stays.
 func (s *Service) UpdateEdition(ctx context.Context, who audit.Actor, id uuid.UUID, req UpdateEditionRequest) (EditionView, error) {
 	return s.changeEdition(ctx, who, id, "edition.update", func(_ db.Tx, e *sqlcdb.Edition) (err error) {
-		put(&e.Title, req.Title)
-		put(&e.Edition, req.Edition)
-		put(&e.Reviser, req.Reviser)
-		put(&e.Numbering, req.Numbering)
+		staff.Put(&e.Title, req.Title)
+		staff.Put(&e.Edition, req.Edition)
+		staff.Put(&e.Reviser, req.Reviser)
+		staff.Put(&e.Numbering, req.Numbering)
 		if req.Year != nil {
 			e.Year = yearOf(*req.Year)
 		}
@@ -188,7 +189,7 @@ func (s *Service) UpdateEdition(ctx context.Context, who audit.Actor, id uuid.UU
 func (s *Service) PublishEdition(ctx context.Context, who audit.Actor, id uuid.UUID) (EditionView, error) {
 	return s.changeEdition(ctx, who, id, "edition.publish", func(tx db.Tx, e *sqlcdb.Edition) error {
 		if e.State != draft && e.State != demo {
-			return stateConflict("an Edition", e.State)
+			return staff.StateConflict("an Edition", e.State)
 		}
 		if err := mayPublishEdition(ctx, tx, id); err != nil {
 			return err
@@ -257,14 +258,14 @@ func (s *Service) moveEdition(ctx context.Context, who audit.Actor, id uuid.UUID
 				return nil
 			}
 		}
-		return stateConflict("an Edition", e.State)
+		return staff.StateConflict("an Edition", e.State)
 	})
 }
 
 func (s *Service) changeEdition(ctx context.Context, who audit.Actor, id uuid.UUID, action string, edit func(db.Tx, *sqlcdb.Edition) error) (EditionView, error) {
-	err := s.write(ctx, who, func(tx db.Tx) (*change, error) {
+	err := s.write(ctx, who, func(tx db.Tx) (*staff.Change, error) {
 		of, err := tx.GetEdition(ctx, id) // its Source never changes, and is locked first
-		if of, err = held(of, err, errEditionNotFound); err != nil {
+		if of, err = staff.Held(of, err, errEditionNotFound); err != nil {
 			return nil, err
 		}
 		if err := openSource(ctx, tx, of.SourceID, errSourceNotFound); err != nil {
@@ -278,7 +279,7 @@ func (s *Service) changeEdition(ctx context.Context, who audit.Actor, id uuid.UU
 		if err := edit(tx, &after); err != nil {
 			return nil, err
 		}
-		c, err := changed(action, "edition", id, before, after)
+		c, err := staff.Changed(action, "edition", id, before, after)
 		if err != nil || c == nil {
 			return nil, err
 		}

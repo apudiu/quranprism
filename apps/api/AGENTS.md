@@ -18,7 +18,7 @@ chi middleware → the operation's Guard → Huma checks the input → handler �
 - **Every operation goes through a `Guard`**: `SignedIn` (token only, for reading), `Active` (not disabled; the least for all that writes), `Verified` (also a confirmed address; for all that saves or shares), `Permission("group:view")`. `Limited` (per address) goes around the others. A public operation is listed by name in `internal/app/openapi_test.go`; a public **read** also embeds `public.Query`, answers with `public.Of` (ETag, 304, caching) and has its path in `publicPaths` (`middleware/public.go`).
 - The Guard does not know whose a row is: put `user_id` into the `WHERE`, and answer 404.
 - A permission is `resource:action`, listed in `acl/catalog.go` with its operation. Never check the name of a group.
-- **Every change by staff writes the audit log** in its transaction: `audit.RecordTx`, with `audit.ActorFrom(ctx)` (`ADM-12`).
+- **Every change by staff writes the audit log** in its transaction (`ADM-12`): `modules/staff` does that, or `audit.RecordTx`.
 
 ## Huma
 

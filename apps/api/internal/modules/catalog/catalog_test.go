@@ -9,7 +9,7 @@ import (
 // A constraint with another name than here would answer 500 instead of saying what is wrong.
 func TestTheConstraintsWithAnAnswerExist(t *testing.T) {
 	var raw []byte
-	for _, name := range []string{"20261231120000_create_catalog.sql", "20261231140000_create_text_versions.sql"} {
+	for _, name := range []string{"20261231120000_create_catalog.sql", "20261231140000_create_text_versions.sql", "20261231150000_create_recitation.sql"} {
 		one, err := os.ReadFile("../../../migrations/" + name)
 		if err != nil {
 			t.Fatal(err)

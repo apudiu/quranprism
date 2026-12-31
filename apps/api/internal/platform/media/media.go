@@ -216,9 +216,28 @@ func (m *Meter) Measure(ctx context.Context, path string) (*Audio, error) {
 	return a, nil
 }
 
+// Outside is what the frames of an MP3 say of it, without a sound being decoded.
+type Outside struct {
+	SHA256               string // lower-case hex
+	Bytes                int64
+	Channels, SampleRate int
+	BitRate              int // per second, the mean of all frames
+}
+
+// Look reads the MP3 at path from the outside, without ffmpeg, so that whoever uploads a file
+// hears at once what is wrong with it. It refuses all that Measure refuses for the frames and
+// the tags. What the sound is like, only Measure says.
+func Look(path string) (Outside, error) {
+	f, err := readFrames(path)
+	if err != nil {
+		return Outside{}, err
+	}
+	return Outside{SHA256: f.sha256, Bytes: f.bytes, Channels: f.channels, SampleRate: f.sampleRate, BitRate: f.bitRate()}, nil
+}
+
 // CoverOf takes the cover out of the MP3 at path, for whoever decides about the file. It is
 // nil if there is none. Its type comes from its content, and is one that browsers show.
-func (m *Meter) CoverOf(path string) (*Picture, error) {
+func CoverOf(path string) (*Picture, error) {
 	frames, err := readFrames(path)
 	if err != nil || len(frames.tags.pictures) == 0 {
 		return nil, err

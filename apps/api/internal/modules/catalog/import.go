@@ -19,9 +19,9 @@ import (
 	"github.com/riverqueue/river"
 
 	sqlcdb "github.com/apudiu/quranprism/api/internal/db/sqlc"
-	"github.com/apudiu/quranprism/api/internal/modules/audit"
 	"github.com/apudiu/quranprism/api/internal/modules/catalog/texts"
 	"github.com/apudiu/quranprism/api/internal/modules/content"
+	"github.com/apudiu/quranprism/api/internal/modules/staff"
 	"github.com/apudiu/quranprism/api/internal/platform/db"
 	"github.com/apudiu/quranprism/api/internal/platform/storage"
 )
@@ -110,7 +110,7 @@ func (s *Service) importSafely(ctx context.Context, id uuid.UUID) (err error) {
 
 func (s *Service) importText(ctx context.Context, id uuid.UUID) error {
 	v, err := s.q.GetTextVersion(ctx, id)
-	if v, err = held(v, err, errTextNotFound); err != nil {
+	if v, err = staff.Held(v, err, errTextNotFound); err != nil {
 		return err
 	}
 	if v.State != importing && v.State != building {
@@ -175,10 +175,8 @@ func (s *Service) original(ctx context.Context, key string, limit int64) ([]byte
 	return os.ReadFile(f.Path())
 }
 
-var system = audit.Actor{Kind: audit.KindSystem}
-
 func (s *Service) refuseFile(ctx context.Context, v sqlcdb.TextVersion, no *texts.Refusal) error {
-	return s.write(ctx, system, func(tx db.Tx) (*change, error) {
+	return s.write(ctx, staff.System, func(tx db.Tx) (*staff.Change, error) {
 		now, err := lockText(ctx, tx, v.ID)
 		if err != nil || now.State != v.State {
 			return nil, err
@@ -187,7 +185,7 @@ func (s *Service) refuseFile(ctx context.Context, v sqlcdb.TextVersion, no *text
 	})
 }
 
-func refuseFile(ctx context.Context, tx db.Tx, v sqlcdb.TextVersion, no *texts.Refusal) (*change, error) {
+func refuseFile(ctx context.Context, tx db.Tx, v sqlcdb.TextVersion, no *texts.Refusal) (*staff.Change, error) {
 	problems, err := json.Marshal(no.Problems)
 	if err != nil {
 		return nil, err
@@ -267,7 +265,7 @@ func (s *Service) checkText(ctx context.Context, v sqlcdb.TextVersion, file *tex
 	found := texts.Find(rows, file.About, texts.Language{Tag: language.Tag, English: language.NameEnglish}, strings.Join(earlier, ""), q)
 	sum := rowsSHA(rows)
 	next := building
-	err = s.write(ctx, system, func(tx db.Tx) (*change, error) {
+	err = s.write(ctx, staff.System, func(tx db.Tx) (*staff.Change, error) {
 		now, err := lockText(ctx, tx, v.ID)
 		if err != nil || now.State != importing {
 			return nil, err
@@ -362,7 +360,7 @@ func (s *Service) buildText(ctx context.Context, v sqlcdb.TextVersion, rows []te
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, system, func(tx db.Tx) (*change, error) {
+	return s.write(ctx, staff.System, func(tx db.Tx) (*staff.Change, error) {
 		now, err := lockText(ctx, tx, v.ID)
 		if err != nil || now.State != building {
 			return nil, err

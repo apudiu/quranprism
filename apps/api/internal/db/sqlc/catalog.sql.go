@@ -28,6 +28,22 @@ func (q *Queries) AddEditionsToScope(ctx context.Context, arg AddEditionsToScope
 	return err
 }
 
+const addRecitersToScope = `-- name: AddRecitersToScope :exec
+INSERT INTO permission_scope (record_id, source_id, reciter_id)
+SELECT $1, $2, r FROM unnest($3::UUID[]) r
+`
+
+type AddRecitersToScopeParams struct {
+	RecordID   uuid.UUID   `json:"record_id"`
+	SourceID   uuid.UUID   `json:"source_id"`
+	ReciterIds []uuid.UUID `json:"reciter_ids"`
+}
+
+func (q *Queries) AddRecitersToScope(ctx context.Context, arg AddRecitersToScopeParams) error {
+	_, err := q.db.Exec(ctx, addRecitersToScope, arg.RecordID, arg.SourceID, arg.ReciterIds)
+	return err
+}
+
 const askForSourcePurge = `-- name: AskForSourcePurge :one
 UPDATE sources SET purge_asked_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING id, slug, name, kind, url, description, state, criteria, reason, decided_by, decided_at, purge_asked_at, purged_at, created_at, updated_at
 `
@@ -56,14 +72,15 @@ func (q *Queries) AskForSourcePurge(ctx context.Context, id uuid.UUID) (Source, 
 }
 
 const createCountryBlock = `-- name: CreateCountryBlock :one
-INSERT INTO country_blocks (source_id, edition_id, country, reason, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO country_blocks (source_id, edition_id, reciter_id, country, reason, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, source_id, edition_id, reciter_id, country, reason, created_by, created_at
 `
 
 type CreateCountryBlockParams struct {
 	SourceID  pgtype.UUID `json:"source_id"`
 	EditionID pgtype.UUID `json:"edition_id"`
+	ReciterID pgtype.UUID `json:"reciter_id"`
 	Country   string      `json:"country"`
 	Reason    string      `json:"reason"`
 	CreatedBy pgtype.UUID `json:"created_by"`
@@ -73,6 +90,7 @@ func (q *Queries) CreateCountryBlock(ctx context.Context, arg CreateCountryBlock
 	row := q.db.QueryRow(ctx, createCountryBlock,
 		arg.SourceID,
 		arg.EditionID,
+		arg.ReciterID,
 		arg.Country,
 		arg.Reason,
 		arg.CreatedBy,
@@ -624,15 +642,17 @@ LEFT JOIN users u ON u.id = b.created_by AND u.deleted_at IS NULL
 WHERE ($1::UUID IS NULL OR b.id = $1)
   AND ($2::UUID IS NULL OR b.source_id = $2)
   AND ($3::UUID IS NULL OR b.edition_id = $3)
-  AND ($4::TEXT IS NULL OR b.country = $4)
+  AND ($4::UUID IS NULL OR b.reciter_id = $4)
+  AND ($5::TEXT IS NULL OR b.country = $5)
 ORDER BY b.country, b.id
-LIMIT $5 OFFSET $6
+LIMIT $6 OFFSET $7
 `
 
 type ListCountryBlocksParams struct {
 	ID         pgtype.UUID `json:"id"`
 	SourceID   pgtype.UUID `json:"source_id"`
 	EditionID  pgtype.UUID `json:"edition_id"`
+	ReciterID  pgtype.UUID `json:"reciter_id"`
 	Country    *string     `json:"country"`
 	PageLimit  int32       `json:"page_limit"`
 	PageOffset int32       `json:"page_offset"`
@@ -650,6 +670,7 @@ func (q *Queries) ListCountryBlocks(ctx context.Context, arg ListCountryBlocksPa
 		arg.ID,
 		arg.SourceID,
 		arg.EditionID,
+		arg.ReciterID,
 		arg.Country,
 		arg.PageLimit,
 		arg.PageOffset,
@@ -855,7 +876,7 @@ func (q *Queries) ListLanguages(ctx context.Context, arg ListLanguagesParams) ([
 
 const listPermissionRecords = `-- name: ListPermissionRecords :many
 
-SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.ending, p.edition_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
+SELECT p.id, p.source_id, p.follows_id, p.uses, p.whole_source, p.worldwide, p.countries, p.valid_from, p.valid_until, p.credit, p.update_duties, p.only_while_text_is_latest, p.document_key, p.document_name, p.document_type, p.document_bytes, p.document_sha256, p.created_by, p.created_at, p.withdrawn_at, p.withdrawn_reason, p.withdrawn_by, p.followed_by_id, p.status, p.days_left, p.ending, p.edition_ids, p.reciter_ids, s.slug AS source_slug, c.name AS created_by_name, w.name AS withdrawn_by_name, COUNT(*) OVER () AS total
 FROM permission_record_list p
 JOIN sources s ON s.id = p.source_id
 LEFT JOIN users c ON c.id = p.created_by AND c.deleted_at IS NULL
@@ -865,17 +886,20 @@ WHERE ($1::UUID IS NULL OR p.id = $1)
   -- Those that allow something for the Edition, also by being for its whole Source.
   AND ($3::UUID IS NULL OR $3 = ANY (p.edition_ids)
     OR (p.whole_source AND EXISTS (SELECT FROM editions e WHERE e.id = $3 AND e.source_id = p.source_id)))
-  AND ($4::TEXT IS NULL OR p.status = $4)
-  AND ($5::INTEGER IS NULL
-    OR p.days_left <= $5)
+  AND ($4::UUID IS NULL OR $4 = ANY (p.reciter_ids)
+    OR (p.whole_source AND EXISTS (SELECT FROM reciters r WHERE r.id = $4 AND r.source_id = p.source_id)))
+  AND ($5::TEXT IS NULL OR p.status = $5)
+  AND ($6::INTEGER IS NULL
+    OR p.days_left <= $6)
 ORDER BY p.valid_until NULLS LAST, p.created_at DESC, p.id
-LIMIT $6 OFFSET $7
+LIMIT $7 OFFSET $8
 `
 
 type ListPermissionRecordsParams struct {
 	ID           pgtype.UUID `json:"id"`
 	SourceID     pgtype.UUID `json:"source_id"`
 	EditionID    pgtype.UUID `json:"edition_id"`
+	ReciterID    pgtype.UUID `json:"reciter_id"`
 	Status       *string     `json:"status"`
 	EndingWithin *int32      `json:"ending_within"`
 	PageLimit    int32       `json:"page_limit"`
@@ -896,6 +920,7 @@ func (q *Queries) ListPermissionRecords(ctx context.Context, arg ListPermissionR
 		arg.ID,
 		arg.SourceID,
 		arg.EditionID,
+		arg.ReciterID,
 		arg.Status,
 		arg.EndingWithin,
 		arg.PageLimit,
@@ -936,6 +961,7 @@ func (q *Queries) ListPermissionRecords(ctx context.Context, arg ListPermissionR
 			&i.PermissionRecordList.DaysLeft,
 			&i.PermissionRecordList.Ending,
 			&i.PermissionRecordList.EditionIds,
+			&i.PermissionRecordList.ReciterIds,
 			&i.SourceSlug,
 			&i.CreatedByName,
 			&i.WithdrawnByName,

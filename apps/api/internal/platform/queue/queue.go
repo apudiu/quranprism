@@ -99,6 +99,40 @@ func (f failures) HandlePanic(ctx context.Context, job *rivertype.JobRow, panick
 	return nil
 }
 
+// Once puts a job into the queue in a transaction, unless one with the same arguments is
+// there that is about to run or runs. One that failed and waits, for hours at the end, holds
+// nobody up.
+func Once(ctx context.Context, c *Client, tx pgx.Tx, args river.JobArgs) error {
+	return OnceEach(ctx, c, tx, []river.JobArgs{args})
+}
+
+// OnceEach is Once for many jobs, in one go.
+func OnceEach(ctx context.Context, c *Client, tx pgx.Tx, jobs []river.JobArgs) error {
+	if len(jobs) == 0 {
+		return nil
+	}
+	many := make([]river.InsertManyParams, len(jobs))
+	for i, args := range jobs {
+		many[i] = river.InsertManyParams{Args: args, InsertOpts: &river.InsertOpts{UniqueOpts: river.UniqueOpts{
+			ByArgs: true,
+			ByState: []rivertype.JobState{
+				rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+			},
+		}}}
+	}
+	if _, err := c.InsertManyTx(ctx, tx, many); err != nil {
+		return fmt.Errorf("queue: %s: %w", jobs[0].Kind(), err)
+	}
+	return nil
+}
+
+// Hourly is a job for every hour, and for when a leader starts. It is queued once an hour.
+func Hourly(args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
+		return args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: time.Hour}}
+	}, &river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true})
+}
+
 // Daily is a job for every day at this hour (UTC). It is also queued when a leader starts,
 // because a leader that was not there at that hour cannot know that it missed one. The
 // second one of a day is not taken.

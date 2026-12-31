@@ -17,13 +17,13 @@ metadata:
 
 **Changing something**
 
-- Everything goes through `Service.write`: one transaction, one audit row, one call of `Withdrawals.Check`. An operation that is new has to be added to `TestEveryChangeIsToldAndLogged`.
+- Everything goes through `Service.write` (`modules/staff`, which every module for staff uses): one transaction, one audit row, one call of `Withdrawals.Check`. An operation that is new has to be added to `TestEveryChangeIsToldAndLogged`.
 - `openSource` first when something is added to a Source: it locks the Source and refuses one whose purge was asked for. Store its files while the lock is held, or one could come after the purge has looked.
 - A purge has two moments: `purge_asked_at`, when the rows go and nothing can be added any more, and `purged_at`, when the job found no file any more. In between it can be asked for again.
 - An id that may be absent is a `*uuid.UUID`, in an address a `param.ID`. Never take `uuid.Nil` for "none was sent": somebody can send it.
 - Records and their scope refuse changes by trigger. A constraint that may be broken by a request gets its answer in `byConstraint` (`errors.go`).
 
-**A new table that hangs on a Source**, straight or through others, goes into `hangsOnSource` (`purge.go`), before the tables that it refers to; a test fails until it is there. A trigger that forbids deleting has to let the purge pass. Files of an Edition lie under `TextFiles(edition)`.
+**A new table that hangs on a Source**, straight or through others, goes into `hangsOnSource` (`purge.go`), before the tables that it refers to; a test fails until it is there. A trigger that forbids deleting has to let the purge pass. Files of an Edition lie under `TextFiles(edition)`, those of a Reciter under `AudioFiles` and `RawTakes`. A purge also takes the recordings that another Source made of its Editions.
 
 **Texts** (`text_versions`, `import_checks`, `segments`, `surah_comparisons`; package `texts` has all rules, without a database)
 

@@ -79,6 +79,8 @@ WHERE (sqlc.narg(id)::UUID IS NULL OR p.id = sqlc.narg(id))
   -- Those that allow something for the Edition, also by being for its whole Source.
   AND (sqlc.narg(edition_id)::UUID IS NULL OR sqlc.narg(edition_id) = ANY (p.edition_ids)
     OR (p.whole_source AND EXISTS (SELECT FROM editions e WHERE e.id = sqlc.narg(edition_id) AND e.source_id = p.source_id)))
+  AND (sqlc.narg(reciter_id)::UUID IS NULL OR sqlc.narg(reciter_id) = ANY (p.reciter_ids)
+    OR (p.whole_source AND EXISTS (SELECT FROM reciters r WHERE r.id = sqlc.narg(reciter_id) AND r.source_id = p.source_id)))
   AND (sqlc.narg(status)::TEXT IS NULL OR p.status = sqlc.narg(status))
   AND (sqlc.narg(ending_within)::INTEGER IS NULL
     OR p.days_left <= sqlc.narg(ending_within))
@@ -95,6 +97,10 @@ RETURNING *;
 -- name: AddEditionsToScope :exec
 INSERT INTO permission_scope (record_id, source_id, edition_id)
 SELECT @record_id, @source_id, e FROM unnest(@edition_ids::UUID[]) e;
+
+-- name: AddRecitersToScope :exec
+INSERT INTO permission_scope (record_id, source_id, reciter_id)
+SELECT @record_id, @source_id, r FROM unnest(@reciter_ids::UUID[]) r;
 
 -- name: GetPermissionRecord :one
 SELECT * FROM permission_records WHERE id = @id;
@@ -186,13 +192,14 @@ LEFT JOIN users u ON u.id = b.created_by AND u.deleted_at IS NULL
 WHERE (sqlc.narg(id)::UUID IS NULL OR b.id = sqlc.narg(id))
   AND (sqlc.narg(source_id)::UUID IS NULL OR b.source_id = sqlc.narg(source_id))
   AND (sqlc.narg(edition_id)::UUID IS NULL OR b.edition_id = sqlc.narg(edition_id))
+  AND (sqlc.narg(reciter_id)::UUID IS NULL OR b.reciter_id = sqlc.narg(reciter_id))
   AND (sqlc.narg(country)::TEXT IS NULL OR b.country = sqlc.narg(country))
 ORDER BY b.country, b.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CreateCountryBlock :one
-INSERT INTO country_blocks (source_id, edition_id, country, reason, created_by)
-VALUES (sqlc.narg(source_id), sqlc.narg(edition_id), @country, @reason, sqlc.narg(created_by))
+INSERT INTO country_blocks (source_id, edition_id, reciter_id, country, reason, created_by)
+VALUES (sqlc.narg(source_id), sqlc.narg(edition_id), sqlc.narg(reciter_id), @country, @reason, sqlc.narg(created_by))
 RETURNING *;
 
 -- name: DeleteCountryBlock :one

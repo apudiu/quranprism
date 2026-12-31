@@ -98,6 +98,14 @@ func aSource(t *testing.T, a *apptest.App, slug string, editions int) (source uu
 	return source, of
 }
 
+// aReciter is a voice that reads this Edition.
+func aReciter(a *apptest.App, source, edition uuid.UUID) uuid.UUID {
+	r := uuid.New()
+	a.Exec(`INSERT INTO reciters (id, slug, language_id, source_id, edition_id, kind, commissioned, reads_added, reads_notes, reads_bismillah)
+		SELECT $1::UUID, 'r-' || $1::UUID, id, $2, $3, 'hosted', FALSE, TRUE, FALSE, FALSE FROM languages WHERE tag = 'en'`, r, source, edition)
+	return r
+}
+
 type question struct {
 	use                      string
 	source, edition, reciter uuid.UUID
@@ -174,7 +182,7 @@ func TestAUseIsCoveredOrNot(t *testing.T) {
 		},
 		"a voice, by that of another": {
 			records: func(uuid.UUID, []uuid.UUID) []record {
-				return []record{{uses: []string{"audio_hosting"}, reciters: []uuid.UUID{uuid.New()}}}
+				return []record{{uses: []string{"audio_hosting"}, reciters: []uuid.UUID{another}}}
 			},
 			ask: func(q *question) { q.use, q.reciter = "audio_hosting", reciter },
 		},
@@ -256,6 +264,7 @@ func TestAUseIsCoveredOrNot(t *testing.T) {
 	} {
 		n++
 		source, editions := aSource(t, a, fmt.Sprintf("s%d", n), 2)
+		reciter, another = aReciter(a, source, editions[0]), aReciter(a, source, editions[0])
 		if c.records != nil {
 			for _, r := range c.records(source, editions) {
 				r.source = source
@@ -299,7 +308,8 @@ func TestAUseIsCoveredOrNot(t *testing.T) {
 	}
 }
 
-var reciter = uuid.New()
+// The two voices of the Source that a case of TestAUseIsCoveredOrNot is about.
+var reciter, another uuid.UUID
 
 func from(first, last string) func(uuid.UUID, []uuid.UUID) []record {
 	return func(uuid.UUID, []uuid.UUID) []record { return []record{{from: first, until: last}} }
@@ -390,7 +400,7 @@ func TestTheRuleAgainstAPlainSecondVersion(t *testing.T) {
 	editions, reciters := map[uuid.UUID][]uuid.UUID{}, map[uuid.UUID][]uuid.UUID{}
 	for i := range 60 {
 		s, e := aSource(t, a, fmt.Sprintf("s%d", i), 3)
-		sources, editions[s], reciters[s] = append(sources, s), e, []uuid.UUID{uuid.New(), uuid.New()}
+		sources, editions[s], reciters[s] = append(sources, s), e, []uuid.UUID{aReciter(a, s, e[0]), aReciter(a, s, e[1])}
 		var mine []record
 		for range r.IntN(6) {
 			n := record{id: uuid.New(), source: s, uses: pick(uses, 3), from: date(), onlyLatest: r.IntN(4) == 0, isWithdrawn: r.IntN(6) == 0}
