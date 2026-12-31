@@ -6,6 +6,7 @@ import (
 	aclmod "github.com/apudiu/quranprism/api/internal/modules/acl"
 	auditmod "github.com/apudiu/quranprism/api/internal/modules/audit"
 	authmod "github.com/apudiu/quranprism/api/internal/modules/auth"
+	bookmarkmod "github.com/apudiu/quranprism/api/internal/modules/bookmark"
 	contentmod "github.com/apudiu/quranprism/api/internal/modules/content"
 	usermod "github.com/apudiu/quranprism/api/internal/modules/user"
 	"github.com/apudiu/quranprism/api/internal/personal"
@@ -46,6 +47,7 @@ var Domains = fx.Options(
 	usermod.Module,
 	authmod.Module,
 	contentmod.Module,
+	bookmarkmod.Module,
 	personal.Module,
 	fx.Provide(httpmw.NewGuard, mailer.NewOutbox),
 )

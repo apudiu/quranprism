@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	BookmarkCategoryNameTaken(ctx context.Context, arg BookmarkCategoryNameTakenParams) (bool, error)
 	CancelUserDeletionGrace(ctx context.Context, id uuid.UUID) error
 	// The new address was confirmed on the way here (ACC-10).
 	ChangeUserEmail(ctx context.Context, arg ChangeUserEmailParams) error
@@ -18,6 +19,10 @@ type Querier interface {
 	ConfirmEmailChange(ctx context.Context, tokenHash string) (ConfirmEmailChangeRow, error)
 	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
 	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (uuid.UUID, error)
+	// Private things. Every statement here has the owner in its WHERE or takes the row from one
+	// that has; there is no way to ask without. Whoever writes holds LockUser, so that limits and
+	// names are counted by one at a time.
+	CountBookmarks(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Distinct users holding the perm via any group OTHER than the named
 	// one. Used by DeleteGroup / RemoveGroupPermission self-protect: if 0
 	// after the mutation, the system would orphan the perm.
@@ -29,6 +34,11 @@ type Querier interface {
 	CountUsersWithPermissionExcludingUser(ctx context.Context, arg CountUsersWithPermissionExcludingUserParams) (int64, error)
 	CreateArabicSource(ctx context.Context, arg CreateArabicSourceParams) error
 	CreateAyahs(ctx context.Context, arg []CreateAyahsParams) (int64, error)
+	// No row comes back when there is no such Ayah. An error of the foreign key would say the
+	// same, and also write the values into the log of the database.
+	CreateBookmark(ctx context.Context, arg CreateBookmarkParams) (uuid.UUID, error)
+	// No row comes back when the name is taken.
+	CreateBookmarkCategory(ctx context.Context, arg CreateBookmarkCategoryParams) (CreateBookmarkCategoryRow, error)
 	// Using a token is one statement, so that it works once even when it is sent twice at once.
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) error
 	// -- Admin CRUD (T-002) -------------------------------------------------
@@ -41,6 +51,12 @@ type Querier interface {
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) error
 	CreateSurahs(ctx context.Context, arg []CreateSurahsParams) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteBookmark(ctx context.Context, arg DeleteBookmarkParams) (int64, error)
+	DeleteBookmarkCategoriesOfUser(ctx context.Context, userID uuid.UUID) error
+	// Its links go with it, the bookmarks stay (BM-11).
+	DeleteBookmarkCategory(ctx context.Context, arg DeleteBookmarkCategoryParams) (int64, error)
+	DeleteBookmarkLinksOfUser(ctx context.Context, userID uuid.UUID) error
+	DeleteBookmarksOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteConsentsOfUser(ctx context.Context, userID uuid.UUID) error
 	DeleteEmailChange(ctx context.Context, userID uuid.UUID) error
 	DeleteEmailVerificationTokens(ctx context.Context, userID uuid.UUID) error
@@ -58,10 +74,12 @@ type Querier interface {
 	DeleteSurahMeaning(ctx context.Context, arg DeleteSurahMeaningParams) (int64, error)
 	// PRV-5. The row goes as a whole: nothing in v1 needs it as a tombstone.
 	EraseUser(ctx context.Context, id uuid.UUID) error
+	ExportBookmarks(ctx context.Context, userID uuid.UUID) ([]ExportBookmarksRow, error)
 	// PRV-8: the row stays and names nobody. The one change that the trigger lets through.
 	ForgetAuditActor(ctx context.Context, userID uuid.UUID) error
 	GetAccountState(ctx context.Context, id uuid.UUID) (GetAccountStateRow, error)
 	GetArabicCheckAge(ctx context.Context) (GetArabicCheckAgeRow, error)
+	GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error)
 	GetGroupByID(ctx context.Context, id uuid.UUID) (Group, error)
 	GetGroupByName(ctx context.Context, name string) (Group, error)
 	GetPendingEmailChange(ctx context.Context, userID uuid.UUID) (string, error)
@@ -86,12 +104,18 @@ type Querier interface {
 	// Newest first, with their age in seconds by the clock of the database.
 	LastLoginAttempts(ctx context.Context, arg LastLoginAttemptsParams) ([]LastLoginAttemptsRow, error)
 	LimitLockWait(ctx context.Context, wait string) error
+	// Takes only categories of the same owner. Fewer rows than ids: one of them is not.
+	LinkBookmarkCategories(ctx context.Context, arg LinkBookmarkCategoriesParams) (int64, error)
 	LinkGroupPermission(ctx context.Context, arg LinkGroupPermissionParams) error
 	// Newest first. An empty filter lets everything through. Names are looked up here and never
 	// stored in the log, so who was deleted has none any more (PRV-5, PRV-8). First the page and
 	// then its names, or every row of the log would be joined to count them.
 	ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error)
 	ListAyahsOfSurah(ctx context.Context, arg ListAyahsOfSurahParams) ([]ListAyahsOfSurahRow, error)
+	ListBookmarkCategories(ctx context.Context, userID uuid.UUID) ([]ListBookmarkCategoriesRow, error)
+	ListBookmarkedAyahs(ctx context.Context, arg ListBookmarkedAyahsParams) ([]ListBookmarkedAyahsRow, error)
+	// Newest first (BM-12), from the one behind the cursor on. An empty filter lets all through.
+	ListBookmarks(ctx context.Context, arg ListBookmarksParams) ([]ListBookmarksRow, error)
 	ListConsentsOfUser(ctx context.Context, userID uuid.UUID) ([]ListConsentsOfUserRow, error)
 	ListGroups(ctx context.Context, arg ListGroupsParams) ([]ListGroupsRow, error)
 	ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]Group, error)
@@ -137,6 +161,7 @@ type Querier interface {
 	RefuseArabic(ctx context.Context, findings []string) error
 	RemoveUserFromAllGroups(ctx context.Context, userID uuid.UUID) error
 	RemoveUserFromGroup(ctx context.Context, arg RemoveUserFromGroupParams) error
+	RenameBookmarkCategory(ctx context.Context, arg RenameBookmarkCategoryParams) (RenameBookmarkCategoryRow, error)
 	RenameSurah(ctx context.Context, arg RenameSurahParams) (int64, error)
 	RevokeAllRefreshSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeOtherSessionFamilies(ctx context.Context, arg RevokeOtherSessionFamiliesParams) error
@@ -148,7 +173,9 @@ type Querier interface {
 	// address, that side counts as confirmed.
 	StartEmailChange(ctx context.Context, arg StartEmailChangeParams) error
 	StartUserDeletionGrace(ctx context.Context, id uuid.UUID) error
+	UnlinkBookmarkCategories(ctx context.Context, arg UnlinkBookmarkCategoriesParams) error
 	UnlinkGroupPermission(ctx context.Context, arg UnlinkGroupPermissionParams) error
+	UpdateBookmark(ctx context.Context, arg UpdateBookmarkParams) (int64, error)
 	// Optional fields via sqlc.narg; nil = leave unchanged.
 	UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error

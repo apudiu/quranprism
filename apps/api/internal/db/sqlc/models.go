@@ -49,6 +49,29 @@ type Ayah struct {
 	HizbQuarter int16  `json:"hizb_quarter"`
 }
 
+type Bookmark struct {
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	SurahID    int16     `json:"surah_id"`
+	AyahNumber int16     `json:"ayah_number"`
+	NoteMd     *string   `json:"note_md"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type BookmarkCategory struct {
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type BookmarkCategoryLink struct {
+	BookmarkID uuid.UUID `json:"bookmark_id"`
+	CategoryID uuid.UUID `json:"category_id"`
+	UserID     uuid.UUID `json:"user_id"`
+}
+
 type Consent struct {
 	ID      uuid.UUID `json:"id"`
 	UserID  uuid.UUID `json:"user_id"`

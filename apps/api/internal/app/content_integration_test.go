@@ -37,7 +37,7 @@ func textOf(a *apptest.App) *content.Service { return textLoggingTo(a, &logged{}
 func startWithText(t *testing.T) *apptest.App {
 	t.Helper()
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
 	done, err := textOf(a).Ingest(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -430,7 +430,7 @@ func TestIngestRepairs(t *testing.T) {
 
 func TestSeveralIngestsAtOnce(t *testing.T) {
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
 	var ayahs atomic.Int64
 	var wg sync.WaitGroup
 	for range 5 {
@@ -527,7 +527,7 @@ func TestAChangedTextIsNotServed(t *testing.T) {
 				t.Errorf("%d rows in the audit log", n)
 			}
 
-			behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs`)
+			behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs CASCADE`)
 			if name == "another notice" {
 				a.Exec(`UPDATE arabic_sources SET notice = $1`, notice)
 			}
@@ -574,7 +574,7 @@ func TestAWrongAnswerIsHeldBack(t *testing.T) {
 				if n := system(a, "content.check_fail") - before; n != 1 {
 					t.Errorf("%d rows in the audit log", n)
 				}
-				behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs`)
+				behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs CASCADE`)
 				if _, err := textOf(a).Ingest(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -748,7 +748,7 @@ func TestNoCheckForTooLong(t *testing.T) {
 
 func TestNothingIsServedBeforeTheIngest(t *testing.T) {
 	a := apptest.Start(t)
-	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources`)
+	behindTheTriggers(a, `TRUNCATE sajdah_notes, ayahs, surah_meanings, surahs, arabic_sources CASCADE`)
 	closed(t, a)
 	closed(t, apptest.Start(t))
 }

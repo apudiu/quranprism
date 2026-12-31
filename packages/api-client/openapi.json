@@ -223,6 +223,142 @@
         ],
         "type": "object"
       },
+      "Bookmark": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "category_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note_md": {
+            "description": "Markdown as it was typed, never HTML. Not to be trusted: whoever shows it renders it without scripts, frames and event handlers (BM-15). Absent when there is none.",
+            "type": "string"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "surah",
+          "ayah",
+          "category_ids",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "BookmarkCategories": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookmarkCategory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BookmarkCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "BookmarkCategoryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "At most 60 characters. Upper and lower case count as the same name.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "BookmarkedAyah": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah": {
+            "format": "int32",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "count": {
+            "description": "How many bookmarks the caller has on it.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ayah",
+          "count"
+        ],
+        "type": "object"
+      },
+      "BookmarkedAyahs": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookmarkedAyah"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ChangeEmailRequest": {
         "additionalProperties": false,
         "properties": {
@@ -281,6 +417,41 @@
         ],
         "type": "object"
       },
+      "CreateBookmarkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ayah": {
+            "format": "int32",
+            "maximum": 286,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "category_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "note_md": {
+            "description": "Markdown, at most 2048 bytes of UTF-8. An Arabic letter has two.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "surah": {
+            "format": "int32",
+            "maximum": 114,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "surah",
+          "ayah"
+        ],
+        "type": "object"
+      },
       "CreateGroupRequest": {
         "additionalProperties": false,
         "properties": {
@@ -296,6 +467,25 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CursorPageBookmark": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Where the next page begins. Absent on the last page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -1006,6 +1196,26 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "UpdateBookmarkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "category_ids": {
+            "description": "All categories it has from now on.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "note_md": {
+            "description": "At most 2048 bytes of UTF-8. An empty text removes the note.",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateGroupRequest": {
@@ -2712,6 +2922,515 @@
         "summary": "Change name, picture or language",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/v1/me/bookmark-categories": {
+      "get": {
+        "operationId": "list-bookmark-categories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkCategories"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "All own categories, by name",
+        "tags": [
+          "bookmarks"
+        ]
+      },
+      "post": {
+        "operationId": "create-bookmark-category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkCategoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkCategory"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a category",
+        "tags": [
+          "bookmarks"
+        ]
+      }
+    },
+    "/v1/me/bookmark-categories/{id}": {
+      "delete": {
+        "operationId": "delete-bookmark-category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a category and keep its bookmarks",
+        "tags": [
+          "bookmarks"
+        ]
+      },
+      "patch": {
+        "operationId": "rename-bookmark-category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkCategoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkCategory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename a category",
+        "tags": [
+          "bookmarks"
+        ]
+      }
+    },
+    "/v1/me/bookmarks": {
+      "get": {
+        "operationId": "list-bookmarks",
+        "parameters": [
+          {
+            "description": "How many items to return.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next_cursor of the page before. Leave it out for the first page.",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "The next_cursor of the page before. Leave it out for the first page.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only bookmarks in this category.",
+            "explode": false,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "description": "Only bookmarks in this category.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only bookmarks in this Surah.",
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "schema": {
+              "description": "Only bookmarks in this Surah.",
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only bookmarks on this Ayah. Needs the Surah.",
+            "explode": false,
+            "in": "query",
+            "name": "ayah",
+            "schema": {
+              "description": "Only bookmarks on this Ayah. Needs the Surah.",
+              "format": "int32",
+              "maximum": 286,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageBookmark"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The own bookmarks, newest first",
+        "tags": [
+          "bookmarks"
+        ]
+      },
+      "post": {
+        "operationId": "create-bookmark",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBookmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put a bookmark on an Ayah",
+        "tags": [
+          "bookmarks"
+        ]
+      }
+    },
+    "/v1/me/bookmarks/ayahs": {
+      "get": {
+        "operationId": "list-bookmarked-ayahs",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "surah",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 114,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkedAyahs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Which Ayahs of a Surah have own bookmarks",
+        "tags": [
+          "bookmarks"
+        ]
+      }
+    },
+    "/v1/me/bookmarks/{id}": {
+      "delete": {
+        "operationId": "delete-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a bookmark with its note",
+        "tags": [
+          "bookmarks"
+        ]
+      },
+      "get": {
+        "operationId": "get-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One own bookmark",
+        "tags": [
+          "bookmarks"
+        ]
+      },
+      "patch": {
+        "operationId": "update-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBookmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change the note or the categories of a bookmark",
+        "tags": [
+          "bookmarks"
         ]
       }
     },

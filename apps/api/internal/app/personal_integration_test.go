@@ -98,13 +98,14 @@ func leaveTraces(t *testing.T, a *apptest.App, address string) (*apptest.Browser
 	a.Grant(address, "staff of "+name, "group:create", "group:view")
 	b.Send(200, "GET", "/v1/admin/groups", nil)
 	b.Send(201, "POST", "/v1/admin/groups", fields{"name": "made by " + name})
+	mark(b, 2, 255, fields{"note_md": "a note of " + name, "category_ids": []string{category(b, "sorted by "+name)}})
 	id := uuid.MustParse(b.Send(200, "GET", "/v1/me", nil)["id"].(string))
 	return b, id
 }
 
 // PRV-5: after the deletion no table knows the person, and nothing of anybody else is gone.
 func TestErasingAPerson(t *testing.T) {
-	a := apptest.Start(t)
+	a := startWithText(t)
 	amina, id := leaveTraces(t, a, "amina@b.test")
 	yusuf, other := leaveTraces(t, a, "yusuf@b.test")
 	all := everythingPersonal(a)
@@ -147,7 +148,7 @@ func TestErasingAPerson(t *testing.T) {
 // Each module deletes its own rows. Without this test ON DELETE CASCADE would hide that one
 // forgot some.
 func TestErasingDoesNotLeanOnTheForeignKeys(t *testing.T) {
-	a := apptest.Start(t)
+	a := startWithText(t)
 	_, id := leaveTraces(t, a, "amina@b.test")
 	all := everythingPersonal(a)
 	err := db.InTx(t.Context(), a.Pool, func(tx db.Tx) error {
@@ -167,7 +168,7 @@ func TestErasingDoesNotLeanOnTheForeignKeys(t *testing.T) {
 
 // PRV-2: what somebody gets is their own, and holds no hash and no token.
 func TestExportingAPerson(t *testing.T) {
-	a := apptest.Start(t)
+	a := startWithText(t)
 	_, id := leaveTraces(t, a, "amina@b.test")
 	leaveTraces(t, a, "yusuf@b.test")
 	out, err := everythingPersonal(a).Export(t.Context(), id)
@@ -183,10 +184,11 @@ func TestExportingAPerson(t *testing.T) {
 		parts = append(parts, name)
 	}
 	slices.Sort(parts)
-	if want := []string{"account", "groups", "sign_in"}; !slices.Equal(parts, want) {
+	if want := []string{"account", "bookmarks", "groups", "sign_in"}; !slices.Equal(parts, want) {
 		t.Errorf("parts %v, want %v", parts, want)
 	}
-	for _, needed := range []string{`"email":"amina@b.test"`, `"name":"Amina"`, "privacy", "staff of amina", "new-amina@b.test", "signed_in_at", "succeeded"} {
+	for _, needed := range []string{`"email":"amina@b.test"`, `"name":"Amina"`, "privacy", "staff of amina", "new-amina@b.test", "signed_in_at", "succeeded",
+		"a note of amina", "sorted by amina", `"ayah":255`} {
 		if !strings.Contains(string(raw), needed) {
 			t.Errorf("no %s in %s", needed, raw)
 		}

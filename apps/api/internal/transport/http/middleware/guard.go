@@ -77,10 +77,19 @@ func (g *Guard) Allow(ctx context.Context, scope, text string, limit int, window
 
 func secured(op huma.Operation, checks ...func(http.Handler) http.Handler) huma.Operation {
 	op.Security = []map[string][]string{{"bearer": {}}}
-	for _, check := range checks {
+	for _, check := range append([]func(http.Handler) http.Handler{notStored}, checks...) {
 		op.Middlewares = append(op.Middlewares, inHuma(check))
 	}
 	return op
+}
+
+// notStored keeps what one person gets out of every cache: that of a CDN, and that of a
+// browser which somebody else uses next.
+func notStored(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // inHuma runs ordinary middleware on one operation. What it puts into the request's
